@@ -117,3 +117,68 @@ export function rub(sr, len, f0, f1, q, seed, rough = 0) {
   finish(x, 0.9);
   return x;
 }
+// the starter turns the engine over: an electric whine that sags on every compression, and a dull chug from each
+export function starter(sr, len, f, chug, seed) {
+  const R = rng(seed),
+    n = Math.round(len * sr),
+    x = new Float32Array(n);
+  let p = 0,
+    c = 0,
+    lp = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr,
+      up = Math.min(1, t / 0.07);
+    c += (chug * (0.75 + 0.25 * up)) / sr;
+    const sq = Math.pow(0.5 + 0.5 * Math.cos(TAU * c), 3); // 1 at the top of a compression
+    p += (f * up * (1 - 0.16 * sq)) / sr;
+    lp += (R() * 2 - 1 - lp) * 0.12;
+    const s = p % 1;
+    x[i] =
+      (0.5 * (2 * s - 1) + 0.35 * Math.sin(TAU * p * 2.03) + 0.2 * Math.sin(TAU * p * 5.01)) * (0.35 + 0.2 * sq) +
+      lp * 3 * sq +
+      0.5 * sq * Math.sin(TAU * 58 * t);
+    x[i] *= Math.min(1, t / 0.01) * Math.min(1, (len - t) / 0.03);
+  }
+  finish(x, 0.9);
+  return x;
+}
+// air wrench: the motor spins up, then the hammer strikes n times a second and slows as the nut bites
+export function wrench(sr, len, seed) {
+  const R = rng(seed),
+    n = Math.round(len * sr),
+    x = new Float32Array(n),
+    knock = [0, 1].map((k) =>
+      hit(
+        sr,
+        {
+          len: 0.035,
+          modes: [
+            [1150, 0.006, 0.7],
+            [2700, 0.005, 0.8],
+            [4300, 0.003, 0.5],
+          ],
+          noise: [0.7, 0.002, 0.9],
+          thump: [170, 0.008, 0.5],
+        },
+        seed + k,
+      ),
+    ),
+    free = Math.min(0.14, len * 0.35);
+  let p = 0,
+    lp = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr,
+      f = t < free ? 260 + 900 * (t / free) : 640 - 160 * ((t - free) / (len - free));
+    p += f / sr;
+    lp += (R() * 2 - 1 - lp) * 0.8;
+    x[i] = (0.16 * (2 * (p % 1) - 1) + 0.13 * lp) * Math.min(1, t / 0.02) * Math.min(1, (len - t) / 0.05);
+  }
+  for (let t = free, k = 0; t < len - 0.03; k++) {
+    const y = knock[k & 1],
+      i0 = Math.round(t * sr);
+    for (let i = 0; i < y.length && i0 + i < n; i++) x[i0 + i] += y[i] * (0.8 + 0.2 * R());
+    t += 1 / (27 - 9 * ((t - free) / (len - free)));
+  }
+  finish(x, 0.9);
+  return x;
+}

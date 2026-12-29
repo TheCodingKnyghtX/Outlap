@@ -3,6 +3,9 @@
 import { Engine, steer } from './audio/engine.js';
 import { Pops } from './audio/pops.js';
 import { Box } from './audio/gearbox.js';
+import { Driveline } from './audio/driveline.js';
+import { Pit } from './audio/pit.js';
+import { Room } from './audio/room.js';
 import { viewOf } from './audio/views.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export class Sound {
@@ -72,7 +75,6 @@ export class Sound {
       return { o, g };
     };
     this.kerb = osc('triangle', 60);
-    this.gun = osc('sawtooth', 210);
     this.sqO = osc('triangle', 940);
     // the car: exhaust through what lies between it and the ears, intake, machinery; then distance
     const gain = (to, v = 0) => {
@@ -81,6 +83,7 @@ export class Sound {
       g.connect(to);
       return g;
     };
+    this.pits = new Pit(c, this.master);
     this.car = gain(this.master, 1);
     this.boom = c.createBiquadFilter();
     this.boom.type = 'peaking';
@@ -101,11 +104,14 @@ export class Sound {
     if (!this.ctx || (this.loaded === spec.id && this.level === level)) return;
     this.loaded = spec.id;
     this.level = level;
+    // phones do without the echo
+    if (level !== 0) this.room ||= new Room(this.ctx, this.car, this.master);
     this.eng?.stop();
     this.eng = new Engine(this.ctx, spec, level ?? 2, this);
     this.pops = new Pops(this.eng, this.ex);
     this.box?.stop();
     this.box = new Box(this.ctx, spec, this);
+    this.drive = new Driveline(this.ctx, spec, this.box);
   }
   set(p, v, t = 0.03) {
     steer(this.ctx, p, v, t);
@@ -127,6 +133,10 @@ export class Sound {
       thr = clamp(car.thrEff, 0, 1),
       share = rpm / E.limit;
     this.at = c.currentTime;
+    this.room?.update(this.level ? o.track : null, car.loc, name === 'cockpit' ? (S.dims.open ? 0.75 : 0.4) : name === 'tv' ? 0.8 : 1);
+    this.eye = o.eye || null;
+    this.shut = name === 'cockpit' && !S.dims.open;
+    this.fwd = car.R ? [car.R[2], car.R[8]] : null;
     // a camera beside the track: further is softer and duller, and the pitch falls as the car goes by
     let near = 1,
       pitch = o.rate ?? 1,
@@ -155,16 +165,23 @@ export class Sound {
     e.rpm = rpm;
     e.load = thr;
     e.plate = thr;
-    e.pitch = pitch;
-    e.alive = car.engineOn ? 1 : clamp(rpm / E.idle - 0.25, 0, 0.5);
+    const burn = thr * (car.burn ?? 1);
+    if (car.finalD) this.drive.update(car, burn, dt);
+    // an idle that hunts a little, each engine in its own way
+    if (thr < 0.05 && rpm < E.idle * 1.2) {
+      const q = c.currentTime * 6.283;
+      pitch *= 1 + this.eng.V.lump * (Math.sin(q * 1.3) + Math.sin(q * 2.17 + 1) + 0.7 * Math.sin(q * 5.3));
+    }
+    e.pitch = pitch * this.drive.pitch;
+    e.alive = (car.engineOn ? 1 : clamp(rpm / E.idle - 0.25, 0, 0.5)) * this.drive.gain;
     // hold the stutter a little longer than the cut itself, or it would depend on the frame rate
     this.limH = car.limiterT > 0 ? 0.09 : (this.limH || 0) - dt;
     e.limit = this.limH > 0 && thr > 0.2;
     e.slip = car.tcOn && thr > 0.05;
     e.sick = clamp((0.75 - (car.engHealth ?? 1)) * 1.6, 0, 0.7);
     this.eng.update(e);
-    this.box.update(car, thr * (car.burn ?? 1), pitch);
-    if (!car.replay) this.pops.update(car.engineOn ? thr : 0, share, (car.engHeat ?? 90) > 60, dt, this.onPop);
+    this.box.update(car, burn, pitch);
+    if (!car.replay && !(car.shiftT > 0)) this.pops.update(car.engineOn ? thr : 0, share, (car.engHeat ?? 90) > 60, dt, this.onPop);
     const v = car.speed,
       W = car.wheels;
     let slip = 0,
@@ -206,8 +223,10 @@ export class Sound {
     set(this.hiss.g.gain, wet * clamp(v / 45, 0, 1) * 0.3, 0.08);
     set(this.scr.g.gain, clamp(car.scrape / 22, 0, 1) * 0.32 * H.tyre, 0.02);
     set(this.scr.b.frequency, 1500 + v * 26, 0.05);
-    set(this.gun.g.gain, o.gun ? 0.1 : 0, 0.01);
-    set(this.gun.o.frequency, 190 + Math.sin(c.currentTime * 40) * 40, 0.01);
+    // until the crew sends its own cues, guns go by the clock of the stop
+    if (o.gun !== this.gunWas && !this.cued) this.pit(o.gun ? 'gun' : 'nut', this.k++, 0.4);
+    this.gunWas = o.gun;
+    if (car.pitLimiter && v < 28) this.pits.warm();
     set(this.crowd.g.gain, o.crowd || 0, 0.4);
   }
   // a replay plays the pops that were recorded
@@ -255,6 +274,29 @@ export class Sound {
   refuse() {
     this.box?.refuse();
   }
+  crank(e) {
+    this.drive?.crank(e.t);
+  }
+  stall() {
+    this.drive?.stall();
+  }
+  // one thing happening in the pits: gun, nut, jackUp, jackDrop, fuelOn, fuelOff, board; at (optional) is a cue with x, y, z
+  pit(name, i = 0, d = 0.5, at = null) {
+    if (!this.pits) return;
+    let near = 0.7,
+      pan = i & 1 ? 0.4 : -0.4;
+    if (at && this.eye) {
+      const dx = at.x - this.eye.x,
+        dy = at.y - this.eye.y,
+        dz = at.z - this.eye.z,
+        r = Math.hypot(dx, dy, dz);
+      near = 1 / (1 + r / 5);
+      // which side it is on, seen along the car
+      if (this.fwd) pan = (dz * this.fwd[0] - dx * this.fwd[1]) / Math.max(2, r);
+      this.cued = true;
+    }
+    this.pits.play(name, i, d, near * (this.shut ? 0.55 : 1), pan, this.loaded === 'gt');
+  }
   // e: { up, from, to, dur, kind }. The ignition cut is placed to the sample, not to the picture
   shift(e) {
     if (!this.ctx || !this.eng) return;
@@ -265,7 +307,7 @@ export class Sound {
     this.box.shift(e, rate);
     // what was left in the pipes lights up as the sparks come back
     if (e.up && e.to > 1 && e.kind !== 'synchro' && this.es?.load > 0.7 && this.es.rpm > this.eng.E.limit * 0.8)
-      this.pops.play(e.kind === 'dog' ? 0.4 : 0.55, this.k ^= 1, t + e.dur / rate + 0.004);
+      this.pops.play(e.kind === 'dog' ? 0.4 : 0.55, (this.k ^= 1), t + e.dur / rate + 0.004);
   }
   impact(g) {
     const k = clamp(g / 22, 0.05, 1);

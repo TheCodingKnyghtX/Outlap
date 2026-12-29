@@ -8,7 +8,10 @@ mkdirSync(out, { recursive: true });
 for (const id of (process.argv[2] || 'gt,formula,club').split(',')) {
   const S = CARS[id],
     E = S.engine;
-  for (const [name, load] of [['power', 1], ['coast', 0]]) {
+  for (const [name, load] of [
+    ['power', 1],
+    ['coast', 0],
+  ]) {
     const c = new OfflineCtx(),
       ex = c.createGain(),
       inn = c.createGain(),
@@ -26,6 +29,10 @@ for (const id of (process.argv[2] || 'gt,formula,club').split(',')) {
       f[i * 4 + 3] = rpmAt(i / 48000);
     }
     writeFileSync(`${out}sweep_${id}_${name}.f32`, Buffer.from(f.buffer));
-    console.log(id, name, `built in ${built.toFixed(0)} ms, rendered at ${((performance.now() - t0 - built) / D / 10).toFixed(0)} % of real time`);
+    console.log(
+      id,
+      name,
+      `built in ${built.toFixed(0)} ms, rendered at ${((performance.now() - t0 - built) / D / 10).toFixed(0)} % of real time`,
+    );
   }
 }

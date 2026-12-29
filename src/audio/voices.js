@@ -3,7 +3,7 @@
 //                   hiss: gas noise, vary: difference from bang to bang at idle and at the top, jit: timing scatter in degrees
 //   pipe            trip: seconds to the open end and back, back: how much returns, modes: [Hz, ring seconds, level]
 //   intake          the same for the air going in
-//   limiter         [cuts per second, depth], rest: loudness off the throttle, inhale: level of the intake
+//   limiter         [cuts per second, depth], lump: how much the idle hunts, rest: loudness off the throttle, inhale: level of the intake
 //   pops            how unburnt fuel goes off after a sharp lift: [fewest, most], gap in seconds, size, only above this share of the revs
 export const VOICES = {
   // crossplane V8: uneven pulses in each bank (180, 90, 180, 270 degrees) make the burble
@@ -58,6 +58,7 @@ export const VOICES = {
     gain: 0.9,
     inhale: 0.36,
     limiter: [14, 0.92],
+    lump: 0.011,
     rest: 0.42,
     pops: { n: [3, 7], gap: [0.035, 0.13], size: 1, tone: 1, from: 0.55 },
   },
@@ -111,6 +112,7 @@ export const VOICES = {
     gain: 0.68,
     inhale: 0.62,
     limiter: [40, 0.7],
+    lump: 0.016,
     rest: 0.44,
     pops: { n: [8, 15], gap: [0.012, 0.05], size: 0.6, tone: 2.6, from: 0.6 },
   },
@@ -165,6 +167,7 @@ export const VOICES = {
     gain: 1,
     inhale: 0.17,
     limiter: [9, 0.75],
+    lump: 0.003,
     rest: 0.42,
     pops: { n: [1, 3], gap: [0.07, 0.2], size: 0.5, tone: 0.8, from: 0.7 },
   },

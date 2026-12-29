@@ -45,7 +45,11 @@ export class Pops {
       const n = Math.round(V.n[0] + (V.n[1] - V.n[0]) * Math.random() * Math.min(1, (share - V.from) / (0.9 - V.from)));
       let t = now + 0.05 + Math.random() * 0.05;
       for (let i = 0; i < n; i++) {
-        this.due.push({ t, s: Math.max(0.15, (1 - i / (n + 1)) * (0.55 + 0.45 * Math.random())) * (0.6 + 0.4 * share), p: (i + this.n) & 1 });
+        this.due.push({
+          t,
+          s: Math.max(0.15, (1 - i / (n + 1)) * (0.55 + 0.45 * Math.random())) * (0.6 + 0.4 * share),
+          p: (i + this.n) & 1,
+        });
         t += V.gap[0] + (V.gap[1] - V.gap[0]) * Math.random() * (0.5 + i / n);
       }
       this.rest = now + 0.9;
