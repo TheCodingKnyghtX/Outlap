@@ -11,7 +11,7 @@ export const COMPOUNDS = {
 export const CARS = {
   gt: {
     id: 'gt',
-    name: 'Corvane GT-R8',
+    name: 'Corvane 54',
     kind: 'GT car',
     blurb: '5.4-litre V8, ABS and big aero. The best place to start.',
     mass: 1375,
