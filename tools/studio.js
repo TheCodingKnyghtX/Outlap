@@ -98,31 +98,43 @@ S.stunt = (o, t = 2) => {
   S.fx.light(S.sky);
   let a = -(o.turn || 0) * t, x = 0, z = 0, n = Math.round(t / dt);
   const path = [];
-  for (let i = n, aa = 0; i >= 0; i--) { path[i] = [x, z, aa]; aa -= (o.turn || 0) * dt; x -= Math.sin(aa) * o.v * dt; z -= Math.cos(aa) * o.v * dt; }
+  for (let i = n, aa = 0; i >= 0; i--) { path[i] = [x, z, aa, 0]; aa -= (o.turn || 0) * dt; x -= Math.sin(aa) * o.v * dt; z -= Math.cos(aa) * o.v * dt; }
+  // on a circuit built with studio.world: at = metres round the lap, lat = metres to the side
+  if (o.at !== undefined)
+    for (let i = 0; i <= n; i++) {
+      const s = o.at - (n - i) * dt * o.v, p = S.w.wpos(s, o.lat || 0, 0), q = S.w.wpos(s + 1, o.lat || 0, 0);
+      path[i] = [p.x, p.z, Math.atan2(q.x - p.x, q.z - p.z), p.y];
+    }
   const c = { input: { brake: o.brake || 0 }, engHealth: o.health ?? 1, engHeat: o.heat ?? 90 };
   for (let i = 0; i <= n; i++) {
-    [x, z, a] = path[i];
+    let y;
+    [x, z, a, y] = path[i];
     const yaw = a + (o.yaw || 0), vel = [Math.sin(a) * o.v, 0, Math.cos(a) * o.v];
-    m.root.position.set(x, 0, z);
+    m.root.position.set(x, y, z);
     m.root.rotation.y = yaw;
     m.root.updateMatrixWorld(true);
-    m.blob.position.set(x, 0.01, z);
+    m.blob.position.set(x, y + 0.01, z);
     m.blob.rotation.y = yaw;
     W.forEach((w, k) => {
       const on = o.only ? o.only.includes(k) : true;
       X.set(((k % 2 ? -1 : 1) * (k < 2 ? sp.trackF : sp.trackR)) / 2, 0, k < 2 ? sp.a : -sp.b).applyMatrix4(m.root.matrixWorld);
-      w.C[0] = X.x; w.C[1] = 0; w.C[2] = X.z;
+      w.C[0] = X.x; w.C[1] = y; w.C[2] = X.z;
       w.fw[0] = Math.sin(yaw); w.fw[2] = Math.cos(yaw); w.lf[0] = Math.cos(yaw); w.lf[2] = -Math.sin(yaw);
       w.surf = on ? o.surf || 0 : 0; w.film = o.film || 0; w.rho = on ? 0.9 + (o.slip || 0) * 1.6 : 0.3; w.slideV = on ? o.slide ?? (o.slip || 0) * 5 : 0; w.Fz = 3500;
       w.om = (o.v + (on ? o.spin || 0 : 0)) / (k < 2 ? sp.wheel.rF : sp.wheel.rR);
     });
     U.uTime.value += dt;
     emitEffects(G, dt, W, vel, c);
-    if (o.hit && i === n - Math.round((o.ago ?? 0.4) / dt)) emitImpact(G, { g: o.hit, wall: o.wall ?? 2, x: x + 1, y: 0.4, z: z + 1.5, nx: -1, nz: 0 }, vel);
+    if (o.hit && i === n - Math.round((o.ago ?? 0.4) / dt)) emitImpact(G, { g: o.hit, wall: o.wall ?? 2, x: x + Math.cos(yaw) + 1.5 * Math.sin(yaw), y: y + 0.4, z: z - Math.sin(yaw) + 1.5 * Math.cos(yaw), nx: -Math.cos(yaw), nz: Math.sin(yaw) }, vel);
     if (o.pop && i > n - 3) emitPop(G, o.pop, i % 2, vel);
     S.fx.update(dt, o.wind || 0.8, 0.4, S.cam);
   }
   return `${S.fx.puffs.alive} puffs, ${S.fx.puffs.load.toFixed(1)} screens, thin ${S.fx.puffs.thin.toFixed(2)}, ${S.fx.streaks.geo.instanceCount} streaks, ${S.fx.bits.mesh.count} bits`;
+};
+// look from the car's own frame: x to its left, y up, z ahead
+S.near = (p, t, fov) => {
+  const m = S.cars[0].root, a = m.localToWorld(new THREE.Vector3(...p)), b = m.localToWorld(new THREE.Vector3(...t));
+  return S.look(a.toArray(), b.toArray(), fov);
 };
 S.cue = (...a) => emitCue(S.G, ...a);
 // by track position: from (s, lat, height) towards `ahead` metres further on
