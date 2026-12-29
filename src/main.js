@@ -393,6 +393,7 @@ function hot() {
     $('hud').hidden = !cfg.hud;
     app.save();
   }
+  if (input.pressed.has('F8')) game.post.time.toggle();
   if (input.hit('telemetry')) hud.tele.hidden = !hud.tele.hidden;
   if (input.hit('ghost')) {
     cfg.ghost = { best: 'ref', ref: 'off', off: 'best' }[cfg.ghost];

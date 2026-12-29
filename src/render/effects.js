@@ -26,10 +26,12 @@ export class Skids {
       polygonOffset: true,
       polygonOffsetFactor: -4,
       polygonOffsetUnits: -4,
+      uniforms: { uHdr: U.uHdr },
       vertexShader:
         'attribute float aA,aQ; varying float vA,vQ; void main(){ vA=aA; vQ=aQ; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }',
       fragmentShader:
-        'varying float vA,vQ; void main(){ vec3 c=vQ>.5?vec3(.13,.095,.06):vec3(.012); gl_FragColor=vec4(c,vA);\n#include <colorspace_fragment>\n}',
+        // blending in linear light needs more cover for the same darkness
+        'varying float vA,vQ; uniform float uHdr; void main(){ vec3 c=vQ>.5?vec3(.13,.095,.06):vec3(.012); gl_FragColor=vec4(c,mix(vA,1.-pow(1.-min(vA,1.),2.),uHdr));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
     });
     this.mesh = new THREE.Mesh(g, m);
     this.mesh.frustumCulled = false;
@@ -99,7 +101,7 @@ export class Rain {
       depthWrite: false,
       vertexShader: `attribute float aE; uniform float uT; uniform vec3 uC,uV; uniform vec2 uWind; varying float vA; void main(){ vec3 B=vec3(26.,16.,26.); vec3 f=vec3(uWind.x,-9.5,uWind.y); vec3 p=position*B+f*uT; p=mod(p-uC+B*.5,B)-B*.5; vec3 rel=f-uV; p+=uC-rel*aE*.021; vec4 mv=viewMatrix*vec4(p,1.); vA=(1.-aE*.8)*smoothstep(.4,2.,-mv.z)*smoothstep(15.,5.,-mv.z); gl_Position=projectionMatrix*mv; }`,
       fragmentShader:
-        'varying float vA; uniform float uA,uNight; void main(){ gl_FragColor=vec4(mix(vec3(.72,.78,.84),vec3(.55,.62,.72),uNight),vA*uA); }',
+        'varying float vA; uniform float uA,uNight; void main(){ gl_FragColor=vec4(mix(vec3(.46,.55,.65),vec3(.22,.28,.38),uNight),vA*uA);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
     });
     this.mesh = new THREE.LineSegments(g, m);
     this.mesh.frustumCulled = false;

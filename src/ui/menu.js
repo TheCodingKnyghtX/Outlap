@@ -790,6 +790,7 @@ export class Menu {
         }
         this.save();
       }),
+      this.segRow('Speed read-out (F8)', yn, !!G.post.time.on, (v) => G.post.time.show(v), 'Shows frame rate and how long the graphics card takes.'),
       document.documentElement.requestFullscreen &&
         el(
           'div',
