@@ -1,5 +1,5 @@
 import { THREE, U, clamp, mix, col } from './shared.js';
-import './light.js';
+import { bakeMap } from './light.js';
 import { TIMES } from '../sim/weather.js';
 const D2R = Math.PI / 180;
 const PAL = {
@@ -60,21 +60,46 @@ export class Sky {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = -10;
     scene.add(this.mesh);
-    this.sun = new THREE.DirectionalLight('#fff', 3);
-    this.sun.castShadow = q.shadow > 0;
-    const S = this.sun.shadow;
-    if (q.shadow) {
-      S.mapSize.set(q.shadow, q.shadow);
-      S.camera.near = 1;
-      S.camera.far = 260;
-      S.bias = -0.0004;
-      S.normalBias = 0.05;
+    // One sun, three shadow maps. Low: one map round the car, as light as it gets. Above that: moving things near the car every
+    // frame, a sharp window of the still world redrawn as you drive, and the whole circuit drawn once.
+    this.three = q.level > 0;
+    const size = this.three ? [null, [1024, 2048, 2048], [2048, 2048, 4096], [2048, 4096, 4096]][q.level] : [q.shadow];
+    this.lights = size.map((n, i) => {
+      const l = new THREE.DirectionalLight('#fff', i ? 0 : 3),
+        S = l.shadow;
+      l.castShadow = true;
+      S.mapSize.set(n, n);
+      Object.assign(S.camera, { near: 1, far: this.three ? [80, 500, 2600][i] : 260 });
+      S.bias = this.three ? [-0.0003, -0.0002, -0.0002][i] : -0.0004;
+      S.normalBias = this.three ? [0.015, 0.04, 0.15][i] : 0.05;
       S.radius = 2.2;
-    }
-    const e = q.shadow > 1500 ? 46 : 34;
-    Object.assign(S.camera, { left: -e, right: e, top: e, bottom: -e });
-    this.ext = e;
-    scene.add(this.sun, this.sun.target);
+      if (i) {
+        S.autoUpdate = false;
+        S.camera.layers.set(2); // still things carry layer 2
+      }
+      scene.add(l, l.target);
+      return l;
+    });
+    this.sun = this.lights[0];
+    this.ext = this.three ? 14 : 34;
+    this.frame(this.sun, this.ext, this.ext);
+    if (this.three) this.frame(this.lights[1], 60, 60);
+    this.still = [];
+    // the still world only casts while its own maps are drawn
+    scene.onBeforeRender = () => {
+      if (this.redraw) for (const o of this.still) o.castShadow = true;
+    };
+    scene.onAfterRender = () => {
+      if (!this.redraw) return;
+      this.redraw = false;
+      for (const o of this.still) o.castShadow = false;
+      const f = this.lights[2]?.shadow;
+      if (f?.map) {
+        U.uFar.value = f.map.depthTexture;
+        U.uFarMat.value.copy(f.matrix);
+        U.uFarOn.value = 1;
+      }
+    };
     this.hemi = new THREE.HemisphereLight('#bcd4ea', '#59604c', 1);
     scene.add(this.hemi);
     this.fog = new THREE.FogExp2('#b9d3e4', 0.0009);
@@ -87,6 +112,64 @@ export class Sky {
     this.last = null;
     this.flash = 0;
     this.flashN = 12;
+  }
+  frame(l, x, y) {
+    Object.assign(l.shadow.camera, { left: -x, right: x, top: y, bottom: -y });
+    l.shadow.camera.updateProjectionMatrix();
+  }
+  // light axes: right and up as the shadow cameras see them
+  axes() {
+    this._r ||= new THREE.Vector3();
+    this._u ||= new THREE.Vector3();
+    this._r.set(0, 1, 0).cross(this.dir).normalize();
+    this._u.copy(this.dir).cross(this._r);
+  }
+  // Call once the circuit stands: draws what never changes. Everything under world.root counts as still unless it, or a parent,
+  // has userData.live. Lamps come from world.lamps.
+  bake(world, track) {
+    this.world = world;
+    this.track = track;
+    if (!this.three) return;
+    const hide = [],
+      look = (o) => {
+        if (o.userData.live) return;
+        if (o.isMesh && (o.castShadow || this.still.includes(o))) {
+          o.layers.enable(2);
+          if (!this.still.includes(o)) this.still.push(o);
+          o.castShadow = false;
+          hide.push(o);
+        }
+        for (const c of o.children) look(c);
+      };
+    world.root.updateMatrixWorld(true);
+    look(world.root);
+    let x0 = 1e9,
+      x1 = -1e9,
+      z0 = 1e9,
+      z1 = -1e9,
+      lo = 1e9;
+    for (let i = 0; i < track.N; i += 4) {
+      x0 = Math.min(x0, track.x[i]);
+      x1 = Math.max(x1, track.x[i]);
+      z0 = Math.min(z0, track.z[i]);
+      z1 = Math.max(z1, track.z[i]);
+      lo = Math.min(lo, track.y[i]);
+    }
+    this.box = [x0, x1, z0, z1, lo];
+    const s = Math.max(x1 - x0, z1 - z0) + 120,
+      n = this.q.level > 2 ? 1536 : 1024,
+      clear = [];
+    // see-through things (fences) are neither roof nor ground
+    world.root.traverse((o) => {
+      if (o.isMesh && o.visible && o.material.transparent) clear.push(o);
+    });
+    clear.forEach((o) => (o.visible = false));
+    this.map?.dispose();
+    this.map = bakeMap(this.renderer, world.root, hide, world.lamps || [], world.T, [(x0 + x1 - s) / 2, (z0 + z1 - s) / 2, s], n);
+    clear.forEach((o) => (o.visible = true));
+    this.farDone = false;
+    this.at = null;
+    if (this.w) this.apply(this.w, true);
   }
   apply(w, force) {
     const T = TIMES[w.tod],
@@ -112,10 +195,13 @@ export class Sky {
       .multiplyScalar(dark);
     this.u.uSunC.value.set(P.sun);
     this.sun.color.set(P.sun).lerp(col('#dfe6ec'), g * 0.8);
-    this.sun.intensity = P.int * (night ? 1 : mix(1, 0.24, g));
+    // with lamps in the light map the moon only fills in
+    const lit = night && this.map ? 0.32 : 1;
+    this.sun.intensity = P.int * lit * (night ? 1 : mix(1, 0.24, g));
     this.hemi.color.copy(this.u.uZen.value).lerp(this.u.uHor.value, 0.55);
     this.hemi.groundColor.set(P.gnd);
-    this.hemi.intensity = P.amb * (night ? 1 : 1 + g * 0.25);
+    this.hemi.intensity = P.amb * (night ? (this.map ? 0.5 : 1) : 1 + g * 0.25);
+    this.amb = this.hemi.intensity;
     this.u.uGnd.value.set(P.gnd).multiplyScalar(0.6);
     this.fog.color.copy(this.u.uHor.value).multiplyScalar(night ? 1 : mix(0.97, 0.62, g));
     this.fog.density = 0.00042 + 0.0006 * g * g + 0.0046 * Math.pow(w.rain, 1.2) + (w.tod === 'morning' ? 0.0007 : 0);
@@ -129,24 +215,44 @@ export class Sky {
     }
     this.night = night;
     this.w = w;
+    this.share(P, g);
   }
-  update(dt, focus) {
+  // the same light for everybody else's shaders
+  share(P, g) {
+    const w = this.w,
+      n = this.night,
+      env = this.scene.environmentIntensity * Math.PI,
+      z = this.u.uZen.value,
+      h = this.u.uHor.value;
+    U.uSunDir.value.copy(this.dir);
+    U.uSunCol.value.copy(this.sun.color).multiplyScalar(this.sun.intensity);
+    U.uSkyCol.value.copy(this.hemi.color).multiplyScalar(this.hemi.intensity);
+    for (const k of ['r', 'g', 'b']) U.uSkyCol.value[k] += (z[k] * 0.6 + h[k] * 0.4) * env;
+    U.uGndCol.value.copy(this.hemi.groundColor).multiplyScalar(this.hemi.intensity * 0.8 + env * 0.25);
+    U.uFogCol.value.copy(this.fog.color);
+    U.uFogDen.value = this.fog.density;
+    U.uFogGlow.value.copy(this.u.uSunC.value).multiplyScalar(n ? 0 : 0.16 * (1 - w.cloud * 0.85));
+    const low = this.box ? this.box[4] : 0;
+    U.uMist.value.set(this.three ? { morning: 0.0016, evening: 0.0004 }[w.tod] || 0 : 0, low + 1.5, 0.14);
+    U.uLampOn.value = n && this.map ? 1 : 0;
+  }
+  update(dt, focus, cam) {
     // snap the shadow frustum to texels so that edges do not crawl
     const d = this.dir,
       s = this.sun,
       tx = (this.ext * 2) / (this.q.shadow || 1024);
     if (!d) return;
-    const r = this._r || (this._r = new THREE.Vector3()),
-      u = this._u || (this._u = new THREE.Vector3()),
+    this.axes();
+    const r = this._r,
+      u = this._u,
       p = this._p || (this._p = new THREE.Vector3());
-    r.set(0, 1, 0).cross(d).normalize();
-    u.copy(d).cross(r);
     const a = Math.round(focus.dot(r) / tx) * tx,
       b = Math.round(focus.dot(u) / tx) * tx,
       e = focus.dot(d);
     p.copy(r).multiplyScalar(a).addScaledVector(u, b).addScaledVector(d, e);
     s.target.position.copy(p);
-    s.position.copy(p).addScaledVector(d, 120);
+    s.position.copy(p).addScaledVector(d, this.three ? 40 : 120);
+    if (this.three) this.stillMaps(focus, cam);
     if (this.w.rain > 0.72) {
       this.flashN -= dt;
       if (this.flashN < 0) {
@@ -157,15 +263,66 @@ export class Sky {
     }
     this.flash = Math.max(0, this.flash - dt * (Math.random() > 0.8 ? 0.5 : 5));
     this.u.uFlash.value = this.flash * this.flash * 0.7;
-    if (this.flash > 0) this.hemi.intensity = PAL[this.w.tod].amb * (1.25 + this.flash * 2);
-  }  // after a lost graphics context: draw again what only lived on the card
+    if (this.flash > 0) this.hemi.intensity = this.amb * (1 + this.flash * 2);
+  }  // the window sits ahead of the view and is redrawn after 20 m; the circuit only when the sun has moved
+  stillMaps(focus, cam) {
+    const d = this.dir,
+      [, win, far] = this.lights,
+      p = this._p,
+      r = this._r,
+      u = this._u;
+    if (!this.still.length) return;
+    p.copy(focus);
+    if (cam) {
+      const e = cam.matrixWorld.elements,
+        l = 28 / (Math.hypot(e[8], e[10]) || 1);
+      p.x -= e[8] * l;
+      p.z -= e[10] * l;
+    }
+    if (!this.at || this.at.distanceToSquared(p) > 400) {
+      this.at = (this.at || new THREE.Vector3()).copy(p);
+      win.target.position.copy(p);
+      win.position.copy(p).addScaledVector(d, 250);
+      win.shadow.needsUpdate = this.redraw = true;
+    }
+    if (!this.farDone) {
+      this.farDone = true;
+      const [x0, x1, z0, z1, lo] = this.box,
+        m = 130;
+      let a0 = 1e9,
+        a1 = -1e9,
+        b0 = 1e9,
+        b1 = -1e9;
+      for (const x of [x0 - m, x1 + m])
+        for (const z of [z0 - m, z1 + m])
+          for (const y of [lo - 5, lo + 50]) {
+            p.set(x, y, z);
+            a0 = Math.min(a0, p.dot(r));
+            a1 = Math.max(a1, p.dot(r));
+            b0 = Math.min(b0, p.dot(u));
+            b1 = Math.max(b1, p.dot(u));
+          }
+      p.set((x0 + x1) / 2, lo, (z0 + z1) / 2);
+      const e = p.dot(d);
+      far.target.position.copy(r).multiplyScalar((a0 + a1) / 2).addScaledVector(u, (b0 + b1) / 2).addScaledVector(d, e);
+      far.position.copy(far.target.position).addScaledVector(d, 1300);
+      this.frame(far, (a1 - a0) / 2, (b1 - b0) / 2);
+      far.shadow.needsUpdate = this.redraw = true;
+    }
+  }
+  // after a lost graphics context: draw again what only lived on the card
   restore() {
-    if (this.w) this.apply(this.w, true);
+    if (this.world) this.bake(this.world, this.track);
+    else if (this.w) this.apply(this.w, true);
   }
   dispose() {
     this.rt?.dispose();
     this.pm.dispose();
-    this.sun.dispose();
+    this.map?.dispose();
+    for (const l of this.lights) l.dispose();
+    U.uMapOn.value = U.uLampOn.value = U.uFarOn.value = 0;
+    U.uMap.value = U.uFar.value = null;
+    this.scene.onBeforeRender = this.scene.onAfterRender = () => {};
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();
     this.scene.environment = null;

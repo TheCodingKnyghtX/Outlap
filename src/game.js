@@ -98,6 +98,7 @@ export class Game {
       this.ghostK = null;
       this.lineK = null;
       this.crew = new PitCrew(this.world, this.track, LIVERIES.find((l) => l.id === sel.livery) || LIVERIES[0]);
+      this.sky.bake(this.world, this.track);
     }
     if (carK !== this.carK) {
       this.carK = carK;
@@ -392,7 +393,7 @@ export class Game {
     else if (this.state === 'replay') this.playReplay(dt);
     else if (this.state === 'menu') this.menu(dt);
     if (this.state === 'paused') {
-      this.sky.update(0, this.v[0].copy(this.model.root.position));
+      this.sky.update(0, this.v[0].copy(this.model.root.position), this.cam);
     }
     this.post.render(this.scene, this.cam, this.fx);
   }
@@ -720,7 +721,7 @@ export class Game {
   after(dt, vel, focus) {
     const c = this.cam;
     U.uCam.value.copy(c.position);
-    this.sky.update(dt, focus);
+    this.sky.update(dt, focus, this.cam);
     this.rain.update(U.uTime.value, c.position, vel, this.weather.rain, this.weather);
     const b = this.model.blob,
       r = this.model.root,

@@ -18,19 +18,6 @@ C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace(
   'vec3 CustomToneMapping( vec3 color ) { return color; }',
   TONE_GLSL + '\nvec3 CustomToneMapping( vec3 color ) { return outlapTone( color * toneMappingExposure ); }',
 );
-// three adds fog after the tone curve, so far hills never matched the sky. Do it on the light itself. Straight to the canvas the
-// fog colour arrives sRGB coded, hence the decoding.
-C.opaque_fragment += `
-#ifdef USE_FOG
-{ float airD=fogDensity*vFogDepth; vec3 airC=fogColor;
-  #ifdef TONE_MAPPING
-    airC=sRGBTransferEOTF(vec4(airC,1.)).rgb;
-  #endif
-  gl_FragColor.rgb=mix(gl_FragColor.rgb,airC,1.-exp(-airD*airD)); }
-#endif
-`;
-C.fog_fragment = '';
-
 // quality: MSAA samples, colour format, and the most pixels the scene target may have
 const LEVEL = [
   { samples: 4, small: true, cap: 2.4e6 },
