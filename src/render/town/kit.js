@@ -16,6 +16,49 @@ export const rgb = (hex) => {
 export const WHITE = '#ffffff';
 const FLAT = [0.35, 0.35, 0.4, 0.4]; // a quiet patch of stucco for plain painted parts
 
+// Everything that is a light source itself: lanterns, bulbs, beacons. One mesh, colours above 1 so that they bloom.
+export class Bulbs {
+  constructor(night) {
+    this.night = night;
+    this.p = [];
+    this.c = [];
+  }
+  // a small lantern glass, w wide and h high, four-sided and narrower at the foot
+  add(k, x, y, z, w, h, hex, power, day = '#cfd4cc') {
+    const c = new THREE.Color(this.night ? hex : day).multiplyScalar(this.night ? power : 1),
+      at = (a, b, d) => [k.ox + a * k.c + d * k.s, k.oy + b, k.oz - a * k.s + d * k.c],
+      f = w * 0.34,
+      e = w * 0.5,
+      A = [
+        [-1, 1],
+        [1, 1],
+        [1, -1],
+        [-1, -1],
+      ];
+    const put = (...v) => {
+      for (const q of v) {
+        this.p.push(...q);
+        this.c.push(c.r, c.g, c.b);
+      }
+    };
+    for (let i = 0; i < 4; i++) {
+      const [a, b] = A[i],
+        [d, g] = A[(i + 1) % 4],
+        p = at(x + a * f, y, z + b * f),
+        q = at(x + d * f, y, z + g * f),
+        r = at(x + d * e, y + h, z + g * e),
+        s = at(x + a * e, y + h, z + b * e);
+      put(p, q, r, p, r, s);
+    }
+  }
+  mesh() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true }));
+  }
+}
+
 export class Kit {
   constructor(quads = 4096) {
     this.n = 0;
@@ -46,6 +89,10 @@ export class Kit {
     this.yaw = yaw;
     this.c = Math.cos(yaw);
     this.s = Math.sin(yaw);
+  }
+  // a lamp for the night light map, given in the current frame
+  light(x, y, z, color, reach, power) {
+    this.lamps?.push({ x: this.ox + x * this.c + z * this.s, y: this.oy + y, z: this.oz - x * this.s + z * this.c, color, reach, power });
   }
   // draw inside a frame placed relative to the current one, then come back
   within(x, y, z, yaw, fn) {

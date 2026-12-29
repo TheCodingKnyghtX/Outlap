@@ -31,9 +31,10 @@ export const T = {
   farA: 18,
   farB: 19,
   extra: 20,
+  signC: 21,
 };
 export const REP = [4, 2.25, 3.2, 2.6, 2.4, 2.4, 2.4, 2.8, 2.4];
-const LAYERS = 21;
+const LAYERS = 22;
 
 // a picture in a layer: [layer, u0, v0, u1, v1]; e pulls the edges in so that neighbours do not bleed
 const pic = (l, x, y, w, h, e = 2) => [l, (x + e) / 512, 1 - (y + h - e) / 512, (x + w - e) / 512, 1 - (y + e) / 512];
@@ -59,10 +60,25 @@ export const SIGNS = [
   ['TESSEL TILE WORKS', '#cf5b36', '#f6eee0'],
   ['MARROW BAY HOTEL', '#223b36', '#e6cf93'],
   ['CHARTS & BOOKS', '#6b1f2a', '#f0dfb8'],
+  ['THE OLD CUTTER', '#2b2320', '#e6c67a'],
+  ['TEA ROOMS', '#cfe0d6', '#2b5548'],
+  ['BOAT HIRE', '#efe9da', '#1d5a78'],
+  ['OILSKINS & BOOTS', '#d8a62c', '#20262a'],
+  ['POST OFFICE', '#9c2418', '#f4efe2'],
+  ['CLOCKMAKER', '#24333c', '#dcc79a'],
+  ['GREENGROCER', '#33603f', '#f3edda'],
+  ['THE FERRYMAN', '#5b2a3a', '#ecd9ae'],
 ];
-export const SIGN = SIGNS.map((_, k) => pic(k < 8 ? T.signA : T.signB, 0, (k % 8) * 64, 512, 64, 1));
+// which shop window goes with which name
+export const FRONT = [0, 0, 5, 0, 0, 0, 0, 4, 1, 1, 2, 0, 3, 0, 1, 4, 1, 2, 0, 5, 4, 0, 2, 1];
+export const SIGN = SIGNS.map((_, k) => pic([T.signA, T.signB, T.signC][k >> 3], 0, (k % 8) * 64, 512, 64, 1));
 export const ADVERT = [0, 1].map((k) => pic(T.advert, 0, k * 256, 512, 256));
-export const EXTRA = { clock: pic(T.extra, 0, 0, 256, 256), lattice: pic(T.extra, 256, 0, 256, 256), arch: pic(T.extra, 0, 256, 256, 256), gothic: pic(T.extra, 256, 256, 256, 256) };
+export const EXTRA = {
+  clock: pic(T.extra, 0, 0, 256, 256),
+  lattice: pic(T.extra, 256, 0, 256, 256),
+  arch: pic(T.extra, 0, 256, 256, 256),
+  gothic: pic(T.extra, 256, 256, 256, 256),
+};
 
 function paint(size) {
   const c = document.createElement('canvas'),
@@ -411,14 +427,13 @@ function paint(size) {
     box(0, Y + 206, 512, 50, '#cfccc3', 0);
     for (let i = 0; i < 4; i++) box(14 + i * 126, Y + 214, 106, 34, '#bab7ae', 0);
     const dx = k % 2 ? 372 : 196,
-      panes = k % 2
-        ? [
-            [14, 340],
-          ]
-        : [
-            [14, 168],
-            [330, 168],
-          ];
+      panes =
+        k % 2
+          ? [[14, 340]]
+          : [
+              [14, 168],
+              [330, 168],
+            ];
     for (const [x, w] of panes) {
       glass(x, Y + 14, w, 190, { top: '#3a3529', mid: '#4b4434', bot: '#5a4f3b' });
       const shelf = (y, col) => box(x, Y + y, w, 5, col, 1),
@@ -469,7 +484,14 @@ function paint(size) {
         for (let r = 0; r < 3; r++) {
           shelf(68 + r * 64, '#5d4430');
           for (let i = 0; i < w / 9 - 1; i++)
-            box(x + 4 + i * 9, Y + 68 + r * 64 - 30 - R() * 14, 7, 44, ['#7d2a26', '#24506a', '#caa552', '#2f5a45', '#d9d0ba'][Math.floor(R() * 5)], 1);
+            box(
+              x + 4 + i * 9,
+              Y + 68 + r * 64 - 30 - R() * 14,
+              7,
+              44,
+              ['#7d2a26', '#24506a', '#caa552', '#2f5a45', '#d9d0ba'][Math.floor(R() * 5)],
+              1,
+            );
           box(x, Y + 68 + r * 64, w, 5, '#5d4430', 1);
         }
       }
@@ -512,8 +534,8 @@ function paint(size) {
       ctx.restore();
     }
   };
-  for (const s of [0, 1])
-    L[T.signA + s] = () => {
+  for (const s of [0, 1, 2])
+    L[[T.signA, T.signB, T.signC][s]] = () => {
       for (let k = 0; k < 8; k++) {
         const [txt, b, f] = SIGNS[k + s * 8];
         box(0, k * 64, 512, 64, b, 0);
@@ -673,7 +695,10 @@ export function townMaterial(q) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, { uTiles: { value: tex } });
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 tile; varying vec2 vTuv; varying vec2 vTk; varying vec3 vTglow; varying vec3 vTw;')
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute vec4 tile; varying vec2 vTuv; varying vec2 vTk; varying vec3 vTglow; varying vec3 vTw;',
+      )
       .replace(
         '#include <project_vertex>',
         `#include <project_vertex>

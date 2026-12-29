@@ -5,17 +5,27 @@
 //   st: push vertex-coloured solids here, they become one draw call. put(geo, s, lat, yaw, f) places one by track position
 import { THREE, U, mix, rnd, merge, tint, box, cyl } from './shared.js';
 import { townMaterial } from './town/tiles.js';
-import { Kit } from './town/kit.js';
+import { Kit, Bulbs } from './town/kit.js';
 import { Plan, layStreets } from './town/streets.js';
+import { lampPosts, trees } from './town/dress.js';
 
 const SECTORS = 16;
 export function buildTown(ctx) {
   const { t, N, L, q, root, at, T, seaR, M4, Q, V, S1, Y, st } = ctx;
-  const mat = townMaterial(q),
+  const lamps = (ctx.lamps ||= []),
+    bulbs = new Bulbs(ctx.night),
+    mat = townMaterial(q),
     kits = [],
     fars = [];
   // one mesh per stretch of road, so that what lies behind you is not drawn; the hillside is split by direction
-  const kitFor = (s) => (kits[Math.min(SECTORS - 1, Math.floor((s / L) * SECTORS))] ||= new Kit(q.level > 0 ? 12000 : 2000));
+  const kitFor = (s) => {
+    const n = Math.min(SECTORS - 1, Math.floor(((((s % L) + L) % L) / L) * SECTORS));
+    if (!kits[n]) {
+      kits[n] = new Kit(q.level > 0 ? 12000 : 2000);
+      kits[n].lamps = lamps;
+    }
+    return kits[n];
+  };
   const mx = (ctx.bx0 + ctx.bx1) / 2,
     mz = (ctx.bz0 + ctx.bz1) / 2;
   const farKit = (x, z) => (fars[Math.floor((Math.atan2(x - mx, z - mz) / Math.PI + 1) * 2.999)] ||= new Kit(2000));
@@ -28,6 +38,9 @@ export function buildTown(ctx) {
     plan.zones.push({ x: t.x[i] + t.tz[i] * lat, z: t.z[i] - t.tx[i] * lat, r: 44 });
   }
   const stats = layStreets(ctx, plan, kitFor, farKit);
+  lampPosts(ctx, kitFor, bulbs);
+  trees(ctx, plan, kitFor, farKit);
+  root.add(bulbs.mesh());
   for (const list of [kits, fars])
     for (const k of list) {
       if (!k) continue;

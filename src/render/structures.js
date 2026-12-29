@@ -182,6 +182,8 @@ export function buildStands(ctx) {
       i = at(s),
       W = sg > 0 ? t.wallL : t.wallR,
       D = W[i] + back;
+    // the town keeps its houses behind the stands
+    (ctx.taken ||= []).push({ s, sg, half: len / 2 + 4, depth: back + rows + 5.5 });
     for (let k = 0; k < n; k++) {
       const gap = 12 / Math.max(1, 1 + Math.abs(t.k[at(s + 20)]) * (D + rows * 0.5)),
         q = s + (k - (n - 1) / 2) * gap,

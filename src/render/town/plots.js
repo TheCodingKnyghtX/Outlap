@@ -1,6 +1,6 @@
 // Recipes for ordinary buildings: eight districts, each a table of widths, floors, walls, roofs and shopfronts.
 // house() draws one plot in a kit: the street front is at z = 0, the body runs back to z = -D, y = 0 is the pavement.
-import { T, REP, WIN, DOOR, GATE, SHOP, SIGN, ADVERT } from './tiles.js';
+import { T, REP, WIN, DOOR, GATE, SHOP, SIGN, FRONT, ADVERT } from './tiles.js';
 
 const SLATE = ['#77838b', '#6a747b', '#838a8c'],
   CLAY = ['#c8643c', '#b85a38', '#d27a4c'],
@@ -21,7 +21,8 @@ export const DISTRICTS = {
     trim: WHITES,
     wins: [1, 2, 6, 3],
     gap: 0.07,
-    signs: [14, 7, 15],
+    shops: [14, 7, 15, 20, 21, 17],
+    yards: [7],
   },
   customs: {
     floors: [2, 4],
@@ -38,7 +39,8 @@ export const DISTRICTS = {
     trim: WHITES,
     wins: [1, 2, 3, 7, 4],
     gap: 0.12,
-    signs: [0, 1, 11, 15, 10, 8, 14, 7],
+    shops: [0, 11, 15, 10, 16, 21, 20, 1, 19, 17, 22, 7, 8],
+    yards: [4, 1],
   },
   ropewalk: {
     floors: [2, 3],
@@ -55,7 +57,8 @@ export const DISTRICTS = {
     trim: ['#e8e2d4', '#3f5a5c', '#ded6c4'],
     wins: [10, 11],
     gap: 0.16,
-    signs: [3, 11, 13, 6, 3],
+    shops: [11, 19, 6, 16],
+    yards: [3, 13, 6, 3, 11],
   },
   point: {
     floors: [1, 2],
@@ -71,7 +74,8 @@ export const DISTRICTS = {
     trim: ['#1f6577', '#f1ece0', '#a5341f', '#2f5d4a', '#e0a83e'],
     wins: [1, 2, 4, 5],
     gap: 0.4,
-    signs: [8],
+    shops: [17, 18, 8],
+    yards: [18],
   },
   boatyard: {
     floors: [2, 3],
@@ -88,7 +92,8 @@ export const DISTRICTS = {
     trim: ['#f1ece0', '#e0b23a', '#d7e0dc'],
     wins: [10, 11, 0, 1],
     gap: 0.3,
-    signs: [2, 5, 11, 2],
+    shops: [2, 18, 11],
+    yards: [2, 5, 11, 18, 2],
   },
   quay: {
     floors: [3, 4],
@@ -106,7 +111,8 @@ export const DISTRICTS = {
     trim: WHITES,
     wins: [1, 2, 3, 0, 5, 4],
     gap: 0.05,
-    signs: [8, 9, 2, 1, 14, 10, 12, 4],
+    shops: [8, 2, 10, 14, 1, 9, 19, 12, 23, 15, 17, 16, 18, 22, 21],
+    yards: [4, 1, 2, 18, 12],
   },
   market: {
     floors: [2, 3],
@@ -122,7 +128,8 @@ export const DISTRICTS = {
     trim: WHITES,
     wins: [1, 2, 5, 6],
     gap: 0.12,
-    signs: [12, 9, 10, 12, 0],
+    shops: [12, 9, 22, 10, 23, 12, 17],
+    yards: [12],
   },
   tollgate: {
     floors: [2, 3],
@@ -138,7 +145,8 @@ export const DISTRICTS = {
     trim: ['#f1ece0', '#3e5f58', '#7b2f22'],
     wins: [1, 3, 4, 7],
     gap: 0.16,
-    signs: [8, 15, 10, 13],
+    shops: [16, 15, 10, 13, 22, 21, 9],
+    yards: [13],
   },
 };
 export const HILL = {
@@ -154,12 +162,27 @@ const AWN = [
 ];
 const pick = (R, a) => a[Math.floor(R() * a.length)],
   between = (R, a) => a[0] + R() * (a[1] - a[0]);
+// names are used in turn, so a street does not have three bakeries side by side
+const turn = (st, key) => {
+  const n = (st[key + 'N'] = (st[key + 'N'] || 0) + 1);
+  return st[key][(n - 1) % st[key].length];
+};
 const glowOf = (R, p, lo, hi) => (R() < p ? Math.floor((lo + R() * (hi - lo)) * 16) * 4 + (R() < 0.08 ? 3 : Math.floor(R() * 3)) : 0);
 
 // triangle or gable end facing +z
 function tri(k, x0, x1, y0, xm, y1, z, layer, col, s0 = 1, s1 = s0) {
   const r = 1 / REP[layer];
-  k.quad([x0, y0, z], [x1, y0, z], [xm, y1, z], [xm, y1, z], layer, [x0 * r, y0 * r, x1 * r, y0 * r, xm * r, y1 * r, xm * r, y1 * r], col, s0, s1);
+  k.quad(
+    [x0, y0, z],
+    [x1, y0, z],
+    [xm, y1, z],
+    [xm, y1, z],
+    layer,
+    [x0 * r, y0 * r, x1 * r, y0 * r, xm * r, y1 * r, xm * r, y1 * r],
+    col,
+    s0,
+    s1,
+  );
 }
 // one floor of a front: solid wall between the openings, openings set back by their own depth
 function storey(k, x0, x1, y0, y1, ops, layer, col, s0, s1) {
@@ -191,8 +214,25 @@ export function profile(k, pts, y0, z0, z1, layer, col, cap) {
     const [xa, ya] = pts[i],
       [xb, yb] = pts[i + 1];
     if (xb - xa > 0.01) {
-      k.quad([xa, y0, z1], [xb, y0, z1], [xb, yb, z1], [xa, ya, z1], layer, [xa * r, y0 * r, xb * r, y0 * r, xb * r, yb * r, xa * r, ya * r], col);
-      k.quad([xb, y0, z0], [xa, y0, z0], [xa, ya, z0], [xb, yb, z0], layer, [xb * r, y0 * r, xa * r, y0 * r, xa * r, ya * r, xb * r, yb * r], col, 0.9);
+      k.quad(
+        [xa, y0, z1],
+        [xb, y0, z1],
+        [xb, yb, z1],
+        [xa, ya, z1],
+        layer,
+        [xa * r, y0 * r, xb * r, y0 * r, xb * r, yb * r, xa * r, ya * r],
+        col,
+      );
+      k.quad(
+        [xb, y0, z0],
+        [xa, y0, z0],
+        [xa, ya, z0],
+        [xb, yb, z0],
+        layer,
+        [xb * r, y0 * r, xa * r, y0 * r, xa * r, ya * r, xb * r, yb * r],
+        col,
+        0.9,
+      );
     }
     // coping follows the outline, a little proud
     const e = 0.07;
@@ -225,8 +265,22 @@ function dormer(k, x, y, z, R, wall, roofL, roofC, trim, hi) {
   k.box(x - w, x + w, y - 0.4, y + h, z - d, z, wall, 'kbt', T.stucco);
   const o = 0.18,
     r = 0.62;
-  k.slab([x - w - o, y + h - o * 0.8, z - d], [x - w - o, y + h - o * 0.8, z + o], [x, y + h + r, z + o], [x, y + h + r, z - d], roofL, roofC);
-  k.slab([x + w + o, y + h - o * 0.8, z + o], [x + w + o, y + h - o * 0.8, z - d], [x, y + h + r, z - d], [x, y + h + r, z + o], roofL, roofC);
+  k.slab(
+    [x - w - o, y + h - o * 0.8, z - d],
+    [x - w - o, y + h - o * 0.8, z + o],
+    [x, y + h + r, z + o],
+    [x, y + h + r, z - d],
+    roofL,
+    roofC,
+  );
+  k.slab(
+    [x + w + o, y + h - o * 0.8, z + o],
+    [x + w + o, y + h - o * 0.8, z - d],
+    [x, y + h + r, z - d],
+    [x, y + h + r, z + o],
+    roofL,
+    roofC,
+  );
   if (hi) tri(k, x - w, x + w, y + h, x, y + h + r - 0.06, z, T.stucco, trim, 0.95);
 }
 function eave(k, W, y, z, trim, hi) {
@@ -322,7 +376,12 @@ function roof(k, R, type, W, D, H, c) {
           [-0.05, 1.05],
           [0, 1.08],
         ],
-        pts = [...P, ...P.slice(0, -1).map(([x, y]) => [-x, y]).reverse()].map(([x, y]) => [x * W, H + y * (h + 0.5)]);
+        pts = [
+          ...P,
+          ...P.slice(0, -1)
+            .map(([x, y]) => [-x, y])
+            .reverse(),
+        ].map(([x, y]) => [x * W, H + y * (h + 0.5)]);
       profile(k, pts, H, -0.34, 0.03, layer, col, trim);
     }
     return H + h;
@@ -339,7 +398,9 @@ function roof(k, R, type, W, D, H, c) {
       [-W / 2, -Math.PI / 2],
       [W / 2, Math.PI / 2],
     ])
-      k.within(x, 0, -D / 2, yaw, () => k.slab([-D / 2, H, 0], [D / 2, H, 0], [D / 2 - i, H + h + 0.1, 0], [-D / 2 + i, H + h + 0.1, 0], layer, col, 0.94));
+      k.within(x, 0, -D / 2, yaw, () =>
+        k.slab([-D / 2, H, 0], [D / 2, H, 0], [D / 2 - i, H + h + 0.1, 0], [-D / 2 + i, H + h + 0.1, 0], layer, col, 0.94),
+      );
     k.box(-W / 2, W / 2, H - 0.32, H + 0.05, 0, 0.42, trim, 'k');
     const n = Math.max(2, Math.round(W / 3));
     for (let j = 0; j < n; j++) dormer(k, ((j + 0.5) / n - 0.5) * W, H + 0.55, 0.02, R, trim, rl, rc, trim, hi);
@@ -486,11 +547,22 @@ export function house(k, R, W, D, st, o) {
       a = x0 + 0.35 + (side && f ? side : 0),
       b = x1 - 0.35 - (side && !f ? side : 0),
       paintC = pick(R, ['#1d4a57', '#7e1f18', '#24402c', '#efe9da', '#25282c', '#c79a3a', '#3d6f86']),
+      name = turn(st, 'shops'),
       list = [];
     for (let i = 0; i < n; i++) {
       const p = a + ((b - a) * i) / n + (i ? 0.2 : 0),
         q = a + ((b - a) * (i + 1)) / n - (i < n - 1 ? 0.2 : 0);
-      list.push({ x0: p, x1: q, y0: 0.05, y1: 2.75, pic: ground === 'cafe' ? SHOP[1] : pick(R, SHOP), col: paintC, rev: paintC, d: hi ? 0.24 : 0, glow: glowOf(R, 0.82, 0.8, 1.25) });
+      list.push({
+        x0: p,
+        x1: q,
+        y0: 0.05,
+        y1: 2.75,
+        pic: SHOP[FRONT[name]],
+        col: paintC,
+        rev: paintC,
+        d: hi ? 0.24 : 0,
+        glow: glowOf(R, 0.82, 0.8, 1.25),
+      });
     }
     if (side) {
       const cx = f ? x0 + 0.95 : x1 - 0.95;
@@ -499,7 +571,7 @@ export function house(k, R, W, D, st, o) {
     list.sort((p, q) => p.x0 - q.x0);
     storey(k, x0, x1, 0, gh, list, layer, col, 0.74, 1);
     // fascia with the shop's name, awning, bracket sign
-    const sign = SIGN[pick(R, st.signs)],
+    const sign = SIGN[name],
       sw = Math.min(b - a - 0.3, 5.4),
       cx = (a + b) / 2;
     k.box(a - 0.12, b + 0.12, 2.82, 3.42, 0, 0.16, paintC, 'k');
@@ -508,7 +580,9 @@ export function house(k, R, W, D, st, o) {
     k.pic(sign, cx - sw / 2, cx + sw / 2, 2.86, 2.86 + Math.min(0.54, sw / 8), 0.185);
     k.glow = 0;
     if (R() < (ground === 'cafe' ? 0.95 : 0.62)) awning(k, R, a, b, 2.86, 1.25 + R() * 0.5, hi);
-    if (hi && R() < 0.5) hangingSign(k, f ? x1 - 0.3 : x0 + 0.3, 3.7, SIGN[pick(R, st.signs)], '#ffffff');
+    if (hi && R() < 0.5) hangingSign(k, f ? x1 - 0.3 : x0 + 0.3, 3.7, sign, '#ffffff');
+    const lit = list.find((q) => q.glow && q.x1 - q.x0 > 2);
+    if (lit) k.light(cx, 1.9, 1.3, '#ffc27a', 7.5, 0.3);
   } else if (ground === 'gate' || ground === 'garage') {
     const gw = Math.min(W * 0.42, 3.1),
       g = GATE[ground === 'gate' ? 0 : 1],
@@ -525,7 +599,14 @@ export function house(k, R, W, D, st, o) {
     k.box(at - gw / 2 - 0.25, at + gw / 2 + 0.25, 2.95, 3.3, 0, 0.12, '#b9b2a2', 'k');
     if (R() < 0.7) {
       const sw = Math.min(W * 0.72, 6.4);
-      k.pic(SIGN[pick(R, st.signs)], at - sw / 2 < x0 ? x0 + 0.2 : at - sw / 2, at - sw / 2 < x0 ? x0 + 0.2 + sw : Math.min(at + sw / 2, x1 - 0.1), 3.36, 3.36 + sw / 8, 0.05);
+      k.pic(
+        SIGN[turn(st, 'yards')],
+        at - sw / 2 < x0 ? x0 + 0.2 : at - sw / 2,
+        at - sw / 2 < x0 ? x0 + 0.2 + sw : Math.min(at + sw / 2, x1 - 0.1),
+        3.36,
+        3.36 + sw / 8,
+        0.05,
+      );
     }
   } else if (ground === 'arcade') {
     const n = Math.max(2, Math.round(W / 3.1)),
@@ -533,7 +614,16 @@ export function house(k, R, W, D, st, o) {
       list = [];
     for (let i = 0; i < n; i++) {
       const cx = x0 + (i + 0.5) * w;
-      list.push({ x0: cx - w * 0.38, x1: cx + w * 0.38, y0: 0.05, y1: 3.15, pic: i === n >> 1 ? DOOR[i % 4] : SHOP[(i * 2 + 1) % 6], col: trim, d: hi ? 1.5 : 0, glow: glowOf(R, 0.9, 0.8, 1.2) });
+      list.push({
+        x0: cx - w * 0.38,
+        x1: cx + w * 0.38,
+        y0: 0.05,
+        y1: 3.15,
+        pic: i === n >> 1 ? DOOR[i % 4] : SHOP[(i * 2 + 1) % 6],
+        col: trim,
+        d: hi ? 1.5 : 0,
+        glow: glowOf(R, 0.9, 0.8, 1.2),
+      });
     }
     if (list.length > 2) list[n >> 1].pic = SHOP[4];
     storey(k, x0, x1, 0, gh, list, layer, col, 0.74, 1);
@@ -543,7 +633,17 @@ export function house(k, R, W, D, st, o) {
     const di = Math.floor(R() * bays);
     for (let i = 0; i < bays; i++) {
       const cx = x0 + (i + 0.5) * bw;
-      if (i === di) ops.push({ x0: cx - 0.55, x1: cx + 0.55, y0: 0.28, y1: 2.6, pic: door, col: trim, d: hi ? 0.28 : 0, glow: glowOf(R, 0.6, 0.6, 0.9) });
+      if (i === di)
+        ops.push({
+          x0: cx - 0.55,
+          x1: cx + 0.55,
+          y0: 0.28,
+          y1: 2.6,
+          pic: door,
+          col: trim,
+          d: hi ? 0.28 : 0,
+          glow: glowOf(R, 0.6, 0.6, 0.9),
+        });
       else ops.push(oneWin(i, 0.95, 1.65, WIN[nWin]));
     }
     storey(k, x0, x1, 0, gh, ops, layer, col, 0.74, 1);
@@ -570,9 +670,26 @@ export function house(k, R, W, D, st, o) {
       if (hoist && Math.abs(i - mid) < 0.6) {
         if (i !== Math.floor(mid)) continue;
         const cx = 0;
-        list.push({ x0: cx - 0.75, x1: cx + 0.75, y0: y + 0.2, y1: y + h - 0.65, pic: WIN[R() > 0.6 ? 15 : 14], col: pick(R, ['#7a5a3c', '#2c5f6b', '#8f2f22']), d: dep * 1.3, glow: glowOf(R, 0.3, 0.6, 0.8) });
+        list.push({
+          x0: cx - 0.75,
+          x1: cx + 0.75,
+          y0: y + 0.2,
+          y1: y + h - 0.65,
+          pic: WIN[R() > 0.6 ? 15 : 14],
+          col: pick(R, ['#7a5a3c', '#2c5f6b', '#8f2f22']),
+          d: dep * 1.3,
+          glow: glowOf(R, 0.3, 0.6, 0.8),
+        });
       } else if (R() < (ind ? 0.05 : 0.02)) continue;
-      else list.push(oneWin(i, wy, french ? h - 0.7 : ind ? 2 : wh, WIN[french ? 8 + (i % 2) : ind ? 10 + (R() > 0.6 ? 1 : 0) : R() > 0.45 ? nWin : pick(R, st.wins)]));
+      else
+        list.push(
+          oneWin(
+            i,
+            wy,
+            french ? h - 0.7 : ind ? 2 : wh,
+            WIN[french ? 8 + (i % 2) : ind ? 10 + (R() > 0.6 ? 1 : 0) : R() > 0.45 ? nWin : pick(R, st.wins)],
+          ),
+        );
     }
     list.sort((p, q) => p.x0 - q.x0);
     storey(k, x0, x1, y, y + h, list, layer, col, 1, f === floors - 1 ? 0.84 : 1);
@@ -585,7 +702,16 @@ export function house(k, R, W, D, st, o) {
           k.box(w.x0, w.x1, w.y0 - 0.02, w.y0 + 0.2, 0.02, 0.28, '#7a5a3c', 'kb');
           for (let j = 0; j < 4; j++) {
             const q = w.x0 + ((j + 0.5) * (w.x1 - w.x0)) / 4;
-            k.box(q - 0.12, q + 0.12, w.y0 + 0.18, w.y0 + 0.4 + R() * 0.1, 0.02, 0.32, pick(R, ['#c8453a', '#4f7f45', '#e7b8c0', '#4f7f45']), 'kb');
+            k.box(
+              q - 0.12,
+              q + 0.12,
+              w.y0 + 0.18,
+              w.y0 + 0.4 + R() * 0.1,
+              0.02,
+              0.32,
+              pick(R, ['#c8453a', '#4f7f45', '#e7b8c0', '#4f7f45']),
+              'kb',
+            );
           }
         }
       }
@@ -635,7 +761,8 @@ export function house(k, R, W, D, st, o) {
     k.within((s * W) / 2, 0, -D / 2, (s * Math.PI) / 2, () => {
       if (open && plain && D > 6) farQ(k, D, -1.7, H, R() > 0.5 ? T.farA : T.farB, col, Math.floor(R() * 4) / 4, g);
       else k.wall(-D / 2, D / 2, -1.7, H, 0, layer, col, 0.8, 0.94);
-      if (open && o.advert !== undefined && D > 7.5 && H > 8.5) k.pic(ADVERT[o.advert % 2], -D * 0.36, D * 0.36, H - D * 0.42, H - D * 0.06, 0.06);
+      if (open && o.advert !== undefined && D > 7.5 && H > 8.5)
+        k.pic(ADVERT[o.advert % 2], -D * 0.36, D * 0.36, H - D * 0.42, H - D * 0.06, 0.06);
       else if (open && hi && !plain) {
         for (const x of [-D * 0.22, D * 0.22]) {
           k.glow = glowOf(R, 0.4, 0.5, 0.8);
@@ -649,7 +776,7 @@ export function house(k, R, W, D, st, o) {
     if (plain) farQ(k, W, -1.7, H, T.farA, col, Math.floor(R() * 4) / 4, g);
     else k.wall(-W / 2, W / 2, -1.7, H, 0, layer, col, 0.8, 0.94);
   });
-  k.rough = rl === T.slate ? 0.62 : rl === T.tin ? 0.5 : 0.85;
+  k.rough = rl === T.slate ? 0.78 : rl === T.tin ? 0.5 : 0.85;
   const dormers = type === 'side' && R() < 0.45 ? Math.max(1, Math.round(W / 4)) : 0,
     top = roof(k, R, type, W, D, H, { rl, rc: clay, layer, col, trim, hi, openL: o.openL, openR: o.openR, dormers });
   k.rough = 0.9;
@@ -667,7 +794,18 @@ export function house(k, R, W, D, st, o) {
   }
   if (/side|hip|street|mansard/.test(type) && R() < 0.8) {
     const brick = layer === T.brick || R() > 0.4;
-    chimney(k, /street/.test(type) ? W * 0.28 : W / 2 - 0.4, -D * (/street/.test(type) ? 0.6 : 0.5), H, top + (/street/.test(type) ? -0.3 : 1.15), 0.7, 1.3, brick ? '#ffffff' : col, brick ? T.brick : T.stucco, hi ? 3 : 0);
+    chimney(
+      k,
+      /street/.test(type) ? W * 0.28 : W / 2 - 0.4,
+      -D * (/street/.test(type) ? 0.6 : 0.5),
+      H,
+      top + (/street/.test(type) ? -0.3 : 1.15),
+      0.7,
+      1.3,
+      brick ? '#ffffff' : col,
+      brick ? T.brick : T.stucco,
+      hi ? 3 : 0,
+    );
   }
   return { col, H, top };
 }
@@ -678,7 +816,14 @@ function shutters(k, w, c) {
     [w.x1 + 0.03, w.x1 + sw + 0.03],
   ]) {
     k.box(a, b, w.y0, w.y1, 0, 0.07, c, 'kbt');
-    k.flat([a + 0.06, w.y0 + 0.1, 0.085], [b - 0.06, w.y0 + 0.1, 0.085], [b - 0.06, w.y1 - 0.1, 0.085], [a + 0.06, w.y1 - 0.1, 0.085], c, 0.8);
+    k.flat(
+      [a + 0.06, w.y0 + 0.1, 0.085],
+      [b - 0.06, w.y0 + 0.1, 0.085],
+      [b - 0.06, w.y1 - 0.1, 0.085],
+      [a + 0.06, w.y1 - 0.1, 0.085],
+      c,
+      0.8,
+    );
   }
 }
 
@@ -695,7 +840,7 @@ export function plainHouse(k, R, W, D, floors, o = {}) {
   k.within(-W / 2, 0, -D / 2, -Math.PI / 2, () => farQ(k, D, -2.5, H, lay, col, off + 0.25, g));
   k.within(W / 2, 0, -D / 2, Math.PI / 2, () => farQ(k, D, -2.5, H, lay, col, off + 0.5, g));
   if (!o.far) k.within(0, 0, -D, Math.PI, () => farQ(k, W, -2.5, H, lay, col, off + 0.75, g));
-  k.rough = rl === T.slate ? 0.62 : 0.85;
+  k.rough = rl === T.slate ? 0.78 : 0.85;
   const type = o.roof || pick(R, ['side', 'side', 'street', 'hip']),
     p = 0.62 + R() * 0.25,
     e = 0.35;

@@ -4,7 +4,21 @@ import { rng } from './tiles.js';
 import { DISTRICTS, house, plainHouse, HILL } from './plots.js';
 
 export const districtAt = (s) =>
-  s < 165 || s > 2728 ? 'exchange' : s < 522 ? 'customs' : s < 846 ? 'ropewalk' : s < 1175 ? 'point' : s < 1725 ? 'boatyard' : s < 2332 ? 'quay' : s < 2466 ? 'market' : 'tollgate';
+  s < 165 || s > 2728
+    ? 'exchange'
+    : s < 522
+      ? 'customs'
+      : s < 846
+        ? 'ropewalk'
+        : s < 1175
+          ? 'point'
+          : s < 1725
+            ? 'boatyard'
+            : s < 2332
+              ? 'quay'
+              : s < 2466
+                ? 'market'
+                : 'tollgate';
 
 // remembers what ground is taken: oriented rectangles in a coarse grid, and round no-build zones
 export class Plan {
@@ -130,10 +144,14 @@ export function layStreets(ctx, plan, kitFor, farKit) {
     };
     while (i < n) {
       const A = at(i, f),
-        r = each(A, (w) => {
-          const [j, g] = step(A, i, f, w);
-          return j < n ? [at(j, g), j, g] : null;
-        }, last);
+        r = each(
+          A,
+          (w) => {
+            const [j, g] = step(A, i, f, w);
+            return j < n ? [at(j, g), j, g] : null;
+          },
+          last,
+        );
       last = r && r.rect;
       if (r) {
         [i, f] = r.to;
@@ -182,27 +200,32 @@ export function layStreets(ctx, plan, kitFor, farKit) {
   for (const sg of [1, -1]) {
     let lastCol = null,
       run = 0;
-    walk(sg, (i) => front[sg > 0 ? 0 : 1][i], 2, (A, reach, last) => {
-      const st = DISTRICTS[districtAt(A[2] * t.ds)],
-        w = st.width[0] + R() * (st.width[1] - st.width[0]),
-        E = reach(w);
-      if (!E) return null;
-      for (const D of [11 + R() * 3, 8, 6]) {
-        const p = plot(sg, A, E[0], D);
-        if (p.W < w * 0.8) return null;
-        if (!fits(p, 4.4, last)) continue;
-        const rect = plan.add(p.cx, p.cz, p.yaw, p.W, p.D),
-          gap = R() < st.gap ? 2.2 + R() * 3.2 : 0;
-        run++;
-        const o = { level: q.level, first: !last, sg, p, st, s: A[2] * t.ds, last: lastCol, endAfter: !!gap };
-        if (pending.length) pending[pending.length - 1].followed = !!last;
-        pending.push(o);
-        lastCol = null;
-        return { rect, to: [E[1], E[2]], gap };
-      }
-      if (pending.length) pending[pending.length - 1].followed = false;
-      return null;
-    });
+    walk(
+      sg,
+      (i) => front[sg > 0 ? 0 : 1][i],
+      2,
+      (A, reach, last) => {
+        const st = DISTRICTS[districtAt(A[2] * t.ds)],
+          w = st.width[0] + R() * (st.width[1] - st.width[0]),
+          E = reach(w);
+        if (!E) return null;
+        for (const D of [11 + R() * 3, 8, 6]) {
+          const p = plot(sg, A, E[0], D);
+          if (p.W < w * 0.8) return null;
+          if (!fits(p, 4.4, last)) continue;
+          const rect = plan.add(p.cx, p.cz, p.yaw, p.W, p.D),
+            gap = R() < st.gap ? 2.2 + R() * 3.2 : 0;
+          run++;
+          const o = { level: q.level, first: !last, sg, p, st, s: A[2] * t.ds, last: lastCol, endAfter: !!gap };
+          if (pending.length) pending[pending.length - 1].followed = !!last;
+          pending.push(o);
+          lastCol = null;
+          return { rect, to: [E[1], E[2]], gap };
+        }
+        if (pending.length) pending[pending.length - 1].followed = false;
+        return null;
+      },
+    );
     if (pending.length) pending[pending.length - 1].followed = false;
   }
   let col = null;
@@ -217,7 +240,13 @@ export function layStreets(ctx, plan, kitFor, farKit) {
       end = !o.followed;
     const openL = sg > 0 ? end : start,
       openR = sg > 0 ? start : end;
-    col = house(k, R, p.W, p.D, st, { level: q.level, openL, openR, last: col, advert: (openL || openR) && R() < 0.4 ? advert++ : undefined }).col;
+    col = house(k, R, p.W, p.D, st, {
+      level: q.level,
+      openL,
+      openR,
+      last: col,
+      advert: (openL || openR) && R() < 0.4 ? advert++ : undefined,
+    }).col;
     stats.near++;
   }
   // rows behind, up the hill
@@ -225,23 +254,28 @@ export function layStreets(ctx, plan, kitFor, farKit) {
   rows.forEach((b, ri) => {
     const far = b > 70;
     for (const sg of [1, -1])
-      walk(sg, (i) => front[sg > 0 ? 0 : 1][i] + b, Math.min(26, 3 + Math.round(b / 7)), (A, reach, last) => {
-        const w = 7.5 + R() * 5,
-          E = reach(w);
-        if (!E) return null;
-        const p = plot(sg, A, E[0], 7.5 + R() * 3.5);
-        if (p.W < w * 0.75) return null;
-        const keep = R() < (far ? (hi ? 0.62 : 0.36) - ri * 0.02 : 0.93);
-        if (!keep) return { rect: null, to: [E[1], E[2]], gap: 1 };
-        if (!fits(p, 9, last, 1)) return null;
-        const y = Math.min(T(p.mx, p.mz), T(p.cx, p.cz) + 1.2),
-          k = far ? farKit(p.cx, p.cz) : kitFor(A[2] * t.ds);
-        const rect = plan.add(p.cx, p.cz, p.yaw, p.W, p.D);
-        k.frame(p.mx, y, p.mz, p.yaw + (far ? (R() - 0.5) * 0.25 : 0));
-        plainHouse(k, R, p.W, p.D, far ? 1 + Math.floor(R() * 2.6) : 2 + Math.floor(R() * 2), { far: far || !hi });
-        stats[far ? 'far' : 'mid']++;
-        return { rect, to: [E[1], E[2]], gap: R() < (far ? 0.75 : 0.22) ? 1.5 + R() * (far ? 9 : 4) : 0 };
-      });
+      walk(
+        sg,
+        (i) => front[sg > 0 ? 0 : 1][i] + b,
+        Math.min(26, 3 + Math.round(b / 7)),
+        (A, reach, last) => {
+          const w = 7.5 + R() * 5,
+            E = reach(w);
+          if (!E) return null;
+          const p = plot(sg, A, E[0], 7.5 + R() * 3.5);
+          if (p.W < w * 0.75) return null;
+          const keep = R() < (far ? (hi ? 0.62 : 0.36) - ri * 0.02 : 0.93);
+          if (!keep) return { rect: null, to: [E[1], E[2]], gap: 1 };
+          if (!fits(p, 9, last, 1)) return null;
+          const y = Math.min(T(p.mx, p.mz), T(p.cx, p.cz) + 1.2),
+            k = far ? farKit(p.cx, p.cz) : kitFor(A[2] * t.ds);
+          const rect = plan.add(p.cx, p.cz, p.yaw, p.W, p.D);
+          k.frame(p.mx, y, p.mz, p.yaw + (far ? (R() - 0.5) * 0.25 : 0));
+          plainHouse(k, R, p.W, p.D, far ? 1 + Math.floor(R() * 2.6) : 2 + Math.floor(R() * 2), { far: far || !hi });
+          stats[far ? 'far' : 'mid']++;
+          return { rect, to: [E[1], E[2]], gap: R() < (far ? 0.75 : 0.22) ? 1.5 + R() * (far ? 9 : 4) : 0 };
+        },
+      );
   });
   return stats;
 }
