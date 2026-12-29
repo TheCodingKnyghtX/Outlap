@@ -75,7 +75,7 @@ export function engineLoop(v, rpm, power, n, sr, seed) {
     late = P.jit[0] + (P.jit[1] - P.jit[0]) * hi,
     turn = cyc / 720; // samples per degree of crank
   const t1 = P.width * turn + P.widthT * sr,
-    t2 = t1 * P.edge,
+    t2 = t1 * (P.edge[0] + (P.edge[1] - P.edge[0]) * hi),
     hiss = P.hiss;
   for (let c = 0; c < C; c++)
     for (let k = 0; k < cyl; k++) {
@@ -94,6 +94,26 @@ export function engineLoop(v, rpm, power, n, sr, seed) {
     }
   // shape every click into a pulse: fast rise, slower fall, then a weak suction dip
   fft(re, im);
+  // The half orders of the two pipes are in opposite phase and would cancel for a listener who hears both. A steady turn of
+  // phase between the pipes keeps them, as different distances to the ear do, but the same at every engine speed.
+  if (v.split) {
+    const ca = Math.cos(v.split),
+      sa = Math.sin(v.split);
+    for (let k = 1; k < n / 2; k++) {
+      const q = n - k,
+        // split the packed spectrum into pipe A and pipe B, turn B, pack again
+        ar = (re[k] + re[q]) / 2,
+        ai = (im[k] - im[q]) / 2,
+        br = (im[k] + im[q]) / 2,
+        bi = (re[q] - re[k]) / 2,
+        cr = br * ca + bi * sa,
+        ci = bi * ca - br * sa;
+      re[k] = ar - ci;
+      im[k] = ai + cr;
+      re[q] = ar + ci;
+      im[q] = cr - ai;
+    }
+  }
   const g = 1 / n;
   for (let i = 0; i < n; i++) {
     const k = i <= n / 2 ? i : i - n,

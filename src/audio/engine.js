@@ -173,7 +173,7 @@ export class Engine {
     steer(c, this.plate.gain, Math.pow(clamp(s.plate, 0, 1), 1.4) * (0.4 + 0.6 * hi) * 2.4, 0.018);
     const loud = V.gain * s.alive * (0.5 + 0.5 * Math.pow(hi, 0.8));
     steer(c, this.exOut.gain, loud, 0.03);
-    steer(c, this.inOut.gain, loud, 0.03);
+    steer(c, this.inOut.gain, loud * V.inhale, 0.03);
   }
   stop() {
     for (const l of this.layers) {
