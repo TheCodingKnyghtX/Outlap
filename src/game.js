@@ -558,40 +558,21 @@ export class Game {
   }
   gears(input) {
     const I = this.input,
-      c = this.car,
-      a = this.aids;
-    if (this.cfg.gearbox === 'auto' && !I) return;
-    const manual = this.cfg.gearbox !== 'auto';
+      c = this.car;
+    if (!I) return;
     if (this.cfg.gearbox === 'h') {
+      // the clutch is only his job with a real shifter and pedal in use, never on a pad or keys
+      const b = this.cfg.wheel?.binds,
+        wheel = input.mode === 'wheel';
+      c.opt.manualClutch = !!(b?.clutch && b.gear1 && wheel);
+      // a real shifter is read all the time, number keys only when pressed
       const h = I.hGear();
-      if (h) {
-        const g = h.tap ?? h.hold;
-        if (h.hold !== undefined) {
-          if (
-            g !== c.gearTarget &&
-            (g === 0 ||
-              !a.manualClutch ||
-              input.clutch > 0.45 ||
-              Math.abs(
-                c.rpm -
-                  (Math.abs(c.fwdSpeed) / c.wheels[2].r0) *
-                    (g > 0 ? this.spec.gears[Math.min(g, this.spec.gears.length) - 1] : 3) *
-                    c.finalD *
-                    9.55,
-              ) < 450)
-          ) {
-            if (g <= this.spec.gears.length) c.requestGear(g);
-          } else if (g !== c.gearTarget && g !== 0 && !this.grindT) {
-            this.grindT = 0.3;
-            this.sound.burst(0.18, 2100, 0.18, 'bandpass', 5);
-          }
-        } else if (g <= this.spec.gears.length) c.requestGear(g);
-      }
-      this.grindT = Math.max(0, (this.grindT || 0) - this.dt);
+      if (h?.tap !== undefined) c.requestGear(h.tap);
+      else if (h && wheel) c.shifter(h.hold);
     }
-    if (manual) {
-      if (I.hit('shiftUp')) c.requestGear(Math.min(c.gearTarget + 1, this.spec.gears.length));
-      if (I.hit('shiftDown')) c.requestGear(c.gearTarget - 1);
+    if (this.cfg.gearbox !== 'auto') {
+      if (I.hit('shiftUp')) c.paddle(1);
+      if (I.hit('shiftDown')) c.paddle(-1);
     }
   }
   hap(input) {
@@ -616,7 +597,10 @@ export class Game {
     const c = this.car;
     switch (e.type) {
       case 'shift':
-        this.sound.shift(this.spec.gearbox === 'manual');
+        this.sound.shift(e);
+        break;
+      case 'grind':
+        this.sound.grind?.(e);
         break;
       case 'impact': {
         this.sound.impact(e.g);
