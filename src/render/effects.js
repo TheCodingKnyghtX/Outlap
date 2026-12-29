@@ -253,7 +253,7 @@ export class LineRibbon {
         vertexShader:
           'attribute vec3 aC; attribute float aF; varying vec3 vC; varying float vF,vD; uniform vec3 uCam; void main(){ vC=aC; vF=aF; vD=distance(uCam,position); gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }',
         fragmentShader:
-          'varying vec3 vC; varying float vF,vD; void main(){ float d=fract(vF*.5); float a=smoothstep(.0,.08,d)*smoothstep(.72,.62,d); a*=smoothstep(190.,60.,vD)*smoothstep(5.,14.,vD)*.62; if(a<.01) discard; gl_FragColor=vec4(vC,a);\n#include <colorspace_fragment>\n}',
+          'varying vec3 vC; varying float vF,vD; void main(){ float d=fract(vF*.5); float a=smoothstep(.0,.08,d)*smoothstep(.72,.62,d); a*=smoothstep(190.,60.,vD)*smoothstep(5.,14.,vD)*.62; if(a<.01) discard; gl_FragColor=vec4(vC,a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
       }),
     );
     this.mesh.renderOrder = 2;

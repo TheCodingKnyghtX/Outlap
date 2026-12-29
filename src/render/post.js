@@ -178,6 +178,13 @@ export class Post {
         T.out('smoke');
         r.autoClear = r.info.autoReset = true;
       }
+      // tree edges leave holes in the canvas' alpha and the page would shine through as pale specks: close them
+      const g = r.getContext();
+      g.colorMask(false, false, false, true);
+      g.clearColor(0, 0, 0, 1);
+      g.clear(g.COLOR_BUFFER_BIT);
+      g.colorMask(true, true, true, true);
+      r.state.buffers.color.reset();
       T.done(this);
       return;
     }
@@ -229,6 +236,8 @@ export class Post {
   }
   // after a lost graphics context everything is uploaded again by three; only the timers must start over
   restore() {
+    this.scene = this.z = this.soft = this.key = null;
+    if (this.sz) this.size(...this.sz);
     this.time.reset();
   }
   dispose() {
@@ -261,7 +270,7 @@ class GpuTime {
     if (on && !this.el) {
       this.el = document.createElement('div');
       this.el.style.cssText =
-        'position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:60;background:#1a2428ee;color:#e9e7de;font:600 13px/1.5 Archivo,Arial;padding:8px 14px;border-radius:4px;white-space:pre;text-align:center;pointer-events:none;font-variant-numeric:tabular-nums';
+        'position:fixed;left:50%;bottom:6px;transform:translateX(-50%);z-index:60;background:#1a2428ee;color:#e9e7de;font:600 11px/1.5 Archivo,Arial;padding:8px 14px;border-radius:4px;white-space:pre;text-align:center;pointer-events:none;font-variant-numeric:tabular-nums';
       document.body.append(this.el);
     }
     if (this.el) this.el.hidden = !on;

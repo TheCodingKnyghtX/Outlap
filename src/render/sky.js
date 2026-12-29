@@ -1,12 +1,12 @@
 import { THREE, U, clamp, mix, col } from './shared.js';
-import { bakeMap } from './light.js';
+import { bakeMap, lampGrid } from './light.js';
 import { TIMES } from '../sim/weather.js';
 const D2R = Math.PI / 180;
 const PAL = {
   midday: { zen: '#2f6fb8', hor: '#b9d3e4', sun: '#fff3df', gnd: '#7a786c', int: 3.7, amb: 1.0 },
   morning: { zen: '#4a7fb5', hor: '#e9d6bf', sun: '#ffdcae', gnd: '#75715f', int: 3.0, amb: 0.85 },
   evening: { zen: '#4f789f', hor: '#edc29a', sun: '#ffcb94', gnd: '#7a6f5a', int: 4.4, amb: 1.15 },
-  night: { zen: '#050913', hor: '#18212f', sun: '#e4ecff', gnd: '#2b2f33', int: 3.4, amb: 2.6 },
+  night: { zen: '#050913', hor: '#18212f', sun: '#b9cdf5', gnd: '#2b2f33', int: 3.4, amb: 2.6 },
 };
 export class Sky {
   constructor(scene, renderer, q) {
@@ -165,7 +165,10 @@ export class Sky {
     });
     clear.forEach((o) => (o.visible = false));
     this.map?.dispose();
-    this.map = bakeMap(this.renderer, world.root, hide, world.lamps || [], world.T, [(x0 + x1 - s) / 2, (z0 + z1 - s) / 2, s], n);
+    const sq = [(x0 + x1 - s) / 2, (z0 + z1 - s) / 2, s];
+    this.map = bakeMap(this.renderer, world.root, hide, sq, n);
+    this.freeLamps?.();
+    this.freeLamps = lampGrid(world.lamps || [], world.T, sq);
     clear.forEach((o) => (o.visible = true));
     this.farDone = false;
     this.at = null;
@@ -196,11 +199,14 @@ export class Sky {
     this.u.uSunC.value.set(P.sun);
     this.sun.color.set(P.sun).lerp(col('#dfe6ec'), g * 0.8);
     // with lamps in the light map the moon only fills in
-    const lit = night && this.map ? 0.32 : 1;
-    this.sun.intensity = P.int * lit * (night ? 1 : mix(1, 0.24, g));
-    this.hemi.color.copy(this.u.uZen.value).lerp(this.u.uHor.value, 0.55);
-    this.hemi.groundColor.set(P.gnd);
-    this.hemi.intensity = P.amb * (night ? (this.map ? 0.5 : 1) : 1 + g * 0.25);
+    const lit = night && this.map ? 0.4 : 1;
+    // a closed sky has no sun to speak of: the light comes from all over, shadows and glints fade out
+    this.sun.intensity = P.int * lit * mix(1, night ? 0.35 : 0.07, g);
+    // by night the eye reads blue-grey shade, not black
+    if (night) this.hemi.color.set('#46608f');
+    else this.hemi.color.copy(this.u.uZen.value).lerp(this.u.uHor.value, 0.55);
+    this.hemi.groundColor.set(night ? '#1c2433' : P.gnd);
+    this.hemi.intensity = night ? 0.75 : P.amb * (1 + g * 0.6);
     this.amb = this.hemi.intensity;
     this.u.uGnd.value.set(P.gnd).multiplyScalar(0.6);
     this.fog.color.copy(this.u.uHor.value).multiplyScalar(night ? 1 : mix(0.97, 0.62, g));
@@ -264,7 +270,8 @@ export class Sky {
     this.flash = Math.max(0, this.flash - dt * (Math.random() > 0.8 ? 0.5 : 5));
     this.u.uFlash.value = this.flash * this.flash * 0.7;
     if (this.flash > 0) this.hemi.intensity = this.amb * (1 + this.flash * 2);
-  }  // the window sits ahead of the view and is redrawn after 20 m; the circuit only when the sun has moved
+  }
+  // the window sits ahead of the view and is redrawn after 20 m; the circuit only when the sun has moved
   stillMaps(focus, cam) {
     const d = this.dir,
       [, win, far] = this.lights,
@@ -304,7 +311,11 @@ export class Sky {
           }
       p.set((x0 + x1) / 2, lo, (z0 + z1) / 2);
       const e = p.dot(d);
-      far.target.position.copy(r).multiplyScalar((a0 + a1) / 2).addScaledVector(u, (b0 + b1) / 2).addScaledVector(d, e);
+      far.target.position
+        .copy(r)
+        .multiplyScalar((a0 + a1) / 2)
+        .addScaledVector(u, (b0 + b1) / 2)
+        .addScaledVector(d, e);
       far.position.copy(far.target.position).addScaledVector(d, 1300);
       this.frame(far, (a1 - a0) / 2, (b1 - b0) / 2);
       far.shadow.needsUpdate = this.redraw = true;
@@ -312,6 +323,8 @@ export class Sky {
   }
   // after a lost graphics context: draw again what only lived on the card
   restore() {
+    // these belonged to the old context: let go of them, freeing them now would be an error
+    this.rt = this.map = null;
     if (this.world) this.bake(this.world, this.track);
     else if (this.w) this.apply(this.w, true);
   }
@@ -320,6 +333,7 @@ export class Sky {
     this.pm.dispose();
     this.map?.dispose();
     for (const l of this.lights) l.dispose();
+    this.freeLamps?.();
     U.uMapOn.value = U.uLampOn.value = U.uFarOn.value = 0;
     U.uMap.value = U.uFar.value = null;
     this.scene.onBeforeRender = this.scene.onAfterRender = () => {};

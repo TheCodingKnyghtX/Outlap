@@ -33,10 +33,13 @@ Object.assign(U, {
   uFar: { value: null },
   uFarMat: { value: new THREE.Matrix4() },
   uFarOn: { value: 0 },
-  // from above, over x and z: layer 0 lamp colour, 1 where the lamp is, 2 open sky at the ground, ground height, open sky 10 m up
+  // open sky seen from above, over x and z: at the ground, ground height, 10 m up
   uMap: { value: null },
   uMapXf: C4(),
   uMapOn: { value: 0 },
+  // street lamps: which four reach each cell of a grid over the circuit, and two texels for every lamp
+  uLampGrid: { value: null },
+  uLamps: { value: null },
   uLampOn: { value: 0 },
   // cloud shadow, repeating: scale, offset x and z, strength
   uCloudMap: { value: null },
@@ -50,12 +53,11 @@ Object.assign(U, {
 const SHADE = `
 uniform vec3 uSunDir; uniform sampler2D uCloudMap; uniform vec4 uCloudXf;
 float cloudShade(vec3 wp){ if(uCloudXf.w<=0.) return 1.; vec2 p=wp.xz-uSunDir.xz*(wp.y/max(uSunDir.y,.1)); return 1.-uCloudXf.w*(1.-textureLod(uCloudMap,p*uCloudXf.x+uCloudXf.yz,0.).r); }
-uniform sampler2DArray uMap; uniform vec4 uMapXf; uniform float uMapOn,uLampOn;
-// the lamp that matters most here: direction to it (not unit length) and its light. Two lamps near each other share one direction.
-vec3 lampAt(vec3 wp,out vec3 to){ to=vec3(0.,1.,0.); if(uLampOn<=0.) return vec3(0.); vec2 q=(wp.xz-uMapXf.xy)*uMapXf.z; if(any(greaterThan(abs(q-.5),vec2(.5)))) return vec3(0.);
-  vec3 c=textureLod(uMap,vec3(q,0.),0.).rgb; float w=max(c.r,max(c.g,c.b)); if(w<.002) return vec3(0.);
-  vec4 l=textureLod(uMap,vec3(q,1.),0.)/w; to=vec3(l.x,l.z-wp.y,l.y); float g=dot(l.xy,l.xy)+l.w*l.w, d=dot(to,to);
-  float up=l.w<2.5?1.:smoothstep(1.5,-1.,-to.y); return c*uLampOn*min(4.,(g+.6)/(d+.6))*up; }
+uniform vec4 uMapXf; uniform float uLampOn; uniform highp sampler2D uLampGrid,uLamps;
+ivec4 lampsNear(vec3 wp){ if(uLampOn<=0.) return ivec4(0); vec2 q=(wp.xz-uMapXf.xy)*uMapXf.z; if(any(greaterThan(abs(q-.5),vec2(.499)))) return ivec4(0); return ivec4(texelFetch(uLampGrid,ivec2(q*vec2(textureSize(uLampGrid,0))),0)); }
+// light of lamp i at wp, and the way to it. Lamps on poles throw their light down; low ones, on walls, shine all round.
+vec3 oneLamp(int i,vec3 wp,out vec3 to){ vec4 p=texelFetch(uLamps,ivec2(0,i-1),0), c=texelFetch(uLamps,ivec2(1,i-1),0); to=p.xyz-wp; float r=length(to.xz)/p.w; if(r>=1.) return vec3(0.);
+  float d=dot(to,to), h=max(c.w,p.w*.4), up=c.w<2.5?1.:smoothstep(-.12,.35,to.y/sqrt(d)); r=1.-r*r; return c.rgb*uLampOn*min(1.6,h*h/(d+.5))*r*r*up; }
 `;
 const AIR = `
 uniform vec3 uFogGlow,uMist;
@@ -68,12 +70,12 @@ vec3 airThrough(vec3 c,vec3 off,vec3 f,float den){ float d=length(off), a=d*den;
 export const LIGHT_GLSL = `
 #ifndef OUTLAP_LIGHT
 #define OUTLAP_LIGHT
-precision highp sampler2DShadow; precision highp sampler2DArray;
+precision highp sampler2DShadow;
 ${SHADE}
 ${AIR}
 uniform vec3 uFogCol; uniform float uFogDen; uniform highp sampler2DShadow uFar; uniform mat4 uFarMat; uniform float uFarOn;
 float sunVisible(vec3 wp){ float s=1.; if(uFarOn>0.){ vec3 p=(uFarMat*vec4(wp,1.)).xyz; if(all(lessThan(abs(p-.5),vec3(.49)))) s=textureLod(uFar,vec3(p.xy,p.z-.0009),0.); } return s*cloudShade(wp); }
-vec3 lampLight(vec3 wp){ vec3 to; return lampAt(wp,to); }
+vec3 lampLight(vec3 wp){ ivec4 n=lampsNear(wp); vec3 to,c=vec3(0.); for(int k=0;k<4&&n[k]>0;k++) c+=oneLamp(n[k],wp,to); return c; }
 vec3 airFog(vec3 rgb,vec3 wp){ return airThrough(rgb,wp-cameraPosition,uFogCol,uFogDen); }
 #endif
 `;
@@ -107,12 +109,15 @@ S.lights_pars_begin =
   `
 #define SKY_VIS
 float cabinVis=1., skyVis=1.; uniform float uSkyLess;
+#if NUM_DIR_LIGHTS == 3 // levels 1 to 3
 ${SHADE.replace('uniform vec3 uSunDir;', '#ifndef USE_FOG\nuniform vec3 uSunDir;\n#endif\n')}
 uniform sampler2D uSmokeMap; uniform mat4 uSmokeMat; uniform float uSmokeOn;
 float smokeShade(vec3 wp){ if(uSmokeOn<=0.) return 1.; vec2 q=(uSmokeMat*vec4(wp,1.)).xy; return any(greaterThan(abs(q-.5),vec2(.5)))?1.:exp(-2.*texture2D(uSmokeMap,q).r); }
 // open sky above this point, from the map
+uniform sampler2D uMap; uniform float uMapOn;
 float skyOpen(vec3 wp){ if(uMapOn<=0.) return 1.; vec2 q=(wp.xz-uMapXf.xy)*uMapXf.z; if(any(greaterThan(abs(q-.5),vec2(.5)))) return 1.;
-  vec3 o=textureLod(uMap,vec3(q,2.),0.).rgb; return mix(o.r,o.b,clamp((wp.y-o.g)*.1,0.,1.)); }
+  vec3 o=textureLod(uMap,q,0.).rgb; return mix(o.r,o.b,clamp((wp.y-o.g)*.1,0.,1.)); }
+#endif
 ` + S.lights_pars_begin;
 
 // Smooth shadow edges: a tent over 5x5 or 3x3 texels from 9 or 4 bilinear reads, no noise.
@@ -146,7 +151,6 @@ must(
   S.lights_fragment_begin =
     L.slice(0, a) +
     `
-vec3 airWp=(vec4(geometryPosition,0.)*viewMatrix).xyz+cameraPosition;
 #if NUM_DIR_LIGHTS > 0 && defined( RE_Direct )
   getDirectionalLightInfo( directionalLights[0], directLight );
   #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 3
@@ -154,14 +158,20 @@ vec3 airWp=(vec4(geometryPosition,0.)*viewMatrix).xyz+cameraPosition;
   #elif defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
     if(receiveShadow) directLight.color*=getShadow(directionalShadowMap[0],directionalLightShadows[0].shadowMapSize,1.,directionalLightShadows[0].shadowBias,directionalLightShadows[0].shadowRadius,vDirectionalShadowCoord[0]);
   #endif
-  directLight.color*=cabinVis*cloudShade(airWp)*smokeShade(airWp);
+  #if NUM_DIR_LIGHTS == 3
+    vec3 airWp=(vec4(geometryPosition,0.)*viewMatrix).xyz+cameraPosition;
+    directLight.color*=cloudShade(airWp)*smokeShade(airWp);
+  #endif
+  directLight.color*=cabinVis;
   RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+  #if NUM_DIR_LIGHTS == 3
+    ivec4 lampN=lampsNear(airWp); directLight.visible=true;
+    for(int k=0;k<4&&lampN[k]>0;k++){ vec3 to; directLight.color=oneLamp(lampN[k],airWp,to)*cabinVis; if(directLight.color.r+directLight.color.b<.002) continue;
+      directLight.direction=normalize((viewMatrix*vec4(to,0.)).xyz); RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }
+    skyVis*=skyOpen(airWp);
+  #endif
 #endif
-#ifdef RE_Direct
-  if(uLampOn>0.){ vec3 to; directLight.color=lampAt(airWp,to)*cabinVis; directLight.visible=true;
-    if(directLight.color.r+directLight.color.g>.002){ directLight.direction=normalize((viewMatrix*vec4(to,0.)).xyz); RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); } }
-#endif
-skyVis*=(1.-uSkyLess)*skyOpen(airWp);
+skyVis*=1.-uSkyLess;
 ` +
     L.slice(b);
 }
@@ -183,10 +193,13 @@ THREE.Material.prototype.onBeforeCompile = function (s) {
 
 // ---- seen from above --------------------------------------------------------------------------
 const VS = 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }';
-// Draws the lamps and the open-sky map of a circuit. box: [x, z, size] in metres.
-export function bakeMap(r, root, hide, lamps, groundAt, box, n) {
-  const map = new THREE.WebGLArrayRenderTarget(n, n, 3, { type: THREE.HalfFloatType, depthBuffer: false }),
-    top = [0, 1].map(() => new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })),
+// Works out how much sky every spot of a circuit sees. box: [x, z, size] in metres; hide: what stands on the ground.
+export function bakeMap(r, root, hide, box, n) {
+  const map = new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType, depthBuffer: false }),
+    top = [0, 1].map(
+      () =>
+        new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }),
+    ),
     [bx, bz, size] = box,
     // left and right swapped: seen from above, x would run the other way
     cam = new THREE.OrthographicCamera(size / 2, -size / 2, size / 2, -size / 2, 1, 1000),
@@ -220,63 +233,17 @@ export function bakeMap(r, root, hide, lamps, groundAt, box, n) {
   sc.children = [];
   sc.overrideMaterial.dispose();
   r.setClearColor(0, 0);
-  const put = (m, layer) => {
-    q.material = m;
-    r.setRenderTarget(map, layer);
-    r.render(q, flat);
-    m.dispose();
-  };
-  put(
-    new THREE.ShaderMaterial({
-      uniforms: { a: { value: top[0].texture }, g: { value: top[1].texture }, m: { value: size / n } },
-      vertexShader: VS,
-      depthTest: false,
-      fragmentShader: `uniform sampler2D a,g; uniform float m; void main(){ ivec2 p=ivec2(gl_FragCoord.xy), e=textureSize(a,0)-1; float y=texelFetch(g,p,0).r, o=0., u=0.;
+  q.material = new THREE.ShaderMaterial({
+    uniforms: { a: { value: top[0].texture }, g: { value: top[1].texture }, m: { value: size / n } },
+    vertexShader: VS,
+    depthTest: false,
+    fragmentShader: `uniform sampler2D a,g; uniform float m; void main(){ ivec2 p=ivec2(gl_FragCoord.xy), e=textureSize(a,0)-1; float y=texelFetch(g,p,0).r, o=0., u=0.;
         for(int i=0;i<12;i++){ float t=(float(i)+.5)*.5236; vec2 d=vec2(cos(t),sin(t)); float h=0., k=0.; for(int j=0;j<4;j++){ float r=j==0?3.:j==1?7.:j==2?15.:32.; float z=texelFetch(a,clamp(p+ivec2(round(d*r/m)),ivec2(0),e),0).r-y; h=max(h,(z-.5)/r); k=max(k,(z-10.)/r); } o+=1./(1.+h*h); u+=1./(1.+k*k); }
         o/=12.; u/=12.; float roof=texelFetch(a,p,0).r-y; if(roof>2.2) o*=.45; if(roof>12.) u*=.6; gl_FragColor=vec4(pow(o,1.3),y,pow(u,1.3),1.); }`,
-    }),
-    2,
-  );
-  // each lamp is a square of its reach, added up
-  const P = [],
-    A = [],
-    K = [],
-    c = new THREE.Color();
-  for (const l of lamps) {
-    const R = l.reach || 18,
-      H = l.y - groundAt(l.x, l.z),
-      p = l.power ?? 1;
-    c.set(l.color || '#ffc98a');
-    for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) { // prettier-ignore
-      P.push(((l.x + i * R - bx) / size) * 2 - 1, ((l.z + j * R - bz) / size) * 2 - 1, 0);
-      A.push(i * R, j * R, H, l.y);
-      K.push(c.r * p, c.g * p, c.b * p, R);
-    }
-  }
-  if (P.length) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-    g.setAttribute('aA', new THREE.Float32BufferAttribute(A, 4));
-    g.setAttribute('aK', new THREE.Float32BufferAttribute(K, 4));
-    q.geometry.dispose();
-    q.geometry = g;
-    for (const k of [0, 1])
-      put(
-        new THREE.ShaderMaterial({
-          depthTest: false,
-          depthWrite: false,
-          transparent: true,
-          blending: THREE.CustomBlending,
-          blendSrc: THREE.OneFactor,
-          blendDst: THREE.OneFactor,
-          vertexShader: 'attribute vec4 aA,aK; varying vec4 a,k; void main(){ a=aA; k=aK; gl_Position=vec4(position.xy,0.,1.); }',
-          // strength 3 right under a lamp, falling with distance, gone at its reach
-          fragmentShader: `varying vec4 a,k; void main(){ float r=length(a.xy), h=max(a.z,.2), f=max(h,k.a*.4), d=r*r+h*h, w=smoothstep(1.,.35,r/k.a); vec3 c=k.rgb*3.*min(1.6,f*f/d)*w; float m=max(c.r,max(c.g,c.b));
-            gl_FragColor=${k ? 'vec4(-a.x*m,-a.y*m,a.w*m,h*m)' : 'vec4(c,1.)'}; }`,
-        }),
-        k,
-      );
-  } else for (const k of [0, 1]) (r.setRenderTarget(map, k), r.clear());
+  });
+  r.setRenderTarget(map);
+  r.render(q, flat);
+  q.material.dispose();
   q.geometry.dispose();
   top.forEach((t) => t.dispose());
   r.setClearColor(oc, old[1]);
@@ -287,4 +254,54 @@ export function bakeMap(r, root, hide, lamps, groundAt, box, n) {
   U.uMapXf.value.set(bx, bz, 1 / size, 0);
   U.uMapOn.value = 1;
   return map;
+}
+
+// Street lamps over the same box: { x, y, z, color, reach, power }, y the lamp head. Made on the processor, so a lost graphics
+// context does not hurt it. Returns a function that frees both textures.
+export function lampGrid(lamps, groundAt, box) {
+  const n = 256,
+    [bx, bz, size] = box,
+    cell = size / n,
+    grid = new Float32Array(n * n * 4), // whole numbers in floats: a whole-number sampler would fail in materials that lack it,
+    best = new Float32Array(n * n * 4),
+    data = new Float32Array(Math.max(1, lamps.length) * 8),
+    c = new THREE.Color();
+  lamps.forEach((l, i) => {
+    const R = l.reach || 18,
+      p = (l.power ?? 1) * 8;
+    c.set(l.color || '#ffc98a');
+    data.set([l.x, l.y, l.z, R, c.r * p, c.g * p, c.b * p, l.y - groundAt(l.x, l.z)], i * 8);
+    const x0 = Math.max(0, Math.floor((l.x - R - bx) / cell)),
+      x1 = Math.min(n - 1, Math.floor((l.x + R - bx) / cell)),
+      z0 = Math.max(0, Math.floor((l.z - R - bz) / cell)),
+      z1 = Math.min(n - 1, Math.floor((l.z + R - bz) / cell));
+    for (let z = z0; z <= z1; z++)
+      for (let x = x0; x <= x1; x++) {
+        const dx = Math.max(0, Math.abs(l.x - bx - (x + 0.5) * cell) - cell / 2),
+          dz = Math.max(0, Math.abs(l.z - bz - (z + 0.5) * cell) - cell / 2),
+          w = (1 - Math.hypot(dx, dz) / R) * p;
+        if (w <= 0) continue;
+        // the four that matter most, strongest first
+        const o = (z * n + x) * 4;
+        for (let k = 0; k < 4; k++)
+          if (w > best[o + k]) {
+            best.copyWithin(o + k + 1, o + k, o + 3);
+            grid.copyWithin(o + k + 1, o + k, o + 3);
+            best[o + k] = w;
+            grid[o + k] = i + 1;
+            break;
+          }
+      }
+  });
+  const a = new THREE.DataTexture(grid, n, n, THREE.RGBAFormat, THREE.FloatType),
+    b = new THREE.DataTexture(data, 2, data.length / 8, THREE.RGBAFormat, THREE.FloatType);
+  a.needsUpdate = b.needsUpdate = true;
+  U.uLampGrid.value = a;
+  U.uLamps.value = b;
+  return () => {
+    a.dispose();
+    b.dispose();
+    U.uLampGrid.value = U.uLamps.value = null;
+    U.uLampOn.value = 0;
+  };
 }

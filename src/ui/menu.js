@@ -781,7 +781,11 @@ export class Menu {
           if (!this.paused) this.app.preview();
           G.resize();
         },
-        this.paused ? 'Scenery detail changes when you next load a circuit.' : null,
+        this.paused
+          ? 'Scenery detail changes when you next load a circuit.'
+          : !G.post.hdr
+            ? 'The game started at Low. After choosing more, reload the page once for the full picture.'
+            : null,
       ),
       this.segRow('Lower resolution to hold 60 fps', yn, c.adapt, (v) => {
         c.adapt = v;

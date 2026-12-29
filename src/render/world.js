@@ -865,7 +865,7 @@ export function buildWorld(track, scene, q, renderer) {
       g.applyMatrix4(M4);
       hd.push(g);
       V.set(-sg * 1.7, H - 0.2, 0).applyMatrix4(M4);
-      ctx.lamps.push({ x: V.x, y: V.y, z: V.z, color: street ? '#ffd9a6' : '#eaf1ff', reach: street ? 24 : 44, power: street ? 1 : 1.15 });
+      ctx.lamps.push({ x: V.x, y: V.y, z: V.z, color: street ? '#ffd9a6' : '#eaf1ff', reach: street ? 30 : 52, power: street ? 1 : 0.55 });
     }
     root.add(new THREE.Mesh(merge(hd), new THREE.MeshBasicMaterial({ color: night ? new THREE.Color(street ? '#ffe2b8' : '#f3f7ff').multiplyScalar(10) : '#9aa2a6' })));
   }
