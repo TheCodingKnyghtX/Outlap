@@ -51,6 +51,15 @@ export class Bulbs {
       put(p, q, r, p, r, s);
     }
   }
+  // a flat lamp: corners anticlockwise as seen from the lit side
+  quad(k, pts, hex, night, day) {
+    const c = new THREE.Color(hex).multiplyScalar(this.night ? night : day),
+      P = pts.map(([x, y, z]) => [k.ox + x * k.c + z * k.s, k.oy + y, k.oz - x * k.s + z * k.c]);
+    for (const i of [0, 1, 2, 0, 2, 3]) {
+      this.p.push(...P[i]);
+      this.c.push(c.r, c.g, c.b);
+    }
+  }
   mesh() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
@@ -68,6 +77,16 @@ export class Kit {
     this.frame(0, 0, 0, 0);
     this.rough = 0.88;
     this.glow = 0;
+    this.self0 = this.self1 = 0; // light of its own, 0 to 1, at the start and end edge of a quad: lit rooms, floodlit walls
+  }
+  self(a, b = a) {
+    this.self0 = a && 128 + a * 127;
+    this.self1 = b && 128 + b * 127;
+  }
+  // floodlight on a wall, only at night
+  wash(a, b = a) {
+    this.self0 = a * 127;
+    this.self1 = b * 127;
   }
   grow(v, i) {
     const up = (a, A, len) => {
@@ -92,7 +111,14 @@ export class Kit {
   }
   // a lamp for the night light map, given in the current frame
   light(x, y, z, color, reach, power) {
-    this.lamps?.push({ x: this.ox + x * this.c + z * this.s, y: this.oy + y, z: this.oz - x * this.s + z * this.c, color, reach, power });
+    this.lamps?.push({
+      x: this.ox + x * this.c + z * this.s,
+      y: this.oy + y,
+      z: this.oz - x * this.s + z * this.c,
+      color,
+      reach,
+      power,
+    });
   }
   // draw inside a frame placed relative to the current one, then come back
   within(x, y, z, yaw, fn) {
@@ -101,7 +127,7 @@ export class Kit {
     fn();
     this.frame(...o);
   }
-  vert(x, y, z, nx, ny, nz, u, v, c, sh, layer) {
+  vert(x, y, z, nx, ny, nz, u, v, c, sh, layer, self) {
     const n = this.n++,
       a = n * 3,
       b = n * 4;
@@ -120,6 +146,7 @@ export class Kit {
     this.X[b] = layer;
     this.X[b + 1] = this.glow;
     this.X[b + 2] = this.rough * 255;
+    this.X[b + 3] = self;
   }
   // corners a b c d anticlockwise as seen from the front, uv as [ua,va, ub,vb, uc,vc, ud,vd]; s0 shades a and b, s1 shades c and d
   quad(a, b, c, d, layer, uv, col, s0 = 1, s1 = s0) {
@@ -139,10 +166,10 @@ export class Kit {
     nz /= l;
     const n = this.n,
       q = typeof col === 'string' ? rgb(col) : col;
-    this.vert(a[0], a[1], a[2], nx, ny, nz, uv[0], uv[1], q, s0, layer);
-    this.vert(b[0], b[1], b[2], nx, ny, nz, uv[2], uv[3], q, s0, layer);
-    this.vert(c[0], c[1], c[2], nx, ny, nz, uv[4], uv[5], q, s1, layer);
-    this.vert(d[0], d[1], d[2], nx, ny, nz, uv[6], uv[7], q, s1, layer);
+    this.vert(a[0], a[1], a[2], nx, ny, nz, uv[0], uv[1], q, s0, layer, this.self0);
+    this.vert(b[0], b[1], b[2], nx, ny, nz, uv[2], uv[3], q, s0, layer, this.self0);
+    this.vert(c[0], c[1], c[2], nx, ny, nz, uv[4], uv[5], q, s1, layer, this.self1);
+    this.vert(d[0], d[1], d[2], nx, ny, nz, uv[6], uv[7], q, s1, layer, this.self1);
     const I = this.I;
     let k = this.k;
     I[k++] = n;
@@ -195,6 +222,24 @@ export class Kit {
     if (!omit.includes('l')) f([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], 0.94);
     if (!omit.includes('r')) f([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], 0.94);
     if (!omit.includes('k')) f([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], 0.94);
+  }
+  // a square bar between two points, t thick
+  bar(A, B, t, col) {
+    const d = [B[0] - A[0], B[1] - A[1], B[2] - A[2]],
+      l = Math.hypot(...d) || 1,
+      up = Math.abs(d[1]) > l * 0.9 ? [0, 0, 1] : [0, 1, 0];
+    let u = [d[1] * up[2] - d[2] * up[1], d[2] * up[0] - d[0] * up[2], d[0] * up[1] - d[1] * up[0]];
+    const m = Math.hypot(...u);
+    u = u.map((v) => (v / m) * t * 0.5);
+    const w = [(d[1] * u[2] - d[2] * u[1]) / l, (d[2] * u[0] - d[0] * u[2]) / l, (d[0] * u[1] - d[1] * u[0]) / l],
+      p = (P, i, j) => [P[0] + u[0] * i + w[0] * j, P[1] + u[1] * i + w[1] * j, P[2] + u[2] * i + w[2] * j];
+    for (const [a, b, c, e] of [
+      [-1, -1, 1, -1],
+      [1, -1, 1, 1],
+      [1, 1, -1, 1],
+      [-1, 1, -1, -1],
+    ])
+      this.flat(p(A, c, e), p(A, a, b), p(B, a, b), p(B, c, e), col);
   }
   // turned shape: profile [[radius, height], ...] from bottom to top, n sides, optionally smooth
   lathe(x, z, prof, n, col, layer = -1, a0 = 0) {

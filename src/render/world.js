@@ -3,7 +3,7 @@ import { THREE, U, clamp, mix, smooth, rnd, reseed, col, makeNoise, canvasTex, m
 import { groundHeight, WALL, speedProfile } from '../sim/track.js';
 import { groundMaterial, buildGround } from './ground.js';
 import { buildTown } from './town.js';
-import { buildPitsAndGantry, buildStands } from './structures.js';
+import { buildPitsAndGantry, buildStands, finishStructures } from './structures.js';
 
 const BRANDS = [
   ['Halden Oil', '#0e3b6b', '#f4f1e6'],
@@ -868,23 +868,25 @@ export function buildWorld(track, scene, q, renderer) {
     root.add(new THREE.Mesh(merge(hd), new THREE.MeshBasicMaterial({ color: night ? '#f3f7ff' : '#9aa2a6' })));
   }
 
+  // road samples by 75 m squares, because this is asked tens of thousands of times
+  const cells = new Map(),
+    cell = (x, z) => Math.floor(x / 75) * 4096 + Math.floor(z / 75);
+  for (let i = 0; i < N; i += 10) {
+    const k = cell(t.x[i], t.z[i]);
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push(i);
+  }
   const clear = (x, z, m) => {
-    const [d, k] = near(x, z);
-    if (d > 120) return true;
-    const loc = { i: k, d: 0, lat: 0, s: 0 };
-    let ok = true;
-    for (let i = 0; i < N; i += 10) {
-      const e = Math.hypot(t.x[i] - x, t.z[i] - z);
-      if (e < 75) {
-        const lat = (x - t.x[i]) * t.tz[i] - (z - t.z[i]) * t.tx[i],
-          al = (x - t.x[i]) * t.tx[i] + (z - t.z[i]) * t.tz[i];
-        if (Math.abs(al) < 9 && Math.abs(lat) < (lat > 0 ? t.wallL[i] : t.wallR[i]) + m) {
-          ok = false;
-          break;
+    for (let a = -1; a < 2; a++)
+      for (let b = -1; b < 2; b++)
+        for (const i of cells.get(cell(x + a * 75, z + b * 75)) || []) {
+          const dx = x - t.x[i],
+            dz = z - t.z[i];
+          if (dx * dx + dz * dz > 5625) continue;
+          const lat = dx * t.tz[i] - dz * t.tx[i];
+          if (Math.abs(dx * t.tx[i] + dz * t.tz[i]) < 9 && Math.abs(lat) < (lat > 0 ? t.wallL[i] : t.wallR[i]) + m) return false;
         }
-      }
-    }
-    return ok;
+    return true;
   };
   const keepOut = (x, z) => {
     // pit building and stands
@@ -949,6 +951,7 @@ export function buildWorld(track, scene, q, renderer) {
   Object.assign(ctx, { clear, keepOut, blocks });
   if (!street) buildTrees();
   else buildTown(ctx);
+  finishStructures(ctx);
   function buildTrees() {
     const paintTree = (kind) =>
       canvasTex(
@@ -1133,6 +1136,7 @@ export function buildWorld(track, scene, q, renderer) {
     wpos,
     yawAt,
     at,
+    dress: ctx.dress, // (livery, number): the board over your garage
     dispose() {
       root.traverse((o) => {
         if (o.geometry) o.geometry.dispose();

@@ -255,6 +255,7 @@ export function profile(k, pts, y0, z0, z1, layer, col, cap) {
 }
 export function chimney(k, x, z, y0, y1, w, d, col, layer, pots) {
   k.box(x - w / 2, x + w / 2, y0, y1, z - d / 2, z + d / 2, col, 'bt', layer);
+  if (!pots) return;
   k.box(x - w / 2 - 0.08, x + w / 2 + 0.08, y1, y1 + 0.16, z - d / 2 - 0.08, z + d / 2 + 0.08, '#b9b2a2', '');
   for (let i = 0; i < pots; i++) {
     const q = z + ((i + 0.5) / pots - 0.5) * d * 0.9;
@@ -268,7 +269,7 @@ function dormer(k, x, y, z, R, wall, roofL, roofC, trim, hi) {
   k.glow = glowOf(R, 0.35, 0.5, 0.8);
   k.pic(WIN[R() > 0.5 ? 0 : 1], x - w + 0.12, x + w - 0.12, y + 0.08, y + h - 0.05, z + 0.02, trim);
   k.glow = 0;
-  k.box(x - w, x + w, y - 0.4, y + h, z - d, z, wall, 'kbt', T.stucco);
+  k.box(x - w, x + w, y - 0.4, y + h, z - d, z, wall, hi ? 'kbt' : 'kbtlr', T.stucco);
   const o = 0.18,
     r = 0.62;
   k.slab(
@@ -278,6 +279,7 @@ function dormer(k, x, y, z, R, wall, roofL, roofC, trim, hi) {
     [x, y + h + r, z - d],
     roofL,
     roofC,
+    0.8,
   );
   k.slab(
     [x + w + o, y + h - o * 0.8, z + o],
@@ -286,8 +288,9 @@ function dormer(k, x, y, z, R, wall, roofL, roofC, trim, hi) {
     [x, y + h + r, z + o],
     roofL,
     roofC,
+    0.8,
   );
-  if (hi) tri(k, x - w, x + w, y + h, x, y + h + r - 0.06, z, T.stucco, trim, 0.95);
+  tri(k, x - w, x + w, y + h, x, y + h + r - 0.06, z, T.stucco, trim, 0.95);
 }
 function eave(k, W, y, z, trim, hi) {
   // fascia, and the shaded underside that makes the roof sit on the wall
@@ -544,10 +547,41 @@ export function house(k, R, W, D, st, o) {
   const ops = [];
   const oneWin = (i, y, h, pic, extra = {}) => {
     const cx = x0 + (i + 0.5) * bw;
-    return { x0: cx - ww / 2, x1: cx + ww / 2, y0: y, y1: y + h, pic, col: trim, d: dep, glow: glowOf(R, 0.36, 0.45, 0.85), ...extra };
+    return {
+      x0: cx - ww / 2,
+      x1: cx + ww / 2,
+      y0: y,
+      y1: y + h,
+      pic,
+      col: trim,
+      d: dep,
+      glow: glowOf(R, 0.36, 0.45, 0.85),
+      ...extra,
+    };
   };
   const shopLike = ground === 'shop' || ground === 'cafe';
-  if (shopLike) {
+  if (!hi) {
+    // lowest quality: the whole front is one wall with its windows painted on, the shop a picture on it
+    const lay = [T.boards, T.tarred, T.tin].includes(layer) || !shutter ? T.farA : T.farB;
+    farQ(k, W, 0, H, lay, col, Math.floor(R() * 4) / 4, glowOf(R, 0.8, 0.45, 0.85));
+    if (shopLike || ground === 'arcade') {
+      const name = shopLike ? turn(st, 'shops') : -1,
+        c = pick(R, ['#1d4a57', '#7e1f18', '#24402c', '#efe9da', '#25282c', '#c79a3a', '#3d6f86']),
+        sw = Math.min(W - 1, 5.4);
+      k.glow = glowOf(R, 0.85, 0.8, 1.25);
+      k.pic(SHOP[shopLike ? FRONT[name] : 4], x0 + 0.35, x1 - 0.35, 0.05, 2.8, 0.04, c);
+      k.glow = 0;
+      k.flat([x0 + 0.2, 2.8, 0.06], [x1 - 0.2, 2.8, 0.06], [x1 - 0.2, 3.5, 0.06], [x0 + 0.2, 3.5, 0.06], shopLike ? c : trim);
+      if (shopLike) {
+        k.pic(SIGN[name], -sw / 2, sw / 2, 2.86, 2.86 + Math.min(0.54, sw / 8), 0.09);
+        if (R() < 0.7) awning(k, R, x0 + 0.4, x1 - 0.4, 2.86, 1.4, false);
+      }
+    } else if (ground === 'gate' || ground === 'garage') {
+      const sw = Math.min(W * 0.72, 6.4);
+      k.pic(GATE[ground === 'gate' ? 0 : 1], -1.5, 1.5, 0.03, 2.95, 0.04, pick(R, ['#2c5f6b', '#8f2f22', '#3f5a48']));
+      k.pic(SIGN[turn(st, 'yards')], -sw / 2, sw / 2, 3.1, 3.1 + sw / 8, 0.05);
+    } else k.pic(door, -0.6, 0.6, 0.1, 2.5, 0.04, trim);
+  } else if (shopLike) {
     const n = W > 9.5 ? 2 : 1,
       side = W > 6.4 && n === 1 ? 1.5 : 0,
       f = R() > 0.5,
@@ -573,7 +607,16 @@ export function house(k, R, W, D, st, o) {
     }
     if (side) {
       const cx = f ? x0 + 0.95 : x1 - 0.95;
-      list.push({ x0: cx - 0.5, x1: cx + 0.5, y0: 0.05, y1: 2.45, pic: door, col: trim, d: dep, glow: glowOf(R, 0.5, 0.5, 0.8) });
+      list.push({
+        x0: cx - 0.5,
+        x1: cx + 0.5,
+        y0: 0.05,
+        y1: 2.45,
+        pic: door,
+        col: trim,
+        d: dep,
+        glow: glowOf(R, 0.5, 0.5, 0.8),
+      });
     }
     list.sort((p, q) => p.x0 - q.x0);
     storey(k, x0, x1, 0, gh, list, layer, col, 0.74, 1);
@@ -600,7 +643,16 @@ export function house(k, R, W, D, st, o) {
       const w = oneWin(i, 1.1, 1.6, WIN[ind ? 10 : nWin]);
       if (w.x1 < at - gw / 2 - 0.25 || w.x0 > at + gw / 2 + 0.25) list.push(w);
     }
-    list.push({ x0: at - gw / 2, x1: at + gw / 2, y0: 0.03, y1: 2.95, pic: g, col: c, d: hi ? 0.3 : 0, glow: 0 });
+    list.push({
+      x0: at - gw / 2,
+      x1: at + gw / 2,
+      y0: 0.03,
+      y1: 2.95,
+      pic: g,
+      col: c,
+      d: hi ? 0.3 : 0,
+      glow: 0,
+    });
     list.sort((p, q) => p.x0 - q.x0);
     storey(k, x0, x1, 0, gh, list, layer, col, 0.74, 1);
     k.box(at - gw / 2 - 0.25, at + gw / 2 + 0.25, 2.95, 3.3, 0, 0.12, '#b9b2a2', 'k');
@@ -633,7 +685,9 @@ export function house(k, R, W, D, st, o) {
       });
     }
     if (list.length > 2) list[n >> 1].pic = SHOP[4];
+    k.wash(0.12); // lamps under the arches
     storey(k, x0, x1, 0, gh, list, layer, col, 0.74, 1);
+    k.wash(0);
     k.box(x0, x1, 3.45, 3.72, 0, 0.16, trim, 'k');
     if (hi) for (const q of list) k.box((q.x0 + q.x1) / 2 - 0.16, (q.x0 + q.x1) / 2 + 0.16, 3.05, 3.5, 0, 0.1, trim, 'k');
   } else {
@@ -667,7 +721,7 @@ export function house(k, R, W, D, st, o) {
   }
   // upper floors
   let y = gh;
-  for (let f = 1; f < floors; f++) {
+  for (let f = 1; f < floors && hi; f++) {
     const h = hs[f],
       list = [],
       french = upper === 'balcony' && f < 3,
@@ -738,8 +792,10 @@ export function house(k, R, W, D, st, o) {
     if (hi && f === 1 && !french && R() < 0.5) k.box(x0, x1, y - 0.1, y + 0.08, 0, 0.09, trim, 'k');
     y += h;
   }
-  if (hi) k.flat([x0, 0, -0.34], [x1, 0, -0.34], [x1, H, -0.34], [x0, H, -0.34], col, 0.4); // hides hairline gaps between wall pieces
-  if (upper === 'bay' && floors > 2) {
+  // hides hairline gaps between wall pieces; an arcade is deeper than this and has to stay open
+  const y0 = ground === 'arcade' ? gh : 0;
+  if (hi) k.flat([x0, y0, -0.34], [x1, y0, -0.34], [x1, H, -0.34], [x0, H, -0.34], col, 0.4);
+  if (hi && upper === 'bay' && floors > 2) {
     // a glazed bay over two floors
     const cx = bays % 2 ? 0 : (R() > 0.5 ? 0.5 : -0.5) * bw,
       w = 1.25,
@@ -784,15 +840,25 @@ export function house(k, R, W, D, st, o) {
     else k.wall(-W / 2, W / 2, -1.7, H, 0, layer, col, 0.8, 0.94);
   });
   k.rough = rl === T.slate ? 0.78 : rl === T.tin ? 0.5 : 0.85;
-  const dormers = type === 'side' && R() < 0.45 ? Math.max(1, Math.round(W / 4)) : 0,
-    top = roof(k, R, type, W, D, H, { rl, rc: clay, layer, col, trim, hi, openL: o.openL, openR: o.openR, dormers });
+  const dormers = hi && type === 'side' && R() < 0.45 ? Math.max(1, Math.round(W / 4)) : 0,
+    top = roof(k, R, type, W, D, H, {
+      rl,
+      rc: clay,
+      layer,
+      col,
+      trim,
+      hi,
+      openL: o.openL,
+      openR: o.openR,
+      dormers,
+    });
   k.rough = 0.9;
-  if (hoist && /street|hood|stepped|bell/.test(type)) {
+  if (hi && hoist && /street|hood|stepped|bell/.test(type)) {
     // hatch in the gable and the beam that lifts sacks up to it
     k.pic(WIN[14], -0.6, 0.6, H + 0.35, H + 2, 0.05, '#7a5a3c');
     k.box(-0.11, 0.11, H + 2.25, H + 2.5, 0, 1.5, '#3d342b', 'k');
     k.box(-0.02, 0.02, H + 1.2, H + 2.25, 1.32, 1.36, '#2b2723', 'b');
-  } else if (/street|hood|stepped|bell/.test(type)) {
+  } else if (hi && /street|hood|stepped|bell/.test(type)) {
     k.glow = glowOf(R, 0.4, 0.5, 0.8);
     const q = Math.min(0.55, W * 0.09);
     k.pic(WIN[nWin], -q, q, H + 0.45, H + 0.45 + q * 3.4, 0.05, trim);
@@ -814,7 +880,39 @@ export function house(k, R, W, D, st, o) {
       hi ? 3 : 0,
     );
   }
-  return { col, H, top, floors };
+  // how high this house hides the wall next to it
+  const shoulder = H + (/side|mansard|saw/.test(type) ? (top - H) * 0.62 : /parapet/.test(type) ? 1 : 0.3);
+  return { col, H, D, top, floors, shoulder, layer, trim, win: WIN[nWin] };
+}
+// the party wall of a tall house beside a low one: small windows, a chimney breast or an old painted advert.
+// h is the house as house() returned it, side -1 left or 1 right, y0 the height from which it can be seen
+export function bareWall(k, R, h, side, W, y0, n) {
+  const room = h.H - y0;
+  if (room < 1.7) return false;
+  k.within((side * W) / 2, 0, -h.D / 2, (side * Math.PI) / 2, () => {
+    const d = h.D;
+    if (room > 3.6 && d > 7.5 && n % 3 === 0) {
+      const w = Math.min(d * 0.8, (room - 0.7) * 2);
+      k.pic(ADVERT[(n / 3) % 2], -w / 2, w / 2, h.H - 0.4 - w / 2, h.H - 0.4, 0.05);
+      return;
+    }
+    const breast = n % 2 ? 0.22 * d : -0.22 * d;
+    if (h.layer !== T.boards && h.layer !== T.tarred)
+      k.box(breast - 0.65, breast + 0.65, y0 - 2.5, h.H + 0.1, 0, 0.32, '#f0ded2', 'kb', T.brick);
+    for (let y = h.H - 2.2; y > y0 + 0.1; y -= 3)
+      for (const x of [-breast * 1.1, -breast * 0.1 + (n % 2 ? -0.4 : 0.4)]) {
+        k.glow = glowOf(R, 0.4, 0.5, 0.8);
+        k.pic(h.win, x - 0.42, x + 0.42, y, y + 1.45, 0.05, h.trim);
+        k.glow = 0;
+        k.box(x - 0.55, x + 0.55, y - 0.12, y, 0, 0.12, h.trim, 'k');
+      }
+  });
+  return true;
+}
+// shop names start from the top of each list again whenever a town is built; half: the other side of the street
+export function resetNames(half) {
+  for (const st of Object.values(DISTRICTS))
+    for (const key of ['shops', 'yards']) st[key + 'N'] = half ? Math.floor(st[key].length / 2) : 0;
 }
 function shutters(k, w, c) {
   const sw = (w.x1 - w.x0) * 0.48;
@@ -877,7 +975,7 @@ export function plainHouse(k, R, W, D, floors, o = {}) {
     }
   }
   k.rough = 0.9;
-  if (R() < 0.75) {
+  if (R() < (o.low ? 0.3 : 0.75)) {
     const x = (W / 2 - 0.5) * (R() > 0.5 ? 1 : -1) * (type === 'street' ? 0.5 : 1),
       z = -D / 2;
     if (o.far) k.box(x - 0.4, x + 0.4, H, top + 1, z - 0.5, z + 0.5, '#b06a4c', 'btk');

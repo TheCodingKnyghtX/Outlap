@@ -4,17 +4,17 @@
 //   clear(x, z, m) true when m metres clear of every barrier, keepOut(x, z) pits and stands, isSea(x, z, d, i)
 //   st: push vertex-coloured solids here, they become one draw call. put(geo, s, lat, yaw, f) places one by track position
 import { THREE, U, mix, rnd, merge, tint, box, cyl } from './shared.js';
-import { townMaterial } from './town/tiles.js';
-import { Kit, Bulbs } from './town/kit.js';
+import { Kit } from './town/kit.js';
 import { Plan, layStreets } from './town/streets.js';
+import { place, draw, beamMesh } from './town/landmarks.js';
 import { lampPosts, trees } from './town/dress.js';
 
 const SECTORS = 16;
 export function buildTown(ctx) {
   const { t, N, L, q, root, at, T, seaR, M4, Q, V, S1, Y, st } = ctx;
   const lamps = (ctx.lamps ||= []),
-    bulbs = new Bulbs(ctx.night),
-    mat = townMaterial(q),
+    bulbs = ctx.bulbs,
+    mat = ctx.tiles,
     kits = [],
     fars = [];
   // one mesh per stretch of road, so that what lies behind you is not drawn; the hillside is split by direction
@@ -29,19 +29,23 @@ export function buildTown(ctx) {
   const mx = (ctx.bx0 + ctx.bx1) / 2,
     mz = (ctx.bz0 + ctx.bz1) / 2;
   const farKit = (x, z) => (fars[Math.floor((Math.atan2(x - mx, z - mz) / Math.PI + 1) * 2.999)] ||= new Kit(2000));
-  const plan = new Plan();
-  {
-    // the lighthouse stands alone
-    const c = t.corners[4],
-      i = at(c.mid),
-      lat = -(t.wallR[i] + 17);
-    plan.zones.push({ x: t.x[i] + t.tz[i] * lat, z: t.z[i] - t.tx[i] * lat, r: 44 });
-  }
+  const plan = new Plan(),
+    marks = place(ctx, plan),
+    alone = {};
+  // landmarks you see from far away: by quarter, so that they do not drag a whole street with them
+  const own = (name) => {
+    const k = (alone[name] ||= new Kit(3000));
+    k.lamps = lamps;
+    return k;
+  };
   const stats = layStreets(ctx, plan, kitFor, farKit);
   lampPosts(ctx, kitFor, bulbs);
   trees(ctx, plan, kitFor, farKit);
-  root.add(bulbs.mesh());
-  for (const list of [kits, fars])
+  let ymin = 1e9;
+  for (let i = 0; i < N; i++) ymin = Math.min(ymin, t.y[i]);
+  const beams = draw(ctx, marks, kitFor, own, bulbs, ymin - 3.2);
+  if (beams.length && (ctx.night || q.level > 0)) root.add(beamMesh(...beams));
+  for (const list of [kits, fars, Object.values(alone)])
     for (const k of list) {
       if (!k) continue;
       const m = k.mesh(mat);
@@ -50,15 +54,18 @@ export function buildTown(ctx) {
       root.add(m);
       stats.tris = (stats.tris || 0) + k.tris;
     }
+  stats.marks = marks.filter((e) => e.x).map((e) => [e.name, Math.round(e.x), Math.round(e.z)].join(' '));
   root.userData.town = stats;
   // sea
   const sea = new THREE.Mesh(
     new THREE.PlaneGeometry(6000, 6000),
-    new THREE.MeshStandardMaterial({ color: '#1d4350', roughness: 0.16, metalness: 0.1 }),
+    new THREE.MeshStandardMaterial({
+      color: '#1d4350',
+      roughness: 0.16,
+      metalness: 0.1,
+    }),
   );
   sea.rotation.x = -Math.PI / 2;
-  let ymin = 1e9;
-  for (let i = 0; i < N; i++) ymin = Math.min(ymin, t.y[i]);
   sea.position.y = ymin - 3.2;
   sea.material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
@@ -104,17 +111,5 @@ export function buildTown(ctx) {
     M4.compose(V, Q, S1);
     g.applyMatrix4(M4);
     st.push(g);
-  }
-  {
-    const c = t.corners[4],
-      i = at(c.mid),
-      lat = -(t.wallR[i] + 17),
-      x = t.x[i] + t.tz[i] * lat,
-      z = t.z[i] - t.tx[i] * lat,
-      y = T(x, z);
-    for (let k = 0; k < 6; k++) st.push(cyl(2.5 - k * 0.22, 2.72 - k * 0.22, 4, 18, x, y + 2 + k * 4, z, k % 2 ? '#c43224' : '#f1efe8'));
-    st.push(cyl(1.9, 1.9, 0.3, 18, x, y + 24, z, '#30383d'), cyl(0.1, 1.5, 1.6, 18, x, y + 27.2, z, '#c43224'));
-    const lamp = new THREE.Mesh(cyl(1.0, 1.0, 2.2, 14, x, y + 25.3, z), new THREE.MeshBasicMaterial({ color: '#fff2c4' }));
-    root.add(lamp);
   }
 }

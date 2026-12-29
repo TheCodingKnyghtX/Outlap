@@ -42,7 +42,7 @@ export function lampPosts(ctx, kitFor, bulbs) {
       IRON,
     );
     // the neck: a half circle out towards the road
-    const m = hi ? 7 : 3,
+    const m = hi ? 7 : 2,
       r = 0.75;
     let a = [0, H - 0.05];
     for (let j = 1; j <= m; j++) {
@@ -82,8 +82,15 @@ export function trees(ctx, plan, kitFor, farKit) {
   const { t, N, q, T: land, clear, keepOut, isSea, near, blocks } = ctx,
     R = rng(515),
     hi = q.level > 0,
-    want = hi ? 620 : 160,
+    want = hi ? 620 : 110,
     greens = ['#5f7f3c', '#4f7038', '#6d8a45', '#7b9050', '#46643a'];
+  const inStand = (s, sg, e) =>
+    (ctx.taken || []).some(
+      (p) =>
+        p.sg === sg &&
+        e < (sg > 0 ? t.wallL : t.wallR)[ctx.at(p.s)] + p.depth + 6 &&
+        Math.abs(((((s - p.s) % t.length) + t.length * 1.5) % t.length) - t.length / 2) < p.half + 5,
+    );
   let made = 0;
   for (let g = 0; g < want * 9 && made < want; g++) {
     const i = Math.floor(R() * N),
@@ -92,7 +99,15 @@ export function trees(ctx, plan, kitFor, farKit) {
       x = t.x[i] + t.tz[i] * e * sg,
       z = t.z[i] - t.tx[i] * e * sg,
       [d, k0] = near(x, z);
-    if (isSea(x, z, d, k0) || plan.hit(x, z, null, 2.3) || !clear(x, z, 6) || keepOut(x, z) || (d < 40 && blocks(x, z))) continue;
+    if (
+      isSea(x, z, d, k0) ||
+      plan.hit(x, z, null, 2.3) ||
+      inStand(i * t.ds, sg, e) ||
+      !clear(x, z, 6) ||
+      keepOut(x, z) ||
+      (d < 40 && blocks(x, z))
+    )
+      continue;
     const far = d > 95,
       k = far ? farKit(x, z) : kitFor(k0 * t.ds),
       tall = R() < 0.18,
@@ -114,23 +129,29 @@ export function trees(ctx, plan, kitFor, farKit) {
       );
     const n0 = k.n,
       y0 = tall ? 0.5 : h * 0.3,
-      m = far || !hi ? 6 : 9,
-      P = tall
+      m = !hi ? 5 : far ? 6 : 9,
+      P = !hi
         ? [
-            [0.3, 0],
-            [0.9, 0.18],
+            [0.45, 0],
             [1, 0.4],
-            [0.72, 0.72],
             [0.02, 1],
           ]
-        : [
-            [0.35, 0],
-            [0.92, 0.2],
-            [1, 0.45],
-            [0.78, 0.74],
-            [0.4, 0.94],
-            [0.02, 1],
-          ];
+        : tall
+          ? [
+              [0.3, 0],
+              [0.9, 0.18],
+              [1, 0.4],
+              [0.72, 0.72],
+              [0.02, 1],
+            ]
+          : [
+              [0.35, 0],
+              [0.92, 0.2],
+              [1, 0.45],
+              [0.78, 0.74],
+              [0.4, 0.94],
+              [0.02, 1],
+            ];
     // a slightly dented crown, dark underneath and light on top
     for (let j = 0; j < P.length - 1; j++) {
       const s0 = 0.55 + 0.5 * P[j][1],

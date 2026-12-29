@@ -1,7 +1,7 @@
 // Where buildings stand. Lines run along both barriers and are walked plot by plot, so houses touch like a real
 // street; further lines follow behind them up the hill.
 import { rng } from './tiles.js';
-import { DISTRICTS, house, plainHouse, HILL } from './plots.js';
+import { DISTRICTS, house, bareWall, resetNames, plainHouse, HILL } from './plots.js';
 
 export const districtAt = (s) =>
   s < 165 || s > 2728
@@ -173,7 +173,17 @@ export function layStreets(ctx, plan, kitFor, farKit) {
       nx = -fz * sg,
       nz = fx * sg,
       yaw = Math.atan2(nx, nz);
-    return { mx, mz, W, nx, nz, yaw, cx: mx - (nx * D) / 2, cz: mz - (nz * D) / 2, D };
+    return {
+      mx,
+      mz,
+      W,
+      nx,
+      nz,
+      yaw,
+      cx: mx - (nx * D) / 2,
+      cz: mz - (nz * D) / 2,
+      D,
+    };
   };
   const fits = (p, m, last, pad = 0) => {
     const c = Math.cos(p.yaw),
@@ -216,7 +226,17 @@ export function layStreets(ctx, plan, kitFor, farKit) {
           const rect = plan.add(p.cx, p.cz, p.yaw, p.W, p.D),
             gap = R() < st.gap ? 2.2 + R() * 3.2 : 0;
           run++;
-          const o = { level: q.level, first: !last, sg, p, st, s: A[2] * t.ds, last: lastCol, endAfter: !!gap };
+          const o = {
+            seed: 1 + ((pending.length * 1103515 + 7919) % 2147483000),
+            level: q.level,
+            first: !last,
+            sg,
+            p,
+            st,
+            s: A[2] * t.ds,
+            last: lastCol,
+            endAfter: !!gap,
+          };
           if (pending.length) pending[pending.length - 1].followed = !!last;
           pending.push(o);
           lastCol = null;
@@ -228,8 +248,14 @@ export function layStreets(ctx, plan, kitFor, farKit) {
     );
     if (pending.length) pending[pending.length - 1].followed = false;
   }
-  let last = {};
+  let last = {},
+    was = null, // the house before this one, to dress the wall that rises above its neighbour
+    bare = 0;
+  resetNames(false);
   for (const o of pending) {
+    // every house has its own dice, so all quality levels show the same street
+    const R = rng(o.seed);
+    if (was && was.sg !== o.sg) resetNames(true);
     const { p, st, s, sg } = o,
       k = kitFor(s);
     let y = T(p.mx, p.mz);
@@ -249,9 +275,18 @@ export function layStreets(ctx, plan, kitFor, farKit) {
       advert: (openL || openR) && R() < 0.4 ? advert++ : undefined,
     });
     stats.near++;
+    const me = { ...last, sg, y, k, f: [p.mx, y, p.mz, p.yaw], W: p.W };
+    if (hi && was && was.sg === sg && !o.first) {
+      const d = me.y - was.y;
+      k.frame(...me.f);
+      if (bareWall(k, R, me, sg, me.W, was.shoulder - d, bare)) bare++;
+      was.k.frame(...was.f);
+      if (bareWall(was.k, R, was, -sg, was.W, me.shoulder + d, bare)) bare++;
+    }
+    was = me;
   }
   // rows behind, up the hill
-  const rows = hi ? [19, 36, 54, 73, 93, 115, 140, 168, 200, 236, 276, 322] : [19, 38, 60, 86, 118, 160, 210, 270];
+  const rows = hi ? [19, 36, 54, 73, 93, 115, 140, 168, 200, 236, 276, 322] : [19, 42, 74, 118, 176, 250];
   rows.forEach((b, ri) => {
     const far = b > 70;
     for (const sg of [1, -1])
@@ -265,16 +300,20 @@ export function layStreets(ctx, plan, kitFor, farKit) {
           if (!E) return null;
           const p = plot(sg, A, E[0], 7.5 + R() * 3.5);
           if (p.W < w * 0.75) return null;
-          const keep = R() < (far ? (hi ? 0.62 : 0.36) - ri * 0.02 : 0.93);
+          const keep = R() < (far ? (hi ? 0.62 : 0.34) - ri * 0.02 : 0.93);
           if (!keep) return { rect: null, to: [E[1], E[2]], gap: 1 };
           if (!fits(p, 9, last, 1)) return null;
           const y = Math.min(T(p.mx, p.mz), T(p.cx, p.cz) + 1.2),
             k = far ? farKit(p.cx, p.cz) : kitFor(A[2] * t.ds);
           const rect = plan.add(p.cx, p.cz, p.yaw, p.W, p.D);
           k.frame(p.mx, y, p.mz, p.yaw + (far ? (R() - 0.5) * 0.25 : 0));
-          plainHouse(k, R, p.W, p.D, far ? 1 + Math.floor(R() * 2.6) : 2 + Math.floor(R() * 2), { far: far || !hi });
+          plainHouse(k, R, p.W, p.D, far ? 1 + Math.floor(R() * 2.6) : 2 + Math.floor(R() * 2), { far: far || !hi, low: !hi });
           stats[far ? 'far' : 'mid']++;
-          return { rect, to: [E[1], E[2]], gap: R() < (far ? 0.75 : 0.22) ? 1.5 + R() * (far ? 9 : 4) : 0 };
+          return {
+            rect,
+            to: [E[1], E[2]],
+            gap: R() < (far ? 0.75 : 0.22) ? 1.5 + R() * (far ? 9 : 4) : 0,
+          };
         },
       );
   });

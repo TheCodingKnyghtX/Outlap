@@ -32,9 +32,15 @@ export const T = {
   farB: 19,
   extra: 20,
   signC: 21,
+  teams: 22,
+  pit: 23,
+  signD: 24,
+  misc: 25,
 };
 export const REP = [4, 2.25, 3.2, 2.6, 2.4, 2.4, 2.4, 2.8, 2.4];
-const LAYERS = 22;
+const LAYERS = 26;
+// what the pits, stands and gantry use, for a circuit without a town
+export const PIT_LAYERS = [T.stucco, T.brick, T.ashlar, T.rubble, T.boards, T.tarred, T.tin, T.slate, T.winB, T.doors, T.teams, T.pit];
 
 // a picture in a layer: [layer, u0, v0, u1, v1]; e pulls the edges in so that neighbours do not bleed
 const pic = (l, x, y, w, h, e = 2) => [l, (x + e) / 512, 1 - (y + h - e) / 512, (x + w - e) / 512, 1 - (y + e) / 512];
@@ -68,25 +74,56 @@ export const SIGNS = [
   ['CLOCKMAKER', '#24333c', '#dcc79a'],
   ['GREENGROCER', '#33603f', '#f3edda'],
   ['THE FERRYMAN', '#5b2a3a', '#ecd9ae'],
+  // the teams in the other garages
+  ['HALDEN RACING', '#0e3b6b', '#f4f1e6'],
+  ['NORBROOK MOTORSPORT', '#d9a514', '#17191b'],
+  ['TEAM TESSEL', '#e9e9e4', '#c5281c'],
+  ['FERRO WORKS TEAM', '#a31c17', '#ffffff'],
+  ['KITE AERO RACING', '#1b7f86', '#ffffff'],
+  ['LUMEN ENDURANCE', '#17191b', '#f5e9c8'],
+  ['PELL & ROWE RACING', '#20452f', '#e8e4d8'],
+  ['OUTLAP RACING', '#123c4e', '#f2c11d'],
+  // carved or painted on the landmarks
+  ['CUSTOMS HOUSE', '#d9d2c1', '#3b3a36'],
+  ['FISH MARKET', '#24505c', '#f3ead2'],
+  ['TOLL HOUSE', '#43332a', '#ecd9ae'],
+  ['MARROW ROPE WORKS', '#e9e0cc', '#7a2f22'],
+  ['HARBOUR MASTER', '#1d3a52', '#f3efe2'],
+  ['HALDEN FUEL BERTH', '#0e3b6b', '#f4f1e6'],
+  ['BOATBUILDERS', '#e6dcc2', '#24505c'],
+  ['MARROW BAY LIFEBOAT', '#1d5fa8', '#ffffff'],
 ];
 // which shop window goes with which name
 export const FRONT = [0, 0, 5, 0, 0, 0, 0, 4, 1, 1, 2, 0, 3, 0, 1, 4, 1, 2, 0, 5, 4, 0, 2, 1];
-export const SIGN = SIGNS.map((_, k) => pic([T.signA, T.signB, T.signC][k >> 3], 0, (k % 8) * 64, 512, 64, 1));
+export const SIGN = SIGNS.map((_, k) => pic([T.signA, T.signB, T.signC, T.teams, T.signD][k >> 3], 0, (k % 8) * 64, 512, 64, 1));
 export const ADVERT = [0, 1].map((k) => pic(T.advert, 0, k * 256, 512, 256));
 export const EXTRA = {
   clock: pic(T.extra, 0, 0, 256, 256),
   lattice: pic(T.extra, 256, 0, 256, 256),
-  arch: pic(T.extra, 0, 256, 256, 256),
-  gothic: pic(T.extra, 256, 256, 256, 256),
+  arch: pic(T.extra, 38, 260, 180, 252),
+  gothic: pic(T.extra, 294, 260, 180, 252),
+  anchor: pic(T.misc, 0, 0, 256, 256),
+  crates: pic(T.misc, 256, 0, 256, 256),
+  bridge: pic(T.misc, 0, 256, 512, 128), // wheelhouse windows
+  net: pic(T.misc, 0, 384, 256, 128),
+  hull: pic(T.misc, 256, 384, 256, 128),
+};
+export const PIT = {
+  tools: pic(T.pit, 0, 0, 256, 256),
+  lounge: pic(T.pit, 256, 0, 256, 256),
+  control: pic(T.pit, 0, 352, 512, 96),
+  screens: pic(T.pit, 0, 448, 256, 64),
+  medical: pic(T.pit, 256, 448, 256, 64),
+  digit: [...Array(10)].map((_, k) => pic(T.pit, k * 51.2, 256, 51.2, 96, 1)),
 };
 
-function paint(size) {
+function paint(size, use) {
   const c = document.createElement('canvas'),
     d = document.createElement('canvas');
   c.width = c.height = d.width = d.height = size;
   const g = c.getContext('2d', { willReadFrequently: true }),
     m = d.getContext('2d', { willReadFrequently: true }),
-    data = new Uint8Array(size * size * 4 * LAYERS),
+    data = new Uint8Array(size * size * 4 * use.length),
     R = rng(90210);
   const box = (x, y, w, h, col, special) => {
     g.fillStyle = col;
@@ -370,7 +407,11 @@ function paint(size) {
       box(x, y + 30, w, 14, '#d0cdc5', 0);
       box(x, y + h - 46, w, 14, '#d0cdc5', 0);
       if (k === 15) {
-        glass(x + w / 2, y, w / 2, h, { top: '#15191b', mid: '#201d19', bot: '#2c251d' });
+        glass(x + w / 2, y, w / 2, h, {
+          top: '#15191b',
+          mid: '#201d19',
+          bot: '#2c251d',
+        });
         box(x + w / 2 + 6, y + h * 0.6, w / 2 - 6, h * 0.4, '#6b543a', 1);
       }
     }
@@ -386,7 +427,11 @@ function paint(size) {
       const X = k * 128;
       box(X, 0, 128, 256, '#efece5', 0);
       box(X + 10, 8, 108, 248, '#b9b6ae', 0);
-      glass(X + 14, 12, 100, 40, { top: '#3a3a34', mid: '#4a4438', bot: '#5a4f3c' });
+      glass(X + 14, 12, 100, 40, {
+        top: '#3a3a34',
+        mid: '#4a4438',
+        bot: '#5a4f3c',
+      });
       if (k % 2) bars(X + 14, 12, 100, 40, 3, 1, 4, '#efece5');
       const c = ['#1d4a57', '#7e1f18', '#24402c', '#25282c'][k];
       box(X + 14, 58, 100, 198, c, 0);
@@ -406,7 +451,12 @@ function paint(size) {
         g.fillStyle = 'rgba(255,255,255,.10)';
         g.fillRect(X + 14 + a + 4, 58 + b + 4, w - 8, h - 8);
       }
-      if (k === 0) glass(X + 28, 74, 72, 66, { top: '#2b3335', mid: '#3a3a34', bot: '#4a4336' });
+      if (k === 0)
+        glass(X + 28, 74, 72, 66, {
+          top: '#2b3335',
+          mid: '#3a3a34',
+          bot: '#4a4336',
+        });
       box(X + 100, 158, 7, 14, '#d9b45a', 0);
     }
     for (let i = 0; i < 12; i++) box((i * 256) / 12 + 1, 256, 256 / 12 - 2, 256, grey(0.78 + R() * 0.16), 0);
@@ -435,7 +485,11 @@ function paint(size) {
               [330, 168],
             ];
     for (const [x, w] of panes) {
-      glass(x, Y + 14, w, 190, { top: '#3a3529', mid: '#4b4434', bot: '#5a4f3b' });
+      glass(x, Y + 14, w, 190, {
+        top: '#3a3529',
+        mid: '#4b4434',
+        bot: '#5a4f3b',
+      });
       const shelf = (y, col) => box(x, Y + y, w, 5, col, 1),
         thing = (i, n, y, W, h, col) => box(x + 8 + ((w - 16) * (i + 0.5)) / n - W / 2, Y + y - h, W, h, col, 1);
       if (k === 0) {
@@ -509,9 +563,17 @@ function paint(size) {
       g.fillRect(x, Y + 14, w, 8);
     }
     box(dx, Y + 8, 124, 248, '#d6d3ca', 0);
-    glass(dx + 12, Y + 14, 100, 34, { top: '#3f3a2d', mid: '#4d4634', bot: '#5a503b' });
+    glass(dx + 12, Y + 14, 100, 34, {
+      top: '#3f3a2d',
+      mid: '#4d4634',
+      bot: '#5a503b',
+    });
     box(dx + 12, Y + 56, 100, 200, ['#1d4a57', '#6e1c16', '#7a4a22', '#1f4f63', '#5a1c26', '#1c5a62'][k], 0);
-    glass(dx + 24, Y + 68, 76, 108, { top: '#3a3529', mid: '#4b4434', bot: '#5a4f3b' });
+    glass(dx + 24, Y + 68, 76, 108, {
+      top: '#3a3529',
+      mid: '#4b4434',
+      bot: '#5a4f3b',
+    });
   };
   for (const s of [0, 1, 2])
     L[T.shopA + s] = () => {
@@ -534,8 +596,8 @@ function paint(size) {
       ctx.restore();
     }
   };
-  for (const s of [0, 1, 2])
-    L[[T.signA, T.signB, T.signC][s]] = () => {
+  for (const s of [0, 1, 2, 3, 4])
+    L[[T.signA, T.signB, T.signC, T.teams, T.signD][s]] = () => {
       for (let k = 0; k < 8; k++) {
         const [txt, b, f] = SIGNS[k + s * 8];
         box(0, k * 64, 512, 64, b, 0);
@@ -656,7 +718,136 @@ function paint(size) {
     }
   };
 
-  for (let l = 0; l < LAYERS; l++) {
+  L[T.pit] = () => {
+    box(0, 0, 512, 512, '#e9e8e2', 0);
+    // tool wall: a pale board with everything in its place, drawers below
+    box(6, 6, 244, 150, '#c9d0d0', 0);
+    for (let i = 0; i < 11; i++) box(16 + i * 21, 18, 5, 26 + (i % 5) * 7, '#3a4348', 0);
+    for (let i = 0; i < 7; i++) {
+      g.strokeStyle = '#4a545a';
+      g.lineWidth = 5;
+      g.beginPath();
+      g.arc(30 + i * 33, 96, 7 + (i % 3) * 3, 0, 7);
+      g.stroke();
+      box(28 + i * 33, 106, 5, 34, '#4a545a', 0);
+    }
+    for (let i = 0; i < 4; i++)
+      for (let j = 0; j < 4; j++) {
+        box(6 + i * 61.5, 164 + j * 22, 59, 20, ['#a5281d', '#b22d20', '#a5281d', '#98241a'][i], 0);
+        box(20 + i * 61.5, 171 + j * 22, 31, 3, '#e3ddd2', 0);
+      }
+    // lounge glazing, two panes with people behind them
+    glass(256, 0, 256, 256, { top: '#7c7462', mid: '#6d6656', bot: '#4b4a44' });
+    for (let i = 0; i < 4; i++) box(270 + i * 62, 22, 40, 5, '#fff1cf', 1);
+    g.fillStyle = '#2c3033';
+    for (const [x, h] of [
+      [286, 118],
+      [318, 104],
+      [412, 124],
+      [452, 108],
+      [480, 116],
+    ]) {
+      g.beginPath();
+      g.arc(x, 256 - h, 10, 0, 7);
+      g.fill();
+      g.beginPath();
+      g.roundRect(x - 16, 256 - h + 12, 32, h, 10);
+      g.fill();
+    }
+    box(256, 0, 256, 9, '#dcdfdc', 0);
+    box(256, 247, 256, 9, '#dcdfdc', 0);
+    for (const x of [256, 380, 503]) box(x, 0, 9, 256, '#dcdfdc', 0);
+    // garage numbers
+    box(0, 256, 512, 96, '#123c4e', 0);
+    for (let i = 0; i < 10; i++) words(String(i), i * 51.2, 256, 51.2, 96, '#f2c11d', 92);
+    box(0, 352, 512, 96, '#17242b', 0);
+    words('RACE CONTROL', 0, 352, 512, 96, '#f2c11d', 62);
+    box(0, 448, 256, 64, '#1b2126', 0);
+    for (let i = 0; i < 4; i++) {
+      box(5 + i * 63, 453, 57, 54, '#0f2a35', 1);
+      g.strokeStyle = ['#58d08a', '#f2c11d', '#6cc3ea', '#e8705a'][i];
+      g.lineWidth = 3;
+      g.beginPath();
+      for (let x = 0; x < 9; x++) g.lineTo(9 + i * 63 + x * 6, 480 + Math.sin(x * 1.7 + i * 2) * 14);
+      g.stroke();
+      box(9 + i * 63, 457, 30, 4, '#e9f2f4', 1);
+    }
+    box(256, 448, 256, 64, '#f0efe9', 0);
+    words('MEDICAL CENTRE', 256, 448, 256, 64, '#b9281c', 32);
+  };
+
+  L[T.misc] = () => {
+    box(0, 0, 512, 512, '#e6e3da', 0);
+    // the harbour's arms: an anchor in a roundel
+    g.fillStyle = '#24505c';
+    g.beginPath();
+    g.arc(128, 128, 120, 0, 7);
+    g.fill();
+    g.strokeStyle = g.fillStyle = '#ecd9a0';
+    g.lineWidth = 6;
+    g.beginPath();
+    g.arc(128, 128, 108, 0, 7);
+    g.stroke();
+    g.lineWidth = 15;
+    g.beginPath();
+    g.moveTo(128, 78);
+    g.lineTo(128, 206);
+    g.moveTo(92, 98);
+    g.lineTo(164, 98);
+    g.moveTo(66, 150);
+    g.quadraticCurveTo(76, 206, 128, 206);
+    g.quadraticCurveTo(180, 206, 190, 150);
+    g.stroke();
+    g.lineWidth = 10;
+    g.beginPath();
+    g.arc(128, 62, 15, 0, 7);
+    g.stroke();
+    for (const x of [66, 190]) {
+      g.beginPath();
+      g.moveTo(x - 18, 160);
+      g.lineTo(x + 18, 160);
+      g.lineTo(x, 128);
+      g.fill();
+    }
+    // slatted boxes, stacked
+    for (let y = 0; y < 4; y++)
+      for (let x = 0; x < 3; x++) {
+        const X = 256 + x * 85.3,
+          Y = y * 64,
+          c = ['#c9a873', '#b98f58', '#4f86a0', '#d9c39a', '#a5563c'][Math.floor(R() * 5)];
+        box(X, Y, 85.3, 64, '#4b3d2c', 0);
+        for (let i = 0; i < 4; i++) box(X + 3, Y + 4 + i * 15, 79, 11, c, 0);
+        for (const o of [6, 70]) box(X + o, Y + 3, 8, 58, 'rgba(0,0,0,.28)', 0);
+      }
+    // wheelhouse windows, four in a row
+    box(0, 256, 512, 128, '#f1efe8', 0);
+    for (let i = 0; i < 4; i++) {
+      box(i * 128 + 8, 270, 112, 88, '#3a4348', 0);
+      glass(i * 128 + 14, 276, 100, 76, { top: '#4a5a60', mid: '#2d3a40', bot: '#4b4a40' });
+    }
+    box(0, 372, 512, 7, '#b9b5a8', 0);
+    // nets hung up, and planked topsides
+    box(0, 384, 256, 128, '#3f5a52', 0);
+    g.strokeStyle = 'rgba(214,150,80,.8)';
+    g.lineWidth = 2;
+    for (let i = -8; i < 24; i++) {
+      g.beginPath();
+      g.moveTo(i * 14, 384);
+      g.lineTo(i * 14 + 128, 512);
+      g.moveTo(i * 14 + 128, 384);
+      g.lineTo(i * 14, 512);
+      g.stroke();
+    }
+    m.fillStyle = '#000';
+    m.fillRect(0, 384, 512, 128);
+    for (let i = 0; i < 8; i++) {
+      box(256, 384 + i * 16, 256, 16, grey(0.86 + R() * 0.1), 0);
+      box(256, 384 + i * 16 + 13, 256, 3, grey(0.5), 0);
+    }
+  };
+
+  for (const l of use) {
+    const at = use.indexOf(l);
     g.setTransform(size / 512, 0, 0, size / 512, 0, 0);
     m.setTransform(size / 512, 0, 0, size / 512, 0, 0);
     m.fillStyle = '#000';
@@ -665,7 +856,7 @@ function paint(size) {
     const a = g.getImageData(0, 0, size, size).data,
       b = m.getImageData(0, 0, size, size).data;
     for (let y = 0; y < size; y++) {
-      let o = (l * size + (size - 1 - y)) * size * 4,
+      let o = (at * size + (size - 1 - y)) * size * 4,
         i = y * size * 4;
       for (let x = 0; x < size; x++, o += 4, i += 4) {
         data[o] = a[i];
@@ -678,9 +869,13 @@ function paint(size) {
   return data;
 }
 
-export function townMaterial(q) {
+// the last painted set is kept, because changing the weather or the time of day builds the world again
+let kept = null;
+export function townMaterial(q, use = [...Array(LAYERS).keys()]) {
   const size = q.level > 1 ? 512 : q.level > 0 ? 256 : 128,
-    tex = new THREE.DataArrayTexture(paint(size), size, size, LAYERS);
+    key = size + ':' + use.length;
+  if (kept?.key !== key) kept = { key, data: paint(size, use) };
+  const tex = new THREE.DataArrayTexture(kept.data, size, size, use.length);
   tex.format = THREE.RGBAFormat;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -689,7 +884,10 @@ export function townMaterial(q) {
   tex.generateMipmaps = true;
   tex.anisotropy = q.level > 1 ? 8 : q.level > 0 ? 4 : 2;
   tex.needsUpdate = true;
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+  const m = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.85,
+  });
   m.addEventListener('dispose', () => tex.dispose());
   m.userData.tiles = tex;
   m.onBeforeCompile = (s) => {
@@ -697,19 +895,20 @@ export function townMaterial(q) {
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute vec4 tile; varying vec2 vTuv; varying vec2 vTk; varying vec3 vTglow; varying vec3 vTw;',
+        '#include <common>\nattribute vec4 tile; varying vec2 vTuv; varying vec2 vTk; varying vec3 vTglow; varying vec3 vTw; varying float vTs; varying float vTd; uniform float uNight;\n' +
+          `const float LAYER[${LAYERS}]=float[](${[...Array(LAYERS).keys()].map((l) => Math.max(0, use.indexOf(l)).toFixed(1)).join()});`,
       )
       .replace(
         '#include <project_vertex>',
         `#include <project_vertex>
-        vTuv=uv; vTk=vec2(tile.x,tile.z/255.); vTw=(modelMatrix*vec4(transformed,1.)).xyz;
+        vTuv=uv; vTk=vec2(LAYER[int(tile.x+.5)],tile.z/255.); vTs=tile.w<127.5?tile.w/127.*uNight:(tile.w-128.)/127.*(.3+.7*uNight); vTd=(tile.x<17.5||tile.x>19.5)?.13:0.; vTw=(modelMatrix*vec4(transformed,1.)).xyz;
         float hue=mod(tile.y,4.); vTglow=(hue<.5?vec3(1.,.62,.28):hue<1.5?vec3(1.,.74,.44):hue<2.5?vec3(1.,.52,.2):vec3(.62,.78,1.))*floor(tile.y/4.)/16.;`,
       );
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
-        uniform sampler2DArray uTiles; uniform sampler2D uNoise; uniform float uNight,uWet; varying vec2 vTuv; varying vec2 vTk; varying vec3 vTglow; varying vec3 vTw; float tM;`,
+        uniform sampler2DArray uTiles; uniform sampler2D uNoise; uniform float uNight,uWet; varying vec2 vTuv; varying vec2 vTk; varying vec3 vTglow; varying vec3 vTw; varying float vTs; varying float vTd; float tM;`,
       )
       .replace(
         '#include <map_fragment>',
@@ -719,7 +918,10 @@ export function townMaterial(q) {
       )
       .replace('#include <color_fragment>', '')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(vTk.y*(1.-.35*uWet),.07,tM);')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=vTglow*tM*uNight*(tT.rgb*2.3+(vTk.x<17.5||vTk.x>19.5?.13:0.));');
+      .replace(
+        '#include <emissivemap_fragment>',
+        'totalEmissiveRadiance+=vTglow*tM*uNight*(tT.rgb*2.3+vTd)+diffuseColor.rgb*vec3(1.,.9,.74)*vTs;',
+      );
   };
   return m;
 }
