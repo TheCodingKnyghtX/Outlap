@@ -21,6 +21,10 @@ async function run({ dir, file, opts }) {
     const lim = (sc.timeout || 170) * 1000; await Promise.race([sc.run(p, shot, opts), new Promise((_, j) => setTimeout(() => j(new Error(`scenario ran past ${lim / 1000} s`)), lim))]);
   } catch (e) { log.push('[FAILED] ' + String(e.message).slice(0, 700)); }
   await ctx?.close().catch(() => {}); let sheet = null; if (imgs.length > 1) { sheet = `${out}/${base}__sheet.png`; const cols = opts.cols || Math.min(3, Math.ceil(Math.sqrt(imgs.length))); try { execFileSync('python3', ['-c', `import sys\nfrom PIL import Image\nims=[Image.open(x).convert('RGB') for x in sys.argv[4:]]\nc=int(sys.argv[2]);W=max(i.width for i in ims);H=max(i.height for i in ims);r=(len(ims)+c-1)//c\no=Image.new('RGB',(W*c,H*r))\nfor k,m in enumerate(ims): o.paste(m,((k%c)*W,(k//c)*H))\ns=min(1,float(sys.argv[3])/o.width);o.resize((int(o.width*s),int(o.height*s)),Image.LANCZOS).save(sys.argv[1])`, sheet, String(cols), String(opts.width || 1800), ...imgs]); } catch (e) { sheet = null; } }
+
+// One careless scenario must not take the service down for everyone.
+process.on('unhandledRejection', (e) => console.log('stray', e && e.message));
+process.on('uncaughtException', (e) => console.log('stray', e && e.message));
   return { log, imgs, sheet, ms: Date.now() - t0 };
 }
 http.createServer((q, s) => { if (q.url === '/ping') return s.end('ok ' + waiting); let b = ''; q.on('data', (d) => (b += d)); q.on('end', () => { waiting++; const t = Date.now(); chain = chain.then(() => run(JSON.parse(b))).then((r) => { waiting--; r.wait = Date.now() - t - r.ms; s.end(JSON.stringify(r)); }, (e) => { waiting--; s.end(JSON.stringify({ log: ['[FAILED] ' + e.message], imgs: [] })); }); }); }).listen(7707, '127.0.0.1', () => console.log('screenshot service ready')).setTimeout(0);
