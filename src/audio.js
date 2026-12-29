@@ -250,7 +250,7 @@ export class Sound {
       rpm = clamp(car.rpm, S.engine.idle * 0.55, S.engine.limit * 1.06),
       n = this.layers.length,
       u = clamp((Math.log(rpm / this.layers[0].rpm) / Math.log(this.layers[n - 1].rpm / this.layers[0].rpm)) * (n - 1), 0, n - 1);
-    const thr = clamp(car.thrEff * (car.limiterT > 0 ? 0.15 : 1), 0, 1),
+    const thr = clamp(car.thrEff * (car.burn ?? 1), 0, 1),
       alive = car.engineOn ? 1 : clamp(rpm / 900 - 0.6, 0, 0.6);
     this.layers.forEach((l, i) => {
       const d = Math.abs(u - i),
@@ -354,7 +354,11 @@ export class Sound {
     o.start(t);
     o.stop(t + len + 0.02);
   }
-  shift(manual) {
+  grind(e) {
+    this.burst(0.18, 2100, 0.18 * (e.k || 1), 'bandpass', 5);
+  }
+  shift(e) {
+    const manual = e.kind === 'synchro';
     this.burst(manual ? 0.05 : 0.035, manual ? 900 : 1500, manual ? 0.16 : 0.2, 'bandpass', 1.4);
     this.burst(0.07, 140, 0.3, 'lowpass');
   }
