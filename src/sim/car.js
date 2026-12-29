@@ -3,6 +3,7 @@
 import { groundHeight, microHeight, surfaceAt, SURF, SURF_PROPS, WALL } from './track.js';
 import { COMPOUNDS, defaultSetup } from './cars.js';
 import { fitCurve, mf, wetGrip, tempGrip, wearGrip } from './tyre.js';
+import { gearbox } from './gearbox.js';
 
 const G = 9.81,
   clamp = (v, a, b) => (v < a ? a : v > b ? b : v),
@@ -46,10 +47,8 @@ export class Car {
     this.wallF = 0;
     this.vF = 0;
     this.tcOn = false;
-    this.gear = 1;
-    this.gearTarget = 1;
-    this.shiftT = 0;
-    this.shiftFrom = 1;
+    this.tcF = 1;
+    this.resetShift(1);
     this.we = (spec.engine.idle * Math.PI) / 30;
     this.thrEff = 0;
     this.limiterT = 0;
@@ -79,6 +78,7 @@ export class Car {
           ws = s.wheel;
         return {
           i,
+          tqL: 0,
           front,
           left,
           x: ((left ? 1 : -1) * (front ? s.trackF : s.trackR)) / 2,
@@ -281,13 +281,12 @@ export class Car {
       let g = 1;
       const G0 = this.spec.gears;
       while (g < G0.length && ((speed / this.wheels[2].r0) * G0[g - 1] * this.finalD * 30) / Math.PI > this.spec.engine.red * 0.9) g++;
-      this.gear = this.gearTarget = g;
+      this.resetShift(g);
       this.we = (speed / this.wheels[2].r0) * G0[g - 1] * this.finalD;
     } else {
-      this.gear = this.gearTarget = 1;
+      this.resetShift(1);
       this.we = (this.spec.engine.idle * Math.PI) / 30;
     }
-    this.shiftT = 0;
     this.updateR();
     this.acc = [0, 0, 0];
   }
@@ -322,29 +321,6 @@ export class Car {
   }
   get redline() {
     return this.spec.engine.red;
-  }
-
-  requestGear(g) {
-    const s = this.spec;
-    if (g === this.gearTarget && this.shiftT <= 0) return false;
-    if (g > s.gears.length || g < -1) return false;
-    // refuse a downshift that would over-rev the engine badly
-    if (g > 0 && this.gear > 0) {
-      const r = ((Math.abs(this.fwdSpeed) / this.wheels[2].r0) * s.gears[g - 1] * this.finalD * 30) / Math.PI;
-      if (r > s.engine.limit * 1.03 && this.opt.overrev !== true) {
-        this.events.push({ type: 'refuse' });
-        return false;
-      }
-    }
-    if (g < 0 && this.fwdSpeed > 3) return false;
-    this.shiftFrom = this.gear;
-    this.gearTarget = g;
-    this.shiftUp = g > this.gear;
-    this.shiftT = this.shiftUp ? (s.shiftUp ?? 0.05) : (s.shiftDn ?? 0.09);
-    if (this.opt.hpattern) this.shiftT = 0.02;
-    this.gear = 0;
-    this.events.push({ type: 'shift', up: this.shiftUp });
-    return true;
   }
 
   // force at a world point
@@ -405,42 +381,37 @@ export class Car {
     }
     const [wFL, wFR, wRL, wRR] = this.wheels;
     if (opt.tc && !this.tcOff) {
+      // Traction control: hold the slip where the tyre still pulls. It starts from the torque the tyres are carrying right now
+      // and corrects by the slip error, so it settles instead of hunting.
       const kp = s.tyre.kp,
-        use = (w) =>
-          w.sx - kp * (opt.tc === 2 ? 0.85 : 1.15) * Math.sqrt(Math.max(0.03, 1 - Math.min(1, (w.sy / (s.tyre.ap * 1.15)) ** 2))),
-        over = Math.max(0, use(wRL), use(wRR)) / kp;
-      const tgt = vF < 1.5 ? 1 : clamp(1 - over * (opt.tc === 2 ? 1.6 : 1.1), 0.08, 1);
-      this.tcF = this.tcF === undefined ? 1 : this.tcF + (tgt - this.tcF) * Math.min(1, dt / (tgt < this.tcF ? 0.012 : 0.09));
-      this.tcOn = this.tcF < 0.9 && thr > 0.2;
-      thr *= this.tcF;
-    } else this.tcOn = false;
-    if (rpm > E.limit) this.limiterT = 0.022;
-    if (this.limiterT > 0) {
-      this.limiterT -= dt;
-      thr = 0;
-    }
-    const Tfric = E.fric + E.fricK * rpm;
-    let blip = 0;
-    if (this.shiftT > 0) {
-      this.shiftT -= dt;
-      const g = this.gearTarget,
-        sync = g === 0 ? 0 : Math.abs(((wRL.om + wRR.om) / 2) * (g > 0 ? s.gears[g - 1] : s.rev) * this.finalD);
-      if (this.shiftUp) thr = 0;
-      else if (this.we < sync * 0.985) {
-        blip = 1;
-        thr = Math.max(thr, 0.75);
-      } else thr = 0;
-      if (this.shiftUp && this.we > sync) this.we -= (this.we - sync) * Math.min(1, dt / 0.03);
-      if (this.shiftT <= 0) {
-        this.gear = g;
-        this.engageT = 0.06;
+        aim = opt.tc === 2 ? 0.85 : 1.1,
+        spare = (w) => aim * Math.sqrt(Math.max(0.03, 1 - Math.min(1, (w.sy / (s.tyre.ap * 1.15)) ** 2))) - w.sx / kp;
+      let max = 1;
+      if (vF > 1.5 && this.gear > 0 && this.shiftT <= 0) {
+        const err = Math.min(spare(wRL), spare(wRR)),
+          full = lut(E.curve, rpm) * this.engHealth,
+          carry = -(wRL.tqL + wRR.tqL) / (s.gears[this.gear - 1] * this.finalD * 0.93);
+        max = clamp((carry / full) * 1.02 + err * 0.9, 0.06, 1);
       }
-    }
+      this.tcF += (max - this.tcF) * Math.min(1, dt / (max < this.tcF ? 0.008 : 0.02));
+      this.tcOn = this.tcF < Math.min(0.92, thr - 0.04) && thr > 0.2;
+      thr = Math.min(thr, this.tcF);
+    } else this.tcOn = false;
+    this.burn = 1;
+    this.stepLimiter(dt, rpm);
+    thr = this.stepShift(dt, thr, (wRL.om + wRR.om) / 2);
+    const Tfric = E.fric + E.fricK * rpm;
+    // the throttle plate takes a moment, an ignition cut does not
     this.thrEff += (thr - this.thrEff) * Math.min(1, dt / 0.018);
     const full = lut(E.curve, rpm) * this.engHealth * (env.rho / 1.2);
-    let Te = this.thrEff * (full + Tfric) - Tfric;
+    let Te = this.thrEff * this.burn * (full + Tfric) - Tfric;
     if (!this.engineOn) Te = -Tfric;
-    else if (rpm < E.idle && this.thrEff < 0.9) Te += (E.idle - rpm) * 0.12 * (Tfric / 30 + 1);
+    else {
+      // idle control: carries its own friction, so it settles on the idle speed
+      const k = 0.12 * (Tfric / 30 + 1),
+        aim = E.idle + Tfric / k;
+      if (rpm < aim && this.thrEff < 0.9) Te += (aim - rpm) * k;
+    }
     this.torque = Te;
     this.we = Math.max(0, this.we + (Te / E.inertia) * dt);
     const ratio = this.gear === 0 ? 0 : (this.gear > 0 ? s.gears[this.gear - 1] : s.rev) * this.finalD;
@@ -455,9 +426,12 @@ export class Car {
       const bite = clamp((rpm - lo) / (hi - lo), 0, 1),
         locked = clamp((r2 - lo * 0.9) / (lo * 0.35), 0, 1);
       cl = Math.max(bite * (0.35 + 0.65 * this.thrEff) * (this.thrEff > 0.02 ? 1 : 0), locked) * (inp.clutch > 0.05 ? cl : 1);
-      if (this.boxed) cl = 0;
+      // taking up drive after a change by lever
+      if (this.biteT > 0) cl *= 1 - (0.8 * this.biteT) / (this.boxOf().bite || 1);
     }
+    if (this.boxed) cl = 0;
     this.clutchE = cl;
+    this.stepAbuse(dt, rpm, cl, ratio);
 
     // ---- wheels: suspension and tyre -----------------------------------------
     const lock = s.steer.lock,
@@ -745,6 +719,7 @@ export class Car {
     // ---- drivetrain and brakes -------------------------------------------------
     for (const w of this.wheels) {
       if (!w.off) w.om += (((w.contact ? w.tq || 0 : 0) - w.om * 0.05) / w.I) * dt;
+      w.tqL = w.contact ? w.tq || 0 : 0;
       w.tq = 0;
     }
     let Jc = 0;
@@ -1213,3 +1188,4 @@ export class Car {
   }
 }
 const Fz0Ratio = (f) => 0.55 + (0.45 * f) / 4200;
+Object.assign(Car.prototype, gearbox);
