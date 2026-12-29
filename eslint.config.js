@@ -1,0 +1,2 @@
+import globals from 'globals';
+export default [{ files: ['src/**/*.js'], ignores: ['src/refs.js'], languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: { ...globals.browser } }, rules: { 'no-undef': 'error', 'no-unused-vars': ['warn', { args: 'none', caughtErrors: 'none' }], 'no-dupe-keys': 'error', 'no-unreachable': 'error', 'no-const-assign': 'error', 'no-redeclare': 'error', 'no-self-assign': 'error', 'no-dupe-else-if': 'error', 'use-isnan': 'error', 'valid-typeof': 'error' } }];
