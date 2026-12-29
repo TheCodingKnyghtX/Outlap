@@ -8,17 +8,31 @@ export const PIT = ['none', 'service', 'left', 'done'];
 const SMOOTH = [
   ...['px', 'py', 'pz', 'qx', 'qy', 'qz', 'qw', 'vx', 'vy', 'vz'],
   ...['delta', 'thrEff', 'throttle', 'brake', 'clutch', 'rpm', 'fwdSpeed', 'latSpeed', 'gLat', 'gLong', 'gVert'],
-  ...['clutchE', 'engHealth', 'engHeat', 'scrape', 'fuel', 'pitT', 'pitDist', 'lapT', 'gap'],
+  ...['clutchE', 'engHealth', 'engHeat', 'scrape', 'fuel', 'burn', 'pitT', 'pitDist', 'lapT', 'gap'],
 ];
 // one float each, taken from the earlier frame
-const STEP = ['gear', 'gearTarget', 'shiftT', 'flags', 'pit', 'scr', 'sx', 'sy', 'sz', 'snx', 'snz'];
+const STEP = [
+  ...['gear', 'gearTarget', 'shiftT', 'shiftDur', 'crankT', 'leverFrom', 'leverTo', 'leverP'],
+  ...['flags', 'pit', 'scr', 'sx', 'sy', 'sz', 'snx', 'snz'],
+];
 const WHEEL = ['d', 'om', 'rho', 'slideV', 'Fz', 'film', 'Tb', 'bend', 'camD', 'code'];
 const NS = SMOOTH.length,
   NC = NS + STEP.length,
   NW = WHEEL.length,
   FR = NC + NW * 4;
 const I = Object.fromEntries([...SMOOTH, ...STEP].map((k, i) => [k, i]));
-const FLAG = { engineOn: 1, tcOn: 2, absOn: 4, limiter: 8, pitLimiter: 16, inLane: 32, running: 64, hasGap: 128 };
+const FLAG = {
+  engineOn: 1,
+  tcOn: 2,
+  absOn: 4,
+  limiter: 8,
+  pitLimiter: 16,
+  inLane: 32,
+  running: 64,
+  hasGap: 128,
+  stalled: 256,
+  shiftUp: 512,
+};
 // nothing to see or hear in a replay
 const SKIP = new Set(['lap', 'sector', 'invalid', 'start', 'refuse', 'speeding', 'pitIn', 'pitOut', 'nofuel']);
 
@@ -34,11 +48,15 @@ export class Recorder {
     this.next = 0;
     this.ev = [];
     this.scr = null;
+    this.burn = this.steps = 0;
     this.base = { compound, lost: new Set(), hull: null, service: null };
   }
   // called after every physics step
   tick(dt, c, ses, scr) {
+    for (const e of ses.events) this.event(e, c.vel); // here and not once per screen frame: events and frames must agree
     this.t += dt;
+    this.burn += c.burn;
+    this.steps++;
     if (scr) this.scr = scr;
     if (this.t < this.next) return;
     this.next = this.t + 1 / HZ;
@@ -57,6 +75,8 @@ export class Recorder {
     put('brake', c.input.brake);
     put('clutch', c.input.clutch);
     for (let i = I.rpm; i < I.pitT; i++) a[o + i] = c[SMOOTH[i]] ?? 0;
+    put('burn', this.burn / this.steps); // the limiter and shifts cut in and out much faster than 30 times a second
+    this.burn = this.steps = 0;
     put('pitT', P.t);
     put('pitDist', P.dist ?? 0);
     put('lapT', T.t);
@@ -64,6 +84,11 @@ export class Recorder {
     put('gear', c.gear);
     put('gearTarget', c.gearTarget);
     put('shiftT', c.shiftT);
+    put('shiftDur', c.shiftDur);
+    put('crankT', c.crankT);
+    put('leverFrom', c.lever.from);
+    put('leverTo', c.lever.to);
+    put('leverP', c.lever.p);
     put('pit', PIT.indexOf(P.state));
     let f = 0,
       abs = false;
@@ -76,6 +101,8 @@ export class Recorder {
     }
     if (c.engineOn) f |= FLAG.engineOn;
     if (c.tcOn) f |= FLAG.tcOn;
+    if (c.stalled) f |= FLAG.stalled;
+    if (c.shiftUp) f |= FLAG.shiftUp;
     if (abs && c.input.brake > 0.1) f |= FLAG.absOn;
     if (c.limiterT > 0) f |= FLAG.limiter;
     if (c.pitLimiter) f |= FLAG.pitLimiter;
@@ -90,7 +117,8 @@ export class Recorder {
   }
   // e is any event with a type; v is the car's velocity at that moment
   event(e, v) {
-    if (SKIP.has(e.type)) return;
+    if (e.rec || SKIP.has(e.type)) return;
+    e.rec = true; // the game hands over the same event again when it draws the frame
     this.ev.push({ ...e, t: this.t, v: v.slice() });
     // forget what no replay can reach any more, but keep what it did to the car
     if (this.ev.length > 600) {
@@ -166,6 +194,7 @@ class Player {
       redline: spec.engine.red,
       wheels: [0, 1, 2, 3].map(wheel),
       loc: { i: -1, d: 0, lat: 0, s: 0 },
+      lever: { from: 0, to: 0, p: 1 },
       scr: null,
       scrBuf: { x: 0, y: 0, z: 0, nx: 0, nz: 0, wall: 0 },
     };
@@ -215,6 +244,7 @@ class Player {
     const far = Math.hypot(a[p] - a[o], a[p + 1] - a[o + 1], a[p + 2] - a[o + 2]) > 6 + 200 * gap,
       u = far ? 0 : Math.min(1, Math.max(0, (this.t - at[i0]) / Math.max(1e-4, gap))),
       L = (n) => a[o + I[n]] + (a[p + I[n]] - a[o + I[n]]) * u;
+    if (Math.hypot(a[o] - c.pos[0], a[o + 2] - c.pos[2]) > 20) c.loc.i = -1; // the search for the place on the circuit starts afresh
     for (let i = 0; i < 3; i++) {
       c.pos[i] = a[o + i] + (a[p + i] - a[o + i]) * u;
       c.vel[i] = a[o + 7 + i] + (a[p + 7 + i] - a[o + 7 + i]) * u;
@@ -251,13 +281,21 @@ class Player {
     c.gear = S('gear');
     c.gearTarget = S('gearTarget');
     c.shiftT = S('shiftT');
+    c.shiftDur = S('shiftDur');
+    c.crankT = S('crankT');
+    c.lever.from = S('leverFrom');
+    c.lever.to = S('leverTo');
+    // the lever moves on between two frames, a change is only a handful of them long
+    c.lever.p = S('leverP') < 1 && a[p + I.leverP] >= S('leverP') ? L('leverP') : S('leverP');
     c.engineOn = !!(f & FLAG.engineOn);
     c.tcOn = !!(f & FLAG.tcOn);
+    c.stalled = !!(f & FLAG.stalled);
+    c.shiftUp = !!(f & FLAG.shiftUp);
     c.absOn = !!(f & FLAG.absOn);
     c.limiterT = f & FLAG.limiter ? 0.02 : 0;
     c.pitLimiter = !!(f & FLAG.pitLimiter);
     P.inLane = !!(f & FLAG.inLane);
-    P.state = PIT[S('pit')];
+    P.state = P.times ? PIT[S('pit')] : 'none';
     // the clock restarts at each stop, so it must not be blended across the start of one
     P.t = a[p + I.pitT] < S('pitT') ? S('pitT') : L('pitT');
     P.dist = L('pitDist');

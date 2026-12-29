@@ -140,6 +140,7 @@ const drive = (S, sec, raw, log) => {
     last = 0,
     sv = 0,
     scr = 0,
+    lost = 0,
     jump = 0;
   const dt = 1 / 60;
   let px = P.car.pos.slice();
@@ -152,6 +153,8 @@ const drive = (S, sec, raw, log) => {
       if (!q.times || !q.total || q.order.compound !== 'soft') sv++;
     }
     if (P.car.scr) scr++;
+    t.locate(P.car.pos[0], P.car.pos[2], P.car.loc.i, P.car.loc);
+    if (Math.abs(P.car.loc.lat) > 40) lost++;
     const m = Math.hypot(P.car.pos[0] - px[0], P.car.pos[2] - px[2]);
     if (m > 3 && m < 30) jump++;
     px = P.car.pos.slice();
@@ -163,7 +166,45 @@ const drive = (S, sec, raw, log) => {
   );
   say('wall contact point is there while it scrapes', scr > 3, `${scr} frames`);
   say('a reset jumps, it does not glide', jump <= 1, `${jump} frames in between`);
+  say('the car is always found on the circuit, also after a jump', !lost, `${lost} frames lost`);
   say('compound changes during the replay', P.car.compound === 'soft');
+}
+// the game hands events over once per screen frame, after its steps: the clock and the times of a stop must still agree
+{
+  let bare = 0,
+    lever = 0;
+  for (let r = 0; r < 4; r++) {
+    const S = mk(),
+      c = S.car;
+    R.reset('medium');
+    const frames = (sec, hz, raw) => {
+      for (let k = 0; k < sec * hz; k++) {
+        for (let i = 0; i < 1000 / hz; i++) {
+          S.update(h, raw);
+          R.tick(h, c, S, null);
+        }
+        for (const e of S.events.splice(0)) R.event(e, c.vel);
+      }
+    };
+    S.setAuto(true, 0.8);
+    frames(6 + r * 0.037, 25, null);
+    S.setAuto(false);
+    S.pit.order = { compound: 'soft', fuel: 0, repair: false, tyres: true };
+    c.place(t.mod(p.boxS), p.side * p.boxD, 0);
+    frames(6, 25, { mode: 'keys', steer: 0, throttle: 0, brake: 1 });
+    const P = R.play(180, CARS.gt);
+    let was = false;
+    while (P.step(1 / 240)) {
+      was ||= P.pit.state === 'service';
+      if (P.pit.state === 'service' && !P.pit.times) bare++;
+      while (P.due());
+      if (P.pit.state === 'service' && !P.pit.times) bare++;
+      if (P.car.lever.p > 0.2 && P.car.lever.p < 0.9) lever++;
+    }
+    if (!was) bare++;
+  }
+  say('a stop always comes with its times, at 25 frames a second', bare === 0, `${bare} frames without`);
+  say('the lever moves during changes', lever > 20, `${lever} frames`);
 }
 // 3. hours of driving: nothing grows, nothing is forgotten
 {

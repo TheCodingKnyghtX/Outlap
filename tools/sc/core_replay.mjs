@@ -1,6 +1,6 @@
 // A crash, a reset and a pit stop, live and then in the replay: pictures at the same moments, and the numbers that must match.
 import { go, settle } from './lib.mjs';
-export default { size: [900, 500], cfg: { quality: 1 }, timeout: 120, run: async (p, shot) => {
+export default { size: [512, 288], cfg: { quality: 1 }, timeout: 120, run: async (p, shot) => {
   const ev = (f, a) => p.evaluate(f, a), say = (n, ok, d = '') => p.evaluate((x) => console.log(x), `${ok ? 'pass' : 'FAILED'}  ${n}  ${d}`);
   await go(p, { car: 'gt', track: 'kestrel' });
   await ev(() => { window.requestAnimationFrame = () => 0; /* only the scenario moves the game on */ const g = app.game; window.K = (o) => ({ mode: 'keys', steer: 0, throttle: 0, brake: 0, clutch: 0, hand: 0, look: 0, ...o }); window.run = (s, i, each) => { window.skip = true; for (let k = 0; k < s * 60; k++) { g.frame(1 / 60, i); if (each?.()) break; } window.skip = false; }; window.pic = () => g.r.render(g.scene, g.cam);
