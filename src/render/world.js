@@ -76,7 +76,7 @@ export function buildWorld(track, scene, q, renderer) {
     }
     return [Math.sqrt(d), k * 18];
   };
-  const seaR = t.def.street ? [t.corners[4].s1 + 20, t.corners[7].s0 + 40] : null;
+  const seaR = t.def.street ? [t.corners[4].s0 - 38, t.corners[7].s0 + 40] : null;
   const isSea = (x, z, d, i) => {
     if (!seaR) return false;
     const s = i * t.ds;
@@ -103,7 +103,7 @@ export function buildWorld(track, scene, q, renderer) {
     y /= w;
     const d = Math.sqrt(m);
     if (street) {
-      if (isSea(x, z, d, k * 18)) return y - 0.1 - smooth(24, 30, d) * 7.5;
+      if (isSea(x, z, d, k * 18)) return mix(y - 0.1, Math.min(y - 7.6, -6), smooth(24, 30, d));
       return y - 0.15 + smooth(90, 420, d) * (fbm(x * 0.006, z * 0.006) * 46);
     }
     return (
@@ -795,6 +795,7 @@ export function buildWorld(track, scene, q, renderer) {
     inst,
     chunked,
     glass,
+    lamps: [], // night lights for the light map: { x, y, z, color, reach, power }
     adGeo,
     adM,
     prof,
@@ -845,17 +846,17 @@ export function buildWorld(track, scene, q, renderer) {
   }
   buildStands(ctx);
 
-  // floodlights
-  if (night || street) {
+  // floodlights (Marrow Bay has street lamps instead, see town.js)
+  if (night && !street) {
     const lamps = [],
       hd = [];
-    for (let s = 0; s < L; s += street ? 46 : 64) {
+    for (let s = 0; s < L; s += 64) {
       const i = at(s),
         sg = Math.floor(s / 64) % 2 ? 1 : -1,
         W = sg > 0 ? t.wallL : t.wallR;
       if (pitS(i, sg)) continue;
       const lat = sg * (W[i] + 1.6),
-        H = street ? 9 : 15;
+        H = 15;
       put(cyl(0.09, 0.14, H, 6, 0, H / 2, 0, '#596268'), s, lat);
       put(box(2.2, 0.16, 0.4, -sg * 1.0, H, 0, '#596268'), s, lat);
       const g = new THREE.BoxGeometry(1.1, 0.1, 0.5);
@@ -895,6 +896,7 @@ export function buildWorld(track, scene, q, renderer) {
     const a = Math.abs(loc.lat);
     if (s > t.pit.s1 - 20 && s < t.pit.s2 + 20 && a < t.pit.garageD + 26 && loc.lat * t.pit.side > 0) return true;
     if (!street && s > -210 && s < 215 && a < 40 && loc.lat * t.pit.side < 0) return true;
+    if (street) return false; // the corner stands below are Kestrel's
     for (const c of [t.corners[0], t.corners[9], t.corners[4]])
       if (c && loc.s > c.s0 - 110 && loc.s < c.s0 + 145 && a < 66 && loc.lat > 0) return true;
     return false;
