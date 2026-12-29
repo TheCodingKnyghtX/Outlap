@@ -2,8 +2,8 @@
 // Units are metres in the car's own mesh space. `out` carries the anchor points the game reads:
 //   eye, wheelPos, wheelTilt, steer (group that turns), dash {c, g, tx}, lever, driver, head
 import { THREE, U, merge, tint, box } from '../shared.js';
-import { tube, at, mirrorX, grid } from './geo.js';
-import { gloveGeo, helmetGeo, dress, join } from '../skin.js';
+import { tube, at } from './geo.js';
+import { helmetGeo, dress, HELMET } from '../skin.js';
 import { trimMat } from './trim.js';
 
 export function coupeCockpit({ out, M, D, Hf, rf, gt, spec, interior }) {
@@ -70,72 +70,18 @@ export function formulaCockpit({ out, M, spec, interior }) {
   interior.add(d);
 }
 
-// gloves are the same for every car and livery, so their shape is worked out once
-const GLOVES = {};
-const glove = (pose, r, level) =>
-  (GLOVES[pose + r + level] ||= gloveGeo({ pose, r, cell: level > 1 ? 0.0038 : level > 0 ? 0.005 : 0.0085, seams: level > 0 }));
-// colours of the driver's kit, by part number (see GLOVE and HELMET in skin.js)
-export const gloveLook = (L) => [
-  [L.glove || '#25313a', 0.9],
-  ['#33393d', 0.75],
-  [L.a, 0.7],
-  ['#161c21', 0.85],
-  [L.trim || '#d9d6cc', 0.8],
-];
-export const helmetLook = (L) => [
-  [L.b, 0.3],
-  [L.a, 0.3],
-  ['#0b0d0f', 0.06, 0.7],
-  [L.a, 0.4],
-  ['#0c0d0e', 0.8],
-  ['#9aa0a4', 0.35, 0.9],
-];
-// a race suit sleeve from inside the cuff at `a` to the elbow at `b`, with the folds that cloth makes
-export function sleeveGeo(a, b, r0 = 0.027, r1 = 0.047, n = 26, m = 18) {
-  const A = new THREE.Vector3(...a),
-    d = new THREE.Vector3(...b).sub(A),
-    len = d.length(),
-    t = d.clone().normalize(),
-    u = new THREE.Vector3(0, 1, 0).cross(t).normalize(),
-    v = t.clone().cross(u),
-    rows = [];
-  for (let i = 0; i <= n; i++) {
-    const f = i / n,
-      row = [];
-    for (let j = 0; j <= m; j++) {
-      const q = (j / m) * Math.PI * 2,
-        w = f * (1 - f) * 4,
-        fold =
-          Math.sin(f * 21 + 1.6 * Math.sin(q) + 0.8 * Math.sin(q * 2 + f * 5)) * 0.0021 * w +
-          Math.sin(f * 47 + 2 * Math.cos(q + 1)) * 0.0009 * w,
-        r = r0 + (r1 - r0) * Math.pow(f, 0.8) + fold + 0.004 * w,
-        c = Math.cos(q) * r,
-        s = Math.sin(q) * r * 0.94;
-      row.push([
-        A.x + d.x * f + u.x * c + v.x * s,
-        A.y + d.y * f + u.y * c + v.y * s - 0.05 * len * w * 0.3,
-        A.z + d.z * f + u.z * c + v.z * s,
-      ]);
-    }
-    rows.push(row);
-  }
-  const g = grid(rows, (i, j) => [j / m, i / n]).a,
-    N = g.attributes.normal;
-  // close the ring's normals
-  for (let i = 0; i <= n; i++) {
-    const p = i * (m + 1),
-      q = p + m,
-      x = N.getX(p) + N.getX(q),
-      y = N.getY(p) + N.getY(q),
-      z = N.getZ(p) + N.getZ(q),
-      l = Math.hypot(x, y, z) || 1;
-    N.setXYZ(p, x / l, y / l, z / l);
-    N.setXYZ(q, x / l, y / l, z / l);
-  }
-  return g;
-}
-
-function steeringWheel(M, open, L, level) {
+// colours of the helmet by part number, see HELMET in skin.js
+export const helmetLook = (L) => {
+  const o = [];
+  o[HELMET.shell] = [L.b, 0.3];
+  o[HELMET.band] = [L.a, 0.3];
+  o[HELMET.visor] = ['#0b0d0f', 0.06, 0.7];
+  o[HELMET.trim] = [L.a, 0.4];
+  o[HELMET.dark] = ['#0c0d0e', 0.8];
+  o[HELMET.metal] = ['#9aa0a4', 0.35, 0.9];
+  return o;
+};
+function steeringWheel(M, open) {
   const G = new THREE.Group(),
     p = [],
     R = open ? 0.125 : 0.158;
@@ -166,43 +112,39 @@ function steeringWheel(M, open, L, level) {
       ),
     );
   G.add(new THREE.Mesh(merge(bt), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 })));
-  // hands: the left one, and its mirror image
-  const g = glove('rim', 0.0165, level),
-    w = g.wrist,
-    d = g.arm,
-    left = [
-      dress(g.clone(), gloveLook(L)),
-      dress(
-        sleeveGeo(
-          [w[0] + d[0] * 0.052, w[1] + d[1] * 0.052, w[2] + d[2] * 0.052],
-          [w[0] + d[0] * 0.33, w[1] + d[1] * 0.33, w[2] + d[2] * 0.33],
-        ),
-        [[(L.suit || L).base, 0.92]],
-      ),
-    ];
-  for (const k of left) k.translate(R, open ? 0.006 : 0.012, 0);
-  const hands = new THREE.Mesh(join([...left, ...left.map(mirrorX)]), M.kit);
-  G.add(hands);
+  // gloves
+  const gl = [];
+  for (const s of [-1, 1]) {
+    gl.push(at(new THREE.SphereGeometry(0.043, 12, 10).scale(0.72, 1.2, 0.95), s * R * 1.01, 0.012, -0.012));
+    for (let k = 0; k < 4; k++)
+      gl.push(at(new THREE.SphereGeometry(0.0135, 8, 6).scale(1.7, 0.85, 1), s * (R - 0.012), 0.042 - k * 0.021, 0.022));
+    gl.push(
+      tube([s * R * 1.04, -0.014, -0.022], [s * (R + 0.018), -0.052, -0.066], 0.03, 14),
+      at(new THREE.SphereGeometry(0.03, 14, 10), s * (R + 0.018), -0.052, -0.066),
+    );
+  }
+  const gm = new THREE.Mesh(merge(gl), M.glove);
+  G.add(gm);
   return G;
 }
 
-export function driverAndWheel({ out, M, body, interior, open, level = 2 }) {
-  M.kit = trimMat();
-  M.kitGloss = trimMat({ gloss: level > 0 });
+export function driverAndWheel({ out, M, body, interior, open, level = 0 }) {
   // driver
   {
     const e = out.eye,
       d = new THREE.Group();
     body.add(d);
     out.driver = d;
-    const h = new THREE.Mesh(dress(helmetGeo(Math.min(level, 2)), helmetLook(out.livery)), M.kitGloss);
+    const hg = helmetGeo(Math.min(level, 2)),
+      h = new THREE.Mesh(dress(hg, helmetLook(out.livery)), (M.helmetSkin = trimMat({ gloss: level > 0, level: 0 })));
     h.position.set(e[0], e[1] - 0.005, e[2] - 0.05);
+    out.redress = (L) => dress(hg, helmetLook(L));
     const sh = new THREE.Mesh(at(new THREE.SphereGeometry(0.2, 16, 12).scale(1.15, 1.0, 0.72), e[0], e[1] - 0.33, e[2] - 0.1), M.glove);
     d.add(h, sh);
     for (const m of d.children) m.castShadow = !open || m === h;
     out.head = h;
   }
-  const sw = steeringWheel(M, open, out.livery, level),
+  const sw = steeringWheel(M, open),
     sg = new THREE.Group();
   sg.position.set(...out.wheelPos);
   sg.rotation.x = out.wheelTilt;

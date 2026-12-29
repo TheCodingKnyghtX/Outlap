@@ -11,7 +11,7 @@ export const COMPOUNDS = {
 export const CARS = {
   gt: {
     id: 'gt',
-    name: 'Corvane GT-R8',
+    name: 'Corvane 54',
     kind: 'GT car',
     blurb: '5.4-litre V8, ABS and big aero. The best place to start.',
     mass: 1375,
@@ -45,6 +45,7 @@ export const CARS = {
       idle: 1300,
       red: 7900,
       limit: 8050,
+      cut: 0.053, // limiter: seconds without ignition each time
       inertia: 0.17,
       fric: 42,
       fricK: 0.008,
@@ -61,12 +62,20 @@ export const CARS = {
         [8600, 330],
       ],
     },
-    gears: [2.75, 2.05, 1.62, 1.33, 1.12, 0.965],
+    teeth: [
+      [13, 36],
+      [15, 32],
+      [18, 31],
+      [20, 29],
+      [22, 27],
+      [23, 25],
+    ],
     rev: -2.6,
-    final: 3.72,
+    finalTeeth: [11, 41],
     gearbox: 'paddle',
-    shiftUp: 0.045,
-    shiftDn: 0.085,
+    shiftUp: 0.05,
+    shiftDn: 0.09,
+    box: { kind: 'dog', gap: 0.02, drop: 0.022, blip: 1, over: 1.02 },
     diff: { preload: 90, power: 0.42, coast: 0.28 },
     clutch: 1150,
     brakes: { front: 7600, rear: 5600, bias: 0.575, cap: 26e3, cool: 1.0, opt: 480 },
@@ -134,6 +143,7 @@ export const CARS = {
       idle: 4200,
       red: 18400,
       limit: 18700,
+      cut: 0.021,
       inertia: 0.032,
       fric: 18,
       fricK: 0.0022,
@@ -150,12 +160,22 @@ export const CARS = {
         [19500, 230],
       ],
     },
-    gears: [2.72, 2.12, 1.74, 1.47, 1.28, 1.14, 1.035],
+    teeth: [
+      [13, 40],
+      [16, 37],
+      [19, 35],
+      [21, 32],
+      [23, 30],
+      [25, 29],
+      [27, 28],
+    ],
     rev: -3.0,
-    final: 5.7,
+    drop: 2, // reduction between crankshaft and gearbox
+    finalTeeth: [12, 41],
     gearbox: 'paddle',
-    shiftUp: 0.025,
-    shiftDn: 0.05,
+    shiftUp: 0.018,
+    shiftDn: 0.045,
+    box: { kind: 'seamless', gap: 0.015, drop: 0.015, dip: 0.4, blip: 1, over: 1.01 },
     diff: { preload: 45, power: 0.38, coast: 0.42 },
     clutch: 760,
     brakes: { front: 4700, rear: 3700, bias: 0.565, cap: 11e3, cool: 1.5, opt: 600 },
@@ -223,6 +243,7 @@ export const CARS = {
       idle: 950,
       red: 7800,
       limit: 8000,
+      cut: 0.088,
       inertia: 0.16,
       fric: 26,
       fricK: 0.0065,
@@ -239,12 +260,21 @@ export const CARS = {
         [8600, 200],
       ],
     },
-    gears: [4.05, 2.45, 1.73, 1.33, 1.09, 0.92],
+    teeth: [
+      [11, 46],
+      [17, 43],
+      [22, 40],
+      [25, 36],
+      [29, 35],
+      [31, 32],
+    ],
     rev: -3.7,
-    final: 3.62,
+    finalTeeth: [13, 47],
     gearbox: 'manual',
     shiftUp: 0.2,
     shiftDn: 0.22,
+    // seconds [up, down]: a straight pull, or across the gate
+    box: { kind: 'synchro', straight: [0.19, 0.21], cross: [0.23, 0.25], first: 0.28, drop: 0.075, blip: 0.75, bite: 0.08, firstMax: 9 },
     diff: { preload: 60, power: 0.32, coast: 0.14 },
     clutch: 700,
     brakes: { front: 4700, rear: 3000, bias: 0.63, cap: 20e3, cool: 0.7, opt: 380 },
@@ -277,6 +307,12 @@ export const CARS = {
     ffbRef: 330,
   },
 };
+
+// Gear ratios are real tooth pairs [driver, driven], so the whine of each gear follows from the same table.
+for (const c of Object.values(CARS)) {
+  c.gears = c.teeth.map(([a, b]) => b / a);
+  c.final = (c.finalTeeth[1] / c.finalTeeth[0]) * (c.drop || 1);
+}
 
 export const SETUP_DEF = [
   {

@@ -301,7 +301,8 @@ export function dress(g, look) {
     const q = Math.min(p[i], look.length - 1),
       l = look[q];
     C.set([k[q].r, k[q].g, k[q].b], i * 3);
-    S.set([l[1] ?? 0.8, l[2] ?? 0, l[3] ?? 0, l[4] ?? 0], i * 4);
+    // the third number also says how much sky a spot sees (0 to 0.98), see car/trim.js: here, all of it
+    S.set([l[1] ?? 0.8, l[2] ?? 0, (l[3] ?? 0) + 0.98, l[4] ?? 0], i * 4);
   }
   g.setAttribute('color', new THREE.BufferAttribute(C, 3));
   g.setAttribute('surf', new THREE.BufferAttribute(S, 4));
@@ -390,12 +391,12 @@ export function gloveGeo({ pose = 'rim', r = 0.0165, cell = 0.0038, seams = true
     arm = [0.2, -0.46, -0.86];
     // back-of-hand panel
     S.push({
-      box: [0.024, 0.027, 0.003],
-      at: at(-0.012, 0, h + 0.0138),
+      box: [0.0165, 0.0255, 0.003],
+      at: at(-0.0005, 0, h + 0.0138),
       x: d,
       y: [0, 1, 0],
       r: 0.0026,
-      part: G.pad,
+      part: G.palm,
       k: 0.0015,
       over: 0.004,
       tall: 0.012,
@@ -439,12 +440,12 @@ export function gloveGeo({ pose = 'rim', r = 0.0165, cell = 0.0038, seams = true
     add(t2, t3, 0.0122, 0.0106, 0, 0.003);
     chains.push([t0, t1, t2, t3]);
     S.push({
-      box: [0.024, 0.027, 0.003],
-      at: at(-0.016, 0, h + 0.0138),
+      box: [0.0165, 0.0255, 0.003],
+      at: at(-0.0055, 0, h + 0.0138),
       x: d,
       y: [1, 0, 0],
       r: 0.0026,
-      part: G.pad,
+      part: G.palm,
       k: 0.0015,
       over: 0.004,
       tall: 0.012,
@@ -473,7 +474,7 @@ export function gloveGeo({ pose = 'rim', r = 0.0165, cell = 0.0038, seams = true
     wrist = [0, 0, 0];
     arm = [0, -1, 0];
     add([0, 0.03, 0], wrist, 0.0235, 0.0235, 0, 0.012);
-    S.push({ box: [0.027, 0.024, 0.003], at: [0, 0.058, -0.0138], r: 0.0026, part: G.pad, k: 0.0015, over: 0.004, tall: 0.012 });
+    S.push({ box: [0.0255, 0.0175, 0.003], at: [0, 0.062, -0.0138], r: 0.0026, part: G.palm, k: 0.0015, over: 0.004, tall: 0.012 });
   }
   // gauntlet: a close wrist, a strap, then a flared open cuff that the sleeve goes into
   const A = V(arm).normalize(),
