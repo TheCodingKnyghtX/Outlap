@@ -1,6 +1,6 @@
 // Everything between a human's (or the reference driver's) inputs and the car:
 // steering filters, automatic gearbox, stability help.
-import { lineOffsetAt, speedProfile } from './track.js';
+import { speedProfile } from './track.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 export class Controls {

@@ -2,6 +2,8 @@
 import { THREE, U, clamp, mix, smooth, rnd, reseed, col, makeNoise, canvasTex, merge, tint, box, cyl } from './shared.js';
 import { groundHeight, WALL, speedProfile } from '../sim/track.js';
 import { groundMaterial, buildGround } from './ground.js';
+import { buildTown } from './town.js';
+import { buildPitsAndGantry, buildStands } from './structures.js';
 
 const BRANDS = [
   ['Halden Oil', '#0e3b6b', '#f4f1e6'],
@@ -759,110 +761,45 @@ export function buildWorld(track, scene, q, renderer) {
       emissiveIntensity: night ? 0.35 : 0,
     }),
     glass = [];
-  {
-    // pit building
-    const p = t.pit,
-      s0 = p.s1 + 14,
-      s1 = p.s2 - 10,
-      n = Math.floor((s1 - s0) / 13.5),
-      sd = p.side,
-      D = p.garageD;
-    const ga = canvasTex(256, 128, (g) => {
-      g.fillStyle = '#e9e8e2';
-      g.fillRect(0, 0, 256, 128);
-      g.fillStyle = '#15191c';
-      g.fillRect(14, 22, 228, 106);
-      const gr = g.createLinearGradient(0, 22, 0, 128);
-      gr.addColorStop(0, '#dfe9ee');
-      gr.addColorStop(0.12, '#5d6a72');
-      gr.addColorStop(1, '#262c30');
-      g.fillStyle = gr;
-      g.fillRect(22, 28, 212, 100);
-      g.fillStyle = '#3a444b';
-      for (let k = 0; k < 6; k++) g.fillRect(30 + k * 34, 64 + (k % 2) * 8, 26, 64);
-      g.fillStyle = '#b92a1e';
-      g.fillRect(36, 84, 20, 44);
-      g.fillStyle = '#f0c419';
-      g.fillRect(184, 92, 30, 36);
-      g.fillStyle = '#f6fbff';
-      for (let k = 0; k < 4; k++) g.fillRect(34 + k * 52, 32, 34, 4);
-    });
-    const gm = new THREE.MeshStandardMaterial({
-        map: ga,
-        roughness: 0.8,
-        emissive: '#fff',
-        emissiveMap: ga,
-        emissiveIntensity: night ? 0.55 : 0.12,
-      }),
-      gg = [];
-    for (let k = 0; k < n; k++) {
-      const s = s0 + (k + 0.5) * 13.5,
-        g = new THREE.PlaneGeometry(13.5, 4.2);
-      g.rotateY(sd > 0 ? -Math.PI / 2 : Math.PI / 2);
-      g.translate(0, 2.1, 0);
-      place(at(s), sd * (D + 0.35), 0);
-      g.applyMatrix4(M4);
-      gg.push(g);
-      put(box(12, 0.5, 13.5, sd * 6, 4.45, 0, '#e4e2da'), s, sd * (D - 0.6));
-      put(box(9.4, 3.2, 13.5, sd * 6.6, 6.3, 0, '#c9cbc8'), s, sd * (D + 1));
-      put(box(14.5, 0.35, 13.5, sd * 5.2, 8.15, 0, '#f0efe9'), s, sd * (D - 0.6));
-      put(box(0.3, 4.4, 0.4, 0, 2.2, 6.75, '#d5d3ca'), s, sd * (D + 0.25));
-      const w = new THREE.PlaneGeometry(12.9, 2.2);
-      w.rotateY(sd > 0 ? -Math.PI / 2 : Math.PI / 2);
-      w.translate(sd * 1.86, 6.4, 0);
-      place(at(s), sd * (D + 1), 0);
-      w.applyMatrix4(M4);
-      glass.push(w);
-    }
-    const m = new THREE.Mesh(merge(gg), gm);
-    m.receiveShadow = true;
-    root.add(m);
-    put(box(0.5, 13, 0.5, 0, 6.5, 0, '#e4e2da'), 4, sd * (D + 3)); // timing tower
-    put(box(3.2, 9, 3.2, 0, 13.5, 0, '#20303a'), 4, sd * (D + 4));
-  }
-  {
-    // start gantry
-    const h = t.hwL[0] + 1.6;
-    for (const sg of [1, -1]) put(box(0.55, 6.6, 0.55, 0, 3.3, 0, '#39434a'), 3, sg * h);
-    put(box(h * 2 + 0.6, 1.5, 0.7, 0, 6.3, 0, '#20303a'), 3, 0);
-    put(box(2.6, 0.8, 0.5, 0, 5.15, -0.1, '#101315'), 3, 0);
-    const lg = [];
-    for (let k = 0; k < 5; k++) {
-      const g = new THREE.CircleGeometry(0.17, 16);
-      g.rotateY(Math.PI);
-      g.translate(-0.96 + k * 0.48, 5.15, -0.37);
-      place(at(3), 0, 0);
-      g.applyMatrix4(M4);
-      lg.push(g);
-    }
-    root.add(new THREE.Mesh(merge(lg), new THREE.MeshBasicMaterial({ color: '#2bd06a' })));
-    const tx = canvasTex(1024, 128, (g) => {
-      g.fillStyle = '#20303a';
-      g.fillRect(0, 0, 1024, 128);
-      g.fillStyle = '#f0c419';
-      g.font = '800 92px Archivo, Arial';
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText(t.def.name, 512, 70);
-    });
-    const g = new THREE.PlaneGeometry(9.5, 1.2);
-    g.rotateY(Math.PI);
-    g.translate(0, 6.3, -0.36);
-    place(at(3), 0, 0);
-    g.applyMatrix4(M4);
-    root.add(
-      new THREE.Mesh(
-        g,
-        new THREE.MeshStandardMaterial({
-          map: tx,
-          roughness: 0.6,
-          emissive: '#fff',
-          emissiveMap: tx,
-          emissiveIntensity: night ? 0.6 : 0.05,
-        }),
-      ),
-    );
-  }
+  const ctx = {
+    t,
+    N,
+    L,
+    q,
+    night,
+    street,
+    root,
+    at,
+    wpos,
+    yawAt,
+    T,
+    near,
+    fbm,
+    isSea,
+    clear: null,
+    keepOut: null,
+    blocks: null,
+    bx0,
+    bx1,
+    bz0,
+    bz1,
+    seaR,
+    M4,
+    Q,
+    V,
+    S1,
+    Y,
+    st,
+    put,
+    place,
+    inst,
+    chunked,
+    glass,
+    adGeo,
+    adM,
+    prof,
+  };
+  buildPitsAndGantry(ctx);
   {
     // braking boards and marshal posts
     const bt = {};
@@ -906,100 +843,7 @@ export function buildWorld(track, scene, q, renderer) {
       }
     }
   }
-  // grandstands
-  const crowd = canvasTex(
-    512,
-    256,
-    (g, w, h) => {
-      g.fillStyle = '#4b5359';
-      g.fillRect(0, 0, w, h);
-      const P = ['#c9402f', '#e6e2d6', '#2f5f9e', '#e4b52a', '#3b4045', '#7f8f98', '#d98b5f', '#4f7f56', '#ded8c8'];
-      for (let y = 0; y < 16; y++)
-        for (let x = 0; x < 64; x++) {
-          if (rnd() < 0.16) continue;
-          const px = x * 8 + rnd() * 3,
-            py = y * 16;
-          g.fillStyle = P[Math.floor(rnd() * P.length)];
-          g.fillRect(px, py + 7, 6, 9);
-          g.fillStyle = ['#c69474', '#8d5f43', '#e0b394', '#5b3c2b'][Math.floor(rnd() * 4)];
-          g.beginPath();
-          g.arc(px + 3, py + 4.4, 2.7, 0, 7);
-          g.fill();
-        }
-    },
-    { repeat: true },
-  );
-  const crM = new THREE.MeshStandardMaterial({ map: crowd, roughness: 0.95 }),
-    cr = [];
-  const stand = (s, sg, len, rows, back) => {
-    const n = Math.round(len / 12),
-      i = at(s),
-      W = sg > 0 ? t.wallL : t.wallR,
-      D = W[i] + back;
-    for (let k = 0; k < n; k++) {
-      const gap = 12 / Math.max(1, 1 + Math.abs(t.k[at(s + 20)]) * (D + rows * 0.5)),
-        q = s + (k - (n - 1) / 2) * gap,
-        w0 = (sg > 0 ? t.wallL : t.wallR)[at(q)] + back,
-        lat = sg * Math.max(D, w0);
-      put(box(rows * 0.9 + 1, 1.6, 12, sg * (rows * 0.45), 0.6, 0, '#8d9498'), q, lat);
-      const g = new THREE.PlaneGeometry(12, rows * 1.02, 1, 1);
-      const u = g.attributes.uv;
-      for (let a = 0; a < u.count; a++) {
-        u.setX(a, u.getX(a) * 0.38 + k * 0.17);
-        u.setY(a, (u.getY(a) * rows) / 16);
-      }
-      g.rotateX(-1.02);
-      g.rotateY(sg > 0 ? -Math.PI / 2 : Math.PI / 2);
-      g.translate(sg * rows * 0.44, 1.4 + rows * 0.27, 0);
-      place(at(q), lat, 0);
-      g.applyMatrix4(M4);
-      cr.push(g);
-      put(box(rows * 1.0 + 2.5, 0.25, 12, sg * (rows * 0.5 - 0.4), rows * 0.62 + 4.6, 0, k % 2 ? '#e9e7df' : '#dfddd4'), q, lat);
-      put(box(0.35, rows * 0.62 + 4.6, 0.35, sg * (rows * 0.95), (rows * 0.62 + 4.6) / 2, 5.8, '#5e676d'), q, lat);
-      put(box(0.4, rows * 0.55 + 2, 12, sg * (rows * 0.95 + 0.3), rows * 0.28 + 1, 0, '#767e83'), q, lat);
-    }
-  };
-  if (!street) {
-    stand(-120, -t.pit.side, 132, 13, 4.5);
-    stand(120, -t.pit.side, 156, 13, 4.5);
-    const c1 = t.corners[0],
-      c10 = t.corners[9],
-      c5 = t.corners[4];
-    stand(c1.s0 + 34, 1, 60, 11, 6);
-    stand(c10.s0 + 90, 1, 72, 9, 7);
-    stand(c5.s0 - 70, 1, 48, 8, 5);
-  } else {
-    stand(-150, -1, 84, 10, 4);
-    stand(40, -1, 96, 10, 4);
-    stand(t.corners[6].s1 + 110, 1, 96, 9, 4);
-  }
-  if (cr.length) {
-    const m = new THREE.Mesh(merge(cr), crM);
-    m.receiveShadow = true;
-    root.add(m);
-  }
-
-  // footbridge
-  const bridge = (s) => {
-    const i = at(s),
-      a = t.wallL[i] + 1.8,
-      b = t.wallR[i] + 1.8,
-      w = a + b;
-    put(box(w + 3, 0.4, 3, (a - b) / 2, 6.0, 0, '#d9d7ce'), s, 0);
-    put(box(w + 3, 1.15, 0.12, (a - b) / 2, 6.75, -1.45, '#20303a'), s, 0);
-    put(box(w + 3, 1.15, 0.12, (a - b) / 2, 6.75, 1.45, '#20303a'), s, 0);
-    for (const x of [a, -b]) put(box(1, 6, 2.4, x, 3, 0, '#b9bab4'), s, 0);
-    for (let k = -1; k < 2; k++) {
-      const g = adGeo((k + 9) % 8, 8, 1);
-      g.rotateY(Math.PI);
-      g.translate(k * 9, 6.75, -1.53);
-      place(i, 0, 0);
-      g.applyMatrix4(M4);
-      const m = new THREE.Mesh(g, adM);
-      root.add(m);
-    }
-  };
-  bridge(street ? t.corners[6].s1 + 300 : t.corners[8].s1 + 110);
+  buildStands(ctx);
 
   // floodlights
   if (night || street) {
@@ -1100,8 +944,9 @@ export function buildWorld(track, scene, q, renderer) {
     }
     return false;
   };
+  Object.assign(ctx, { clear, keepOut, blocks });
   if (!street) buildTrees();
-  else buildTown();
+  else buildTown(ctx);
   function buildTrees() {
     const paintTree = (kind) =>
       canvasTex(
@@ -1261,221 +1106,6 @@ export function buildWorld(track, scene, q, renderer) {
         },
         false,
       );
-    }
-  }
-  function buildTown() {
-    const facade = (wall, frame, win) => {
-      const a = [],
-        w = 128,
-        h = 128;
-      const map = canvasTex(
-        w,
-        h,
-        (g) => {
-          g.fillStyle = wall;
-          g.fillRect(0, 0, w, h);
-          for (let k = 0; k < 260; k++) {
-            g.fillStyle = `rgba(${rnd() > 0.5 ? '255,255,255' : '0,0,0'},.035)`;
-            g.fillRect(rnd() * w, rnd() * h, 14, 3);
-          }
-          for (const x of [14, 74]) {
-            g.fillStyle = frame;
-            g.fillRect(x, 26, 40, 74);
-            g.fillStyle = win;
-            g.fillRect(x + 4, 30, 32, 66);
-            g.fillStyle = frame;
-            g.fillRect(x + 19, 30, 2, 66);
-            g.fillRect(x + 4, 58, 32, 2);
-            g.fillStyle = 'rgba(0,0,0,.25)';
-            g.fillRect(x - 2, 100, 44, 4);
-          }
-        },
-        { repeat: true },
-      );
-      const em = canvasTex(
-        256,
-        256,
-        (g) => {
-          g.fillStyle = '#000';
-          g.fillRect(0, 0, 256, 256);
-          for (let y = 0; y < 2; y++)
-            for (let x = 0; x < 4; x++)
-              if (rnd() > 0.45) {
-                g.fillStyle = ['#ffd58a', '#ffe9bd', '#ffc870'][Math.floor(rnd() * 3)];
-                g.fillRect(x * 64 + 9, y * 128 + 30, 16, 66);
-              }
-        },
-        { repeat: true },
-      );
-      em.repeat.set(0.5, 0.5);
-      return new THREE.MeshStandardMaterial({
-        map,
-        roughness: 0.85,
-        emissive: '#fff',
-        emissiveMap: em,
-        emissiveIntensity: night ? 0.9 : 0,
-      });
-    };
-    const F = [
-        facade('#d9c7a5', '#efe8d8', '#2a3b45'),
-        facade('#c98f6b', '#efe3d0', '#26343c'),
-        facade('#dcd9d0', '#8d999f', '#233640'),
-        facade('#a9b8bd', '#e9ecea', '#22323b'),
-      ],
-      G4 = F.map(() => []),
-      roofs = [];
-    const bld = (x, z, y, yaw, w, d, h, f) => {
-      const g = new THREE.BoxGeometry(w, h, d),
-        u = g.attributes.uv;
-      for (let a = 0; a < u.count; a++) {
-        const face = Math.floor(a / 4),
-          W = face < 2 ? d : w;
-        u.setXY(a, u.getX(a) * Math.round(W / 6.4), u.getY(a) * Math.round(h / 3.4));
-      }
-      const I = g.index.array,
-        keep = [];
-      for (let a = 0; a < 6; a++) if (a !== 2 && a !== 3) for (let b = 0; b < 6; b++) keep.push(I[a * 6 + b]);
-      g.setIndex(keep);
-      V.set(x, y + h / 2 - 1, z);
-      Q.setFromAxisAngle(Y, yaw);
-      M4.compose(V, Q, S1);
-      g.applyMatrix4(M4);
-      G4[f].push(g);
-      const r = box(w + 0.7, 0.5, d + 0.7, 0, 0, 0, f === 1 ? '#8f8a80' : f === 0 ? '#a5563d' : '#7d8488');
-      V.y = y + h - 1;
-      M4.compose(V, Q, S1);
-      r.applyMatrix4(M4);
-      roofs.push(r);
-      if (rnd() > 0.5) {
-        const r2 = box(w * 0.3, 2.2, d * 0.3, w * 0.15, 1.2, 0, '#8b9196');
-        r2.applyMatrix4(M4);
-        roofs.push(r2);
-      }
-    };
-    const spots = [];
-    const tryB = (x, z, yaw, w, d, h, f, m) => {
-      const R = Math.hypot(w, d) / 2;
-      for (const s of spots) if (Math.hypot(s[0] - x, s[1] - z) < (s[2] + R) * 0.86) return;
-      const [dn, k] = near(x, z);
-      if (isSea(x, z, dn, k)) return;
-      const c = Math.cos(yaw),
-        s = Math.sin(yaw);
-      for (const [a, b] of [
-        [0, 0],
-        [1, 1],
-        [-1, 1],
-        [1, -1],
-        [-1, -1],
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ]) {
-        const px = x + ((a * w) / 2) * c + ((b * d) / 2) * s,
-          pz = z - ((a * w) / 2) * s + ((b * d) / 2) * c;
-        if (!clear(px, pz, m) || keepOut(px, pz)) return;
-      }
-      spots.push([x, z, R]);
-      bld(x, z, T(x, z), yaw, w, d, h, f);
-    };
-    for (let s = 0; s < L; s += 7)
-      for (const sg of [1, -1]) {
-        const i = at(s),
-          W = sg > 0 ? t.wallL : t.wallR,
-          w = 11 + rnd() * 5,
-          d = 13 + rnd() * 12,
-          lat = sg * (W[i] + 6.5 + w / 2 + rnd() * 2);
-        tryB(
-          t.x[i] + t.tz[i] * lat,
-          t.z[i] - t.tx[i] * lat,
-          Math.atan2(t.tx[i], t.tz[i]),
-          w,
-          d,
-          9 + rnd() * 15,
-          Math.floor(rnd() * 4),
-          4.5,
-        );
-      }
-    for (let k = 0; k < q.trees * 0.9; k++) {
-      const x = mix(bx0 - 300, bx1 + 260, rnd()),
-        z = mix(bz0 - 300, bz1 + 300, rnd());
-      tryB(x, z, Math.floor(rnd() * 8) * 0.4, 16 + rnd() * 14, 16 + rnd() * 16, 12 + rnd() * rnd() * 52, Math.floor(rnd() * 4), 8);
-      if (spots.length > (q.level > 0 ? 520 : 300)) break;
-    }
-    G4.forEach((g, k) => {
-      if (g.length) {
-        const m = new THREE.Mesh(merge(g), F[k]);
-        m.castShadow = q.level > 0;
-        m.receiveShadow = true;
-        root.add(m);
-      }
-    });
-    st.push(...roofs);
-    // sea
-    const sea = new THREE.Mesh(
-      new THREE.PlaneGeometry(6000, 6000),
-      new THREE.MeshStandardMaterial({ color: '#1d4350', roughness: 0.16, metalness: 0.1 }),
-    );
-    sea.rotation.x = -Math.PI / 2;
-    let ymin = 1e9;
-    for (let i = 0; i < N; i++) ymin = Math.min(ymin, t.y[i]);
-    sea.position.y = ymin - 3.2;
-    sea.material.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, U);
-      s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vWp;')
-        .replace('#include <project_vertex>', '#include <project_vertex>\nvWp=(modelMatrix*vec4(transformed,1.)).xyz;');
-      s.fragmentShader = s.fragmentShader
-        .replace(
-          '#include <common>',
-          '#include <common>\nvarying vec3 vWp; uniform sampler2D uNoise; uniform float uTime; uniform vec3 uCam;',
-        )
-        .replace(
-          '#include <normal_fragment_maps>',
-          `{ vec2 p=vWp.xz; float t=uTime; vec2 a=texture2D(uNoise,p*.021+vec2(t*.006,t*.004)).gb-.5, b=texture2D(uNoise,p*.063-vec2(t*.011,-t*.006)).gb-.5; float f=1./(1.+distance(uCam,vWp)*.004); normal=normalize(normal+(viewMatrix*vec4((a.x+b.x)*.5*f,0.,(a.y+b.y)*.5*f,0.)).xyz); }`,
-        );
-    };
-    root.add(sea);
-    // boats and quay furniture
-    for (let k = 0; k < 46; k++) {
-      const s = mix(seaR[0] + 60, seaR[1] - 60, rnd()),
-        i = at(s),
-        lat = -(t.wallR[i] + 34 + rnd() * rnd() * 150),
-        x = t.x[i] + t.tz[i] * lat,
-        z = t.z[i] - t.tx[i] * lat,
-        l = 8 + rnd() * 18;
-      const hull = new THREE.BoxGeometry(l * 0.26, l * 0.16, l, 2, 1, 6),
-        P = hull.attributes.position;
-      for (let a = 0; a < P.count; a++) {
-        const zz = P.getZ(a) / l + 0.5;
-        P.setX(a, P.getX(a) * (zz > 0.5 ? 1 - (zz - 0.5) * 1.7 : 1) * (P.getY(a) < 0 ? 0.7 : 1));
-      }
-      hull.computeVertexNormals();
-      tint(hull, ['#f2f1ec', '#e9ebea', '#1f3b57', '#f2f1ec'][k % 4]);
-      const parts = [
-        hull,
-        box(l * 0.2, l * 0.09, l * 0.4, 0, l * 0.12, -l * 0.06, '#f6f5f0'),
-        box(l * 0.18, l * 0.04, l * 0.3, 0, l * 0.13, -l * 0.02, '#22333c'),
-      ];
-      if (k % 3 === 0) parts.push(cyl(0.06, 0.08, l * 0.95, 5, 0, l * 0.5, 0, '#d5d8d9'));
-      const g = merge(parts);
-      V.set(x, sea.position.y + l * 0.05, z);
-      Q.setFromAxisAngle(Y, rnd() * 6.28);
-      M4.compose(V, Q, S1);
-      g.applyMatrix4(M4);
-      st.push(g);
-    }
-    {
-      const c = t.corners[4],
-        i = at(c.mid),
-        lat = -(t.wallR[i] + 17),
-        x = t.x[i] + t.tz[i] * lat,
-        z = t.z[i] - t.tx[i] * lat,
-        y = T(x, z);
-      for (let k = 0; k < 6; k++) st.push(cyl(2.5 - k * 0.22, 2.72 - k * 0.22, 4, 18, x, y + 2 + k * 4, z, k % 2 ? '#c43224' : '#f1efe8'));
-      st.push(cyl(1.9, 1.9, 0.3, 18, x, y + 24, z, '#30383d'), cyl(0.1, 1.5, 1.6, 18, x, y + 27.2, z, '#c43224'));
-      const lamp = new THREE.Mesh(cyl(1.0, 1.0, 2.2, 14, x, y + 25.3, z), new THREE.MeshBasicMaterial({ color: '#fff2c4' }));
-      root.add(lamp);
     }
   }
   if (glass.length) {

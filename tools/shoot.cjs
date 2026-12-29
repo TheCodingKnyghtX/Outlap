@@ -1,0 +1,7 @@
+#!/usr/bin/env node
+// tools/shoot tools/sc/name.mjs [cols=2] [width=1800]   build, run the scenario in the shared browser, print what happened
+const { execFileSync, spawnSync } = require('child_process'), http = require('http'), path = require('path');
+const root = path.resolve(__dirname, '..'), file = path.resolve(process.argv[2]), opts = Object.fromEntries(process.argv.slice(3).map((a) => { const [k, v] = a.split('='); return [k, isNaN(+v) ? v : +v]; }));
+const b = spawnSync('node', ['build.mjs'], { cwd: root, encoding: 'utf8' }); if (b.status) { console.log('BUILD FAILED\n' + (b.stderr || b.stdout).slice(0, 2500)); process.exit(1); }
+const body = JSON.stringify({ dir: root, file, opts }), q = http.request({ host: '127.0.0.1', port: 7707, method: 'POST', timeout: 0 }, (s) => { let d = ''; s.on('data', (x) => (d += x)); s.on('end', () => { const r = JSON.parse(d); if (r.log.length) console.log(r.log.join('\n')); console.log(`${r.log.some((l) => /PAGE ERROR|FAILED|\[error\]/.test(l)) ? 'PROBLEMS' : 'OK'}  ran ${(r.ms / 1000).toFixed(1)} s, queued ${((r.wait || 0) / 1000).toFixed(0)} s`); for (const i of r.imgs) console.log(i); if (r.sheet) console.log('sheet: ' + r.sheet); spawnSync('/home/claude/team/board', ['nudge', path.basename(root)], { stdio: 'inherit' }); }); });
+q.on('error', (e) => { console.log('Screenshot service is not answering (' + e.message + '). Tell the supervisor.'); process.exit(1); }); q.end(body);

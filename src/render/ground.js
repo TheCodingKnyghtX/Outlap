@@ -1,5 +1,5 @@
 // Track surface meshes and the wet-aware ground material.
-import { THREE, U, clamp, mix, smooth, rnd, col } from './shared.js';
+import { THREE, U, clamp, mix, smooth, col } from './shared.js';
 import { groundHeight } from '../sim/track.js';
 
 const GLSL_COMMON = `

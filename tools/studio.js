@@ -1,0 +1,96 @@
+// A light page for looking at one piece of the game at a time. Everything hangs off window.studio.
+import { THREE, U } from '../src/render/shared.js';
+import { Sky } from '../src/render/sky.js';
+import { buildWorld } from '../src/render/world.js';
+import { buildCar, LIVERIES } from '../src/render/carmesh.js';
+import { PitCrew } from '../src/render/crew.js';
+import { Particles } from '../src/render/particles.js';
+import { buildTrack } from '../src/sim/track.js';
+import { TRACKS } from '../src/sim/trackdata.js';
+import { CARS } from '../src/sim/cars.js';
+import { Weather } from '../src/sim/weather.js';
+const QL = [
+  { level: 0, shadow: 1024, step: 3, terrain: 18, trees: 520, parts: 260 },
+  { level: 1, shadow: 2048, step: 2, terrain: 12, trees: 1200, parts: 600 },
+  { level: 2, shadow: 2048, step: 2, terrain: 9, trees: 2200, parts: 1100 },
+];
+const S = (window.studio = { THREE, U, CARS, LIVERIES, TRACKS });
+const r = (S.r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }));
+r.setSize(innerWidth, innerHeight);
+r.shadowMap.enabled = true;
+r.shadowMap.type = THREE.PCFShadowMap;
+r.toneMapping = THREE.ACESFilmicToneMapping;
+r.toneMappingExposure = 1.02;
+document.body.appendChild(r.domElement);
+S.cam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 5200);
+const begin = (o) => {
+  S.q = { ...QL[o.level ?? 1], msaa: true, night: o.tod === 'night' };
+  S.scene = new THREE.Scene();
+  S.sky = new Sky(S.scene, r, S.q);
+  S.weather = new Weather(o.weather || 'clear', o.tod || 'midday', o.seed ?? 5);
+  const w = S.weather;
+  S.sky.apply(w, true);
+  U.uFilm.value = w.B;
+  U.uLineWet.value = w.Ln;
+  U.uWet.value = w.wetness;
+  U.uRain.value = w.rain;
+  U.uTime.value = 3;
+};
+// whole circuit
+S.world = (o) => {
+  begin(o);
+  S.track = buildTrack(TRACKS[o.track]);
+  S.w = buildWorld(S.track, S.scene, S.q, r);
+  S.fx = new Particles(S.scene, S.q.parts);
+  return Object.keys(S.w).join();
+};
+// flat floor with cars on it. list: [{ car, livery, number, x, z, yaw, steer }]
+S.garage = (list, o = {}) => {
+  begin(o);
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(300, 300).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#4a4b4c', roughness: 0.9 }));
+  f.receiveShadow = true;
+  S.scene.add(f);
+  S.fx = new Particles(S.scene, S.q.parts);
+  S.cars = list.map((c, i) => S.putCar({ x: i * 3.2, ...c }, o));
+  return S.cars.length;
+};
+S.putCar = (c, o = {}) => {
+  const sp = CARS[c.car], m = buildCar(sp, { level: o.level ?? 2, livery: c.livery || 'petrol', number: c.number || '27' });
+  m.root.position.set(c.x || 0, c.y || 0, c.z || 0);
+  m.root.rotation.y = c.yaw || 0;
+  m.blob.position.set(c.x || 0, (c.y || 0) + 0.01, c.z || 0);
+  m.blob.rotation.y = c.yaw || 0;
+  S.scene.add(m.root, m.blob);
+  m.wheels.forEach((w, k) => {
+    w.position.set(((k % 2 ? -1 : 1) * (k < 2 ? sp.trackF : sp.trackR)) / 2, k < 2 ? sp.wheel.rF : sp.wheel.rR, k < 2 ? sp.a : -sp.b);
+    if (k < 2) w.rotation.y = c.steer || 0;
+  });
+  return m;
+};
+// see a car the way its driver does
+S.driverView = (m, on = true) => {
+  m.driver.visible = !on;
+  m.ext.forEach((e) => (e.visible = !on));
+};
+// the crew at the box on a circuit already built with studio.world; P is a pit state like the game's
+S.crew = (livery = 'petrol') => (S.pc = new PitCrew(S.w, S.track, LIVERIES.find((l) => l.id === livery)));
+S.render = () => {
+  U.uCam.value.copy(S.cam.position);
+  r.render(S.scene, S.cam);
+  return { calls: r.info.render.calls, tris: r.info.render.triangles };
+};
+S.look = (p, t, fov = 45) => {
+  S.cam.position.set(...p);
+  S.cam.up.set(0, 1, 0);
+  S.cam.fov = fov;
+  S.cam.updateProjectionMatrix();
+  S.cam.lookAt(...t);
+  S.sky.update(0.016, new THREE.Vector3(t[0], 0, t[2]));
+  return S.render();
+};
+// by track position: from (s, lat, height) towards `ahead` metres further on
+S.view = (s, lat, h, ahead = 40, llat = 0, lh = 0.8, fov = 60) => {
+  const p = S.w.wpos(s, lat, h), t = S.w.wpos(s + ahead, llat, lh);
+  return S.look([p.x, p.y, p.z], [t.x, t.y, t.z], fov);
+};
+window.studioReady = true;

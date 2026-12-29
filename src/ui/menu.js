@@ -6,7 +6,7 @@ import { LIVERIES } from '../render/carmesh.js';
 import { CAMS } from '../game.js';
 import { WHEEL_ACTIONS, Input } from '../input.js';
 import { ForceFeedback } from '../ffb.js';
-import { fmt, fmtDelta } from '../sim/timing.js';
+import { fmt } from '../sim/timing.js';
 import { boardLine } from './hud.js';
 import { REFS } from '../refs.js';
 import { buildTrack } from '../sim/track.js';

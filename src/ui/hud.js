@@ -1,7 +1,7 @@
 // The driving display. Text nodes are only touched when their value changes.
 import { fmt, fmtDelta } from '../sim/timing.js';
 import { COMPOUNDS } from '../sim/cars.js';
-import { WEATHER } from '../sim/weather.js';
+
 const $ = (id) => document.getElementById(id),
   clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const set = (el, v) => {

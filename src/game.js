@@ -1,14 +1,17 @@
 // Ties the simulation to the picture: scene, cameras, effects, ghosts, replay.
-import { THREE, U, clamp, mix, smooth, col } from './render/shared.js';
+import { THREE, U, clamp, smooth } from './render/shared.js';
 import { Sky } from './render/sky.js';
 import { buildWorld } from './render/world.js';
 import { buildCar, deformCar, LIVERIES } from './render/carmesh.js';
-import { Particles, Skids, Rain, Debris, LineRibbon, PitCrew } from './render/effects.js';
+import { Skids, Rain, Debris, LineRibbon } from './render/effects.js';
+import { Particles, emitEffects, emitSparks, emitPop } from './render/particles.js';
+import { PitCrew } from './render/crew.js';
+import { drawDash } from './render/car/cockpit.js';
 import { buildTrack, groundHeight, SURF } from './sim/track.js';
 import { TRACKS } from './sim/trackdata.js';
 import { CARS, COMPOUNDS } from './sim/cars.js';
 import { Session } from './sim/session.js';
-import { Weather, WEATHER } from './sim/weather.js';
+import { Weather } from './sim/weather.js';
 import { LineDriver } from './sim/driver.js';
 import { Car } from './sim/car.js';
 import { packGhost, unpackGhost, sampleGhost, ghostTrace } from './sim/timing.js';
@@ -481,19 +484,19 @@ export class Game {
       this.applyWeather(false);
     }
     for (const e of S.events.splice(0)) this.onEvent(e);
-    if (spark && c.speed > 18) this.sparks(spark.x, spark.y + 0.02, spark.z, 3, 0.35);
+    if (spark && c.speed > 18) emitSparks(this, spark.x, spark.y + 0.02, spark.z, 3, 0.35);
     // draw the car
     const m = this.model,
       q = c.q;
     this.pose(m, c.pos[0], c.pos[1], c.pos[2], q[0], q[1], q[2], q[3], c.delta, c.wheels, this.spec);
-    this.effects(dt, c.wheels, c.vel, c);
+    emitEffects(this, dt, c.wheels, c.vel, c);
     if ((c.deformed || 0) > (this.defAt || 0) + 0.006 && (this.defT = (this.defT || 0) + dt) > 0.05) {
       this.defT = 0;
       this.defAt = c.deformed;
       deformCar(c, m);
       this.rec.ev.push({ t: this.rec.t, type: 'dent', hull: c.hull.map((h) => ({ o: h.o, p: h.p.slice(), zone: h.zone })) });
     }
-    this.dash(c.gear, c.fwdSpeed, c.rpm, S.timer);
+    drawDash(this, c.gear, c.fwdSpeed, c.rpm, S.timer);
     // ghost
     const T = S.timer,
       G = this.ghostM;
@@ -598,7 +601,7 @@ export class Game {
         this.sound.impact(e.g);
         this.shake = Math.min(1.4, this.shake + e.g * 0.05);
         const hard = e.g > 3;
-        if (e.wall !== 1) this.sparks(e.x, e.y, e.z, Math.min(40, 4 + e.g * 1.5), 1);
+        if (e.wall !== 1) emitSparks(this, e.x, e.y, e.z, Math.min(40, 4 + e.g * 1.5), 1);
         if (hard) {
           const cols = [this.model.M.solid, this.model.M.carbon, this.model.M.acc];
           for (let k = 0; k < Math.min(14, e.g * 0.5); k++)
@@ -709,207 +712,8 @@ export class Game {
       p.visible = false;
     }
   }
-  sparks(x, y, z, n, up) {
-    const c = this.car,
-      v = c ? c.vel : [0, 0, 0];
-    for (let k = 0; k < n; k++)
-      this.fx.add(
-        x + (Math.random() - 0.5) * 0.3,
-        y,
-        z + (Math.random() - 0.5) * 0.3,
-        v[0] * 0.6 + (Math.random() - 0.5) * 7,
-        Math.random() * 5 * up + 0.8,
-        v[2] * 0.6 + (Math.random() - 0.5) * 7,
-        0.035 + Math.random() * 0.04,
-        -0.03,
-        0.25 + Math.random() * 0.6,
-        1.5,
-        0.72 + Math.random() * 0.3,
-        0.25,
-        1.95,
-        0.6,
-        9,
-      );
-  }
-  effects(dt, W, vel, c) {
-    const w0 = this.weather,
-      sp = Math.hypot(vel[0], vel[2]),
-      R = this.model.root,
-      r = Math.random;
-    for (let i = 0; i < 4; i++) {
-      const w = W[i];
-      if (w.off) {
-        if (w.contact && sp > 4 && r() < dt * 50) this.sparks(w.C[0], w.C[1] + 0.02, w.C[2], 3, 0.7);
-        this.skids.last[i] = null;
-        continue;
-      }
-      if (!w.contact) {
-        this.skids.last[i] = null;
-        continue;
-      }
-      const C = w.C,
-        hard = w.surf <= 2 || w.surf === 5,
-        sl = clamp((w.rho - 0.95) / 1.6, 0, 1) * clamp(w.slideV / 4, 0, 1.4);
-      const wet = clamp(w.film * 4, 0, 1);
-      if (hard) {
-        this.skids.mark(
-          i,
-          C[0],
-          C[1],
-          C[2],
-          w.lf[0],
-          w.lf[2],
-          w.wid * 0.82,
-          clamp(sl * 0.75 * (1 - wet) * clamp(w.Fz / 3500, 0, 1), 0, 0.72),
-          false,
-        );
-        if (wet < 0.4 && sl > 0.16 && r() < dt * 60 * sl) {
-          const g = 0.8;
-          this.fx.add(
-            C[0],
-            C[1] + 0.15,
-            C[2],
-            vel[0] * 0.22 + (r() - 0.5) * 2,
-            0.7 + r(),
-            vel[2] * 0.22 + (r() - 0.5) * 2,
-            0.45,
-            2.6 + r() * 2,
-            1.1 + r() * 1.3,
-            g,
-            g,
-            g * 1.02,
-            0.2 + 0.3 * sl,
-            1.7,
-            -0.25,
-          );
-        }
-        if (wet > 0.05 && sp > 9 && r() < dt * (w.front ? 26 : 60) * wet * clamp(sp / 35, 0.2, 1.3))
-          this.fx.add(
-            C[0] - w.fw[0] * 0.3,
-            C[1] + 0.12,
-            C[2] - w.fw[2] * 0.3,
-            vel[0] * 0.48 + (r() - 0.5) * 3,
-            1.2 + sp * 0.045 * r(),
-            vel[2] * 0.48 + (r() - 0.5) * 3,
-            0.6,
-            4.2 + r() * 3,
-            0.8 + r() * 0.9,
-            0.56,
-            0.6,
-            0.64,
-            0.055 + 0.07 * wet,
-            1.6,
-            0.6,
-          );
-      } else {
-        this.skids.mark(i, C[0], C[1], C[2], w.lf[0], w.lf[2], w.wid * 0.9, sp > 1.5 ? 0.42 : 0, true);
-        if (sp > 5 && r() < dt * 48 * clamp(sp / 18, 0, 1.4)) {
-          const g = w.surf === 4,
-            k = wet || w0.wetness > 0.3 ? 0.45 : 1;
-          this.fx.add(
-            C[0],
-            C[1] + 0.1,
-            C[2],
-            vel[0] * 0.35 + (r() - 0.5) * 3,
-            1.4 + r() * 2,
-            vel[2] * 0.35 + (r() - 0.5) * 3,
-            0.4,
-            2.8 * k + r() * 2,
-            1 + r() * 1.3,
-            g ? 0.62 : 0.46,
-            g ? 0.54 : 0.4,
-            g ? 0.42 : 0.27,
-            (g ? 0.42 : 0.22) * k + 0.05,
-            1.5,
-            0.3,
-          );
-          if (g)
-            for (let q = 0; q < 2; q++)
-              this.fx.add(
-                C[0],
-                C[1] + 0.05,
-                C[2],
-                vel[0] * 0.5 + (r() - 0.5) * 6,
-                2 + r() * 4,
-                vel[2] * 0.5 + (r() - 0.5) * 6,
-                0.05 + r() * 0.05,
-                0,
-                0.7,
-                0.45,
-                0.39,
-                0.3,
-                0.95,
-                0.2,
-                10,
-              );
-        }
-      }
-      this.model.wheels[i].userData.disc.emissiveIntensity = clamp((w.Tb - 420) / 380, 0, 1.6);
-    }
-    this.model.M.tail.emissiveIntensity = c.input.brake > 0.04 ? 3.4 : this.lights ? 1.0 : 0.3;
-    this.model.M.rainL.emissiveIntensity = w0.wetness > 0.15 || c.pitLimiter ? ((U.uTime.value * 4) % 1 < 0.5 ? 4 : 0.2) : 0;
-    if (c.engHealth < 0.75 || c.engHeat > 122) {
-      if (r() < dt * 26 * (1.1 - c.engHealth)) {
-        const p = this.v[3].set(0, 0.8, this.spec.id === 'formula' ? -1.2 : 1.7).applyMatrix4(R.matrixWorld);
-        const g = c.engHealth < 0.45 ? 0.12 : 0.55;
-        this.fx.add(p.x, p.y, p.z, vel[0] * 0.3, 1.6, vel[2] * 0.3, 0.4, 2.4, 2, g, g, g, 0.35, 1.2, -0.5);
-      }
-    }
-  }
   pop() {
-    const m = this.model,
-      e = m.exhaust;
-    if (!e || this.state !== 'drive') return;
-    const s = e[Math.random() < 0.5 ? 0 : 1],
-      p = this.v[3].set(...s).applyMatrix4(m.root.matrixWorld),
-      c = this.car;
-    this.fx.add(p.x, p.y, p.z, c.vel[0] * 0.92, 0.2, c.vel[2] * 0.92, 0.16, 1.4, 0.07, 1.4, 0.62, 0.22, 1.85, 0.5, 0);
-  }
-  dash(gear, v, rpm, T) {
-    const D = this.model.dash;
-    this.dT = (this.dT || 0) + 1;
-    if (this.dT % 3 || !D) return;
-    const g = D.g,
-      s = this.spec,
-      f = rpm / s.engine.red;
-    g.fillStyle = '#05080a';
-    g.fillRect(0, 0, 384, 192);
-    const n = 14;
-    for (let i = 0; i < n; i++) {
-      const on = f > 0.62 + (i / n) * 0.37,
-        fl = f > 0.985 && (U.uTime.value * 16) % 1 < 0.5;
-      g.fillStyle = fl ? '#3a7bff' : on ? (i < 6 ? '#25c764' : i < 11 ? '#ff4030' : '#3a7bff') : '#1a2024';
-      g.fillRect(10 + i * 26.3, 8, 20, 16);
-    }
-    g.fillStyle = '#f4f6f2';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.font = '800 118px Archivo, Arial';
-    g.fillText(gear === 0 ? 'N' : gear < 0 ? 'R' : gear, 192, 108);
-    g.font = '700 46px Archivo, Arial';
-    g.fillText(Math.max(0, Math.round(v * (this.cfg.mph ? 2.237 : 3.6))), 64, 70);
-    g.fillStyle = '#93a1a6';
-    g.font = '600 20px Archivo, Arial';
-    g.fillText(this.cfg.mph ? 'mph' : 'km/h', 64, 102);
-    if (T?.running) {
-      g.fillStyle = '#f4f6f2';
-      g.font = '700 30px Archivo, Arial';
-      const t = T.t,
-        m = Math.floor(t / 60);
-      g.fillText(`${m}:${(t - m * 60).toFixed(1).padStart(4, '0')}`, 320, 64);
-      if (T.delta != null) {
-        g.fillStyle = T.delta < 0 ? '#25c764' : '#ff5a48';
-        g.font = '700 34px Archivo, Arial';
-        g.fillText((T.delta < 0 ? '−' : '+') + Math.abs(T.delta).toFixed(2), 320, 104);
-      }
-    }
-    if (this.car) {
-      g.fillStyle = '#93a1a6';
-      g.font = '600 20px Archivo, Arial';
-      g.fillText(`${this.car.fuel.toFixed(1)} L`, 64, 160);
-      g.fillText(this.car.pitLimiter ? 'LIMITER' : `${Math.round(rpm / 10) * 10}`, 320, 160);
-    }
-    D.tx.needsUpdate = true;
+    emitPop(this);
   }
   after(dt, vel, focus) {
     const c = this.cam;
@@ -1209,7 +1013,7 @@ export class Game {
       w.fw = [this.v[1].x, 0, this.v[1].z];
     }
     const fake = { input: { brake: L(10) }, pitLimiter: false, engHealth: 1, engHeat: 90 };
-    this.effects(dt, W, vel, fake);
+    emitEffects(this, dt, W, vel, fake);
     while (P.e < P.ev.length && P.ev[P.e].t <= P.t) {
       const e = P.ev[P.e++];
       if (e.type === 'dent') deformCar({ spec: this.spec, hull: e.hull }, m);
@@ -1217,7 +1021,7 @@ export class Game {
     }
     const S = { spec: this.spec, rpm: L(12), thrEff: L(9), limiterT: 0, engineOn: true, speed: Math.abs(L(13)), scrape: 0, wheels: W };
     this.sound.update(S, { active: true, inside: CAMS[this.camI][0] === 'cockpit', w: this.weather });
-    this.dash(a[o + 11], L(13), L(12), null);
+    drawDash(this, a[o + 11], L(13), L(12), null);
     this.view(dt, { look: 0, mode: 'pad' }, pos, q, vel, this.rl, null);
     this.after(dt, this.v[4].set(...vel), m.root.position);
     this.debris.update(dt);
