@@ -3,6 +3,8 @@
 //                   hiss: gas noise, vary: difference from bang to bang at idle and at the top, jit: timing scatter in degrees
 //   pipe            trip: seconds to the open end and back, back: how much returns, modes: [Hz, ring seconds, level]
 //   intake          the same for the air going in
+//   limiter         [cuts per second, depth], rest: loudness off the throttle, inhale: level of the intake
+//   pops            how unburnt fuel goes off after a sharp lift: [fewest, most], gap in seconds, size, only above this share of the revs
 export const VOICES = {
   // crossplane V8: uneven pulses in each bank (180, 90, 180, 270 degrees) make the burble
   v8: {
@@ -24,7 +26,7 @@ export const VOICES = {
       modes: [
         [112, 0.007, 0.5],
         [215, 0.005, 0.38],
-        [430, 0.003, 0.24],
+        [520, 0.003, 0.34],
         [820, 0.0026, 0.26],
         [1650, 0.0015, 0.17],
         [3100, 0.0009, 0.1],
@@ -35,7 +37,7 @@ export const VOICES = {
     },
     width: 0.3,
     drive: [1.1, 3.4],
-    tone: [900, 9500],
+    tone: [1900, 10500],
     intake: {
       len: 0.04,
       direct: 0.25,
@@ -53,8 +55,11 @@ export const VOICES = {
       tailT: 0.006,
       tailLp: 0.2,
     },
-    gain: 1,
+    gain: 0.9,
     inhale: 0.36,
+    limiter: [14, 0.92],
+    rest: 0.42,
+    pops: { n: [3, 7], gap: [0.035, 0.13], size: 1, tone: 1, from: 0.55 },
   },
   // even-firing V10, five cylinders a side: very regular, so it sings
   v10: {
@@ -85,7 +90,7 @@ export const VOICES = {
     },
     width: 0.3,
     drive: [1.0, 2.6],
-    tone: [2600, 15000],
+    tone: [4500, 16000],
     intake: {
       len: 0.03,
       direct: 0.3,
@@ -103,8 +108,11 @@ export const VOICES = {
       tailT: 0.004,
       tailLp: 0.5,
     },
-    gain: 1,
+    gain: 0.68,
     inhale: 0.62,
+    limiter: [40, 0.7],
+    rest: 0.44,
+    pops: { n: [8, 15], gap: [0.012, 0.05], size: 0.6, tone: 2.6, from: 0.6 },
   },
   // straight six: two groups of three (even 240 degrees each) give the howl between the main notes
   i6: {
@@ -136,7 +144,7 @@ export const VOICES = {
     },
     width: 0.24,
     drive: [0.9, 2.9],
-    tone: [800, 9000],
+    tone: [1700, 10000],
     intake: {
       len: 0.04,
       direct: 0.3,
@@ -156,5 +164,8 @@ export const VOICES = {
     },
     gain: 1,
     inhale: 0.17,
+    limiter: [9, 0.75],
+    rest: 0.42,
+    pops: { n: [1, 3], gap: [0.07, 0.2], size: 0.5, tone: 0.8, from: 0.7 },
   },
 };

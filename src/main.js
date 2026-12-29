@@ -255,7 +255,7 @@ try {
 }
 game.input = input;
 game.setCam(cfg.cam);
-sound.onPop = () => game.pop();
+sound.onPop = (strength, pipe) => game.pop(strength, pipe);
 const hud = (app.hud = new Hud(cfg)),
   menu = (app.menu = new Menu(app));
 let fuel0 = 0,

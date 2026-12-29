@@ -210,7 +210,7 @@ export class Game {
     this.setGhost();
     this.setLine();
     this.sound.init();
-    this.sound.loadEngine(this.spec);
+    this.sound.loadEngine(this.spec, this.q.level);
     this.ses.events.length = 0;
   }
   // the settings that act at once when they are changed in the pause menu
@@ -543,7 +543,8 @@ export class Game {
     const pt = S.pit;
     this.sound.update(c, {
       active: true,
-      inside: cam === 'cockpit',
+      view: cam,
+      eye: this.cam.position,
       w: this.weather,
       gun: pt.state === 'service' && pt.t - pt.penalty < pt.times.tyres && (pt.t * 2.2) % 1 < 0.42,
       crowd: Math.abs(c.loc.s > this.track.length / 2 ? c.loc.s - this.track.length : c.loc.s) < 260 ? 0.05 : 0,
@@ -727,8 +728,8 @@ export class Game {
       p.visible = false;
     }
   }
-  pop() {
-    emitPop(this);
+  pop(strength, pipe) {
+    emitPop(this, strength, pipe);
   }
   after(dt, vel, focus) {
     const c = this.cam;
@@ -1047,8 +1048,8 @@ export class Game {
       else if (e.type === 'detach') this.detach(e, e.v);
       else this.refit(e);
     }
-    const S = { spec: this.spec, rpm: L(12), thrEff: L(9), limiterT: 0, engineOn: true, speed: Math.abs(L(13)), scrape: 0, wheels: W };
-    this.sound.update(S, { active: true, inside: CAMS[this.camI][0] === 'cockpit', w: this.weather });
+    const S = { replay: true, spec: this.spec, pos, vel, rpm: L(12), thrEff: L(9), limiterT: 0, engineOn: true, speed: Math.abs(L(13)), scrape: 0, wheels: W };
+    this.sound.update(S, { active: true, view: CAMS[this.camI][0], eye: this.cam.position, w: this.weather });
     drawDash(this, a[o + 11], L(13), L(12), null);
     this.view(dt, { look: 0, mode: 'pad' }, pos, q, vel, this.rl, null);
     this.after(dt, this.v[4].set(...vel), m.root.position);

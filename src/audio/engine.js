@@ -23,13 +23,25 @@ export class Engine {
     const n = level > 0 ? 65536 : 32768,
       N = level > 0 ? V.layers : 4,
       key = spec.id + n + '@' + ctx.sampleRate;
-    const set = (cache[key] ||= this.build(V, E, N, n, ctx.sampleRate));
+    const set = (this.set = cache[key] ||= this.build(V, E, N, n, ctx.sampleRate));
     // power and coast, then ignition cuts, then the pipes
     this.on = g();
     this.off = g(0.4);
     this.cut = g();
     this.lim = g();
     this.pre = g(1);
+    // the limiter (and traction control) switches the ignition on and off in a rhythm of its own: a rounded square wave
+    this.beat = ctx.createOscillator();
+    this.beat.type = 'square';
+    this.beat.frequency.value = V.limiter[0];
+    this.beatF = ctx.createBiquadFilter();
+    this.beatF.type = 'lowpass';
+    this.beatF.frequency.value = 260;
+    this.beatG = g(0);
+    this.beat.connect(this.beatF);
+    this.beatF.connect(this.beatG);
+    this.beatG.connect(this.lim.gain);
+    this.beat.start();
     this.on.connect(this.cut);
     this.cut.connect(this.lim);
     this.lim.connect(this.pre);
@@ -102,6 +114,8 @@ export class Engine {
       this.plate,
       ic,
       this.inOut,
+      this.beatF,
+      this.beatG,
     ];
     // all loops start at the same moment at matching speeds, or they would be out of step for good
     const t0 = ctx.currentTime + 0.02;
@@ -142,7 +156,7 @@ export class Engine {
       }),
     };
   }
-  // s: {rpm, load 0..1 (what the cylinders really burn), plate 0..1 (throttle), alive 0..1, pitch}
+  // s: {rpm, load 0..1 (what the cylinders really burn), plate 0..1 (throttle), alive 0..1, pitch, limit, slip, sick}
   update(s) {
     const c = this.ctx,
       V = this.V,
@@ -171,11 +185,23 @@ export class Engine {
     steer(c, this.post.gain, 0.5 / Math.pow(drive, 0.55), 0.03);
     steer(c, this.tone.frequency, lerp(V.tone[0], V.tone[1], Math.pow(load, 0.8) * 0.75 + 0.25 * hi), 0.03);
     steer(c, this.plate.gain, Math.pow(clamp(s.plate, 0, 1), 1.4) * (0.4 + 0.6 * hi) * 2.4, 0.018);
-    const loud = V.gain * s.alive * (0.5 + 0.5 * Math.pow(hi, 0.8));
-    steer(c, this.exOut.gain, loud, 0.03);
-    steer(c, this.inOut.gain, loud * V.inhale, 0.03);
+    const deep = s.limit ? V.limiter[1] : s.slip ? 0.4 : s.sick || 0;
+    steer(c, this.beat.frequency, s.limit ? V.limiter[0] : s.slip ? 27 : 11, 0.005);
+    steer(c, this.beatG.gain, deep / 2, 0.006);
+    steer(c, this.lim.gain, 1 - deep / 2, 0.006);
+    // off the throttle an engine is clearly quieter, not only duller
+    const loud = V.gain * s.alive * (0.42 + 0.58 * Math.pow(hi, 0.8)) * lerp(V.rest, 1, Math.pow(load, 0.5));
+    steer(c, this.exOut.gain, loud, 0.02);
+    steer(c, this.inOut.gain, loud * V.inhale, 0.02);
+  }
+  // no ignition from time t for dur seconds: down to `left`, back with a bang of its own accord
+  hole(t, dur, left) {
+    const p = this.cut.gain;
+    p.setTargetAtTime(left, t, 0.0025);
+    p.setTargetAtTime(1, t + dur, 0.0035);
   }
   stop() {
+    this.beat.stop();
     for (const l of this.layers) {
       l.on.s.stop();
       l.off.s.stop();

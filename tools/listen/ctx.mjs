@@ -56,6 +56,10 @@ class Param {
           this.from = undefined;
         }
         const e = E[0];
+        if (!e) {
+          b.fill(this.v, i);
+          break;
+        }
         if (e.k === 's') {
           if (e.t <= now) {
             this.v = e.v;
