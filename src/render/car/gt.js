@@ -1,6 +1,6 @@
 // What makes the GT car a GT car: the tail you race behind, its wing, nose and hardware.
 import { THREE, mix, smooth } from '../shared.js';
-import { rounded, roundRect } from './cut.js';
+import { rounded } from './cut.js';
 import { dress, loft, sweep, pipe, turned, block, prism } from './kit.js';
 import { element } from './wing.js';
 
@@ -306,4 +306,288 @@ function wing({ out, add, M, map }) {
     );
   }
 }
-export { roundRect };
+
+// Nose: a deep mouth with a painted blade across it, brake ducts at the corners, splitter and dive planes.
+export function gtNose({ out, add, M, B, open }) {
+  const e = B.ends[1],
+    face = (x, y) => e.z + e.r * Math.sin(1.45) + e.off(x, y),
+    trim = (g, look, o) => add(dress(g, look, o), M.trim, { cast: false, ...o }),
+    back =
+      (d, k = 1, cx = 0, cy = 0) =>
+      (v) => [cx + (v[0] - cx) * k, cy + (v[1] - cy) * k, v[2] - d];
+  open(
+    'nose',
+    rounded(
+      [
+        [-0.45, 0.4],
+        [0.45, 0.4],
+        [0.52, 0.215],
+        [-0.52, 0.215],
+      ],
+      0.03,
+      4,
+    ),
+    {
+      // prettier-ignore
+      push: back(0.1, 0.95, 0, 0.3),
+      wall: [M.trim, 'satin'],
+      floor: [M.mesh],
+    },
+  );
+  const bar = (y, w, dz) => Array.from({ length: 13 }, (_, i) => [w * (1 - i / 6), y, face(w * (1 - i / 6), y) - dz]);
+  add(sweep(bar(0.336, 0.485, 0.03), 0.05, 0.02, [0, 0.12, 1], { bevel: 0.35 }), M.solid, { cast: false, anchor: null });
+  trim(sweep(bar(0.268, 0.505, 0.045), 0.03, 0.007, [0, 0.1, 1], { bevel: 0.3 }), 'satin', { anchor: null });
+  for (const s of [1, -1]) {
+    const q = rounded([[0.535, 0.4], [0.7, 0.375], [0.722, 0.245], [0.6, 0.215]], [0.03, 0.025, 0.025, 0.02], 3); // prettier-ignore
+    open('nose', s > 0 ? q : mirror(q), { push: back(0.09, 0.93, s * 0.63, 0.3), wall: [M.trim, 'satin'], floor: [M.trim, 'deep'] });
+    trim(sweep([[s * 0.575, 0.31, face(0.575, 0.31) - 0.03], [s * 0.71, 0.305, face(0.71, 0.305) - 0.05]], 0.03, 0.006, [0, 0.1, 1]), 'satin'); // prettier-ignore
+  }
+  // splitter: follows the nose in plan, stands out by 5 cm, with a raised edge at the corners
+  const fw = new THREE.Group(),
+    W = B.Wf,
+    plan = [];
+  out.body.add(fw);
+  out.parts.frontWing = fw;
+  // along the flank, then round the corner on a squarish ellipse
+  for (let i = 0; i <= 6; i++) {
+    const z = mix(1.84, 2.1, i / 6);
+    plan.push([W(z) + 0.03, z]);
+  }
+  const x0 = W(2.1) + 0.03,
+    zf = face(0, 0.2) + 0.055;
+  for (let i = 1; i <= 14; i++) {
+    const a = ((i / 14) * Math.PI) / 2;
+    plan.push([x0 * Math.max(0, Math.cos(a)) ** 0.72, 2.1 + (zf - 2.1) * Math.sin(a) ** 0.72]);
+  }
+  const flat = [...plan, ...plan.slice(0, -1).reverse().map(([x, z]) => [-x, z])]; // prettier-ignore
+  add(
+    prism(flat, (x, z, t) => [x, 0.088 + 0.016 * t, z]),
+    M.carbon,
+    { to: fw },
+  );
+  // what is between nose and splitter
+  add(
+    loft(
+      [0, 1].map((t) =>
+        Array.from({ length: 21 }, (_, i) => {
+          const x = 0.72 * (i / 10 - 1);
+          return [x, mix(0.215, 0.1, t), face(x, 0.2) - 0.05 - 0.02 * t];
+        }),
+      ),
+      { closed: false },
+    ),
+    M.black,
+    { cast: false, anchor: null },
+  );
+  for (const s of [1, -1]) {
+    trim(turned([[0.005, 0], [0.005, 0.13]], [s * 0.3, 0.1, face(0.3, 0.2) + 0.03], [0, 1, -0.32], 6), 'steel', { to: fw }); // prettier-ignore
+    // end fence of the splitter
+    add(
+      prism(
+        [
+          [1.84, 0.1],
+          [2.13, 0.1],
+          [2.1, 0.15],
+          [1.9, 0.225],
+          [1.84, 0.225],
+        ],
+        (z, y, t) => [s * (W(z) + 0.02 + 0.007 * t), y, z],
+      ),
+      M.carbon,
+      { to: fw, cast: false },
+    );
+    // dive planes: curved blades growing out of the corner
+    for (const [y0, y1, z0, z1, w] of [
+      [0.27, 0.365, 2.2, 1.9, 0.085],
+      [0.385, 0.475, 2.17, 1.915, 0.07],
+    ]) {
+      const rings = [];
+      for (let i = 0; i <= 8; i++) {
+        const t = i / 8,
+          z = mix(z0, z1, t),
+          y = mix(y0, y1, t ** 1.5),
+          { p, n } = B.spot(z, { y }),
+          l = Math.hypot(n[0], n[2]),
+          h = w * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.62)) ** 0.8,
+          at = (d, v) => [s * (p[0] + (n[0] / l) * d), y + v, p[2] + (n[2] / l) * d];
+        rings.push([at(-0.02, 0), at(h, 0.002), at(h + 0.004, 0.016), at(h - 0.001, 0.016), at(h - 0.004, 0.007), at(-0.02, 0.006)]);
+      }
+      add(loft(rings, { deg: 25 }), M.carbon, { to: fw, frail: true, cast: false });
+    }
+  }
+  trim(pipe([[-0.62, 0.2, face(0.62, 0.2) - 0.03], [-0.62, 0.18, face(0.62, 0.2) + 0.03], [-0.62, 0.15, face(0.62, 0.2) + 0.035], [-0.62, 0.135, face(0.62, 0.2) - 0.02]], 0.0075, 8), 'red'); // prettier-ignore
+}
+
+// Lamps, vents and hardware along the flank. Outlines are given as (z, x) on top of the car or (z, y) on its side.
+export function gtFlank({ out, add, M, B, open }) {
+  const on = (pts, k = 'x') => pts.map(([z, v]) => [z, B.spot(z, { [k]: v }).a]),
+    trim = (g, look, o) => add(dress(g, look, o), M.trim, { cast: false, ...o }),
+    both = (f) => [1, -1].forEach(f);
+  // ---- headlamps ----
+  const lamp = rounded(on([[2.335, 0.5], [2.33, 0.68], [2.2, 0.815], [1.9, 0.86], [1.94, 0.76]]), [0.03, 0.05, 0.05, 0.02, 0.05], 4); // prettier-ignore
+  open('flank', lamp, {
+    push: (v) => [v[0] * 0.985 - 0.004, v[1] - 0.075, v[2] - 0.02],
+    wall: [M.trim, 'gloss'],
+    floor: [M.trim, 'deep'],
+    cover: M.clear,
+  });
+  both((s) => {
+    for (const [z, x, r] of [
+      [2.2, 0.6, 0.036],
+      [2.1, 0.725, 0.036],
+    ]) {
+      const { p } = B.spot(z, { x }),
+        o = [s * p[0], p[1] - 0.05, p[2] - 0.06],
+        d = [s * 0.12, 0.02, 1];
+      trim(turned([[r + 0.004, 0], [r + 0.006, 0.05], [r + 0.002, 0.056], [r - 0.004, 0.05]], o, d, 18), 'satin', { frail: true }); // prettier-ignore
+      trim(turned([[r - 0.004, 0.05], [r - 0.009, 0.036]], o, d, 18), 'chrome', { frail: true }); // prettier-ignore
+      add(turned([[r - 0.009, 0.036], [r * 0.6, 0.046], [r * 0.3, 0.05], [0.0005, 0.051]], o, d, 18, 60), M.head, { cast: false, frail: true }); // prettier-ignore
+    }
+    // running lights: three blades, stepped like the tail lamps
+    for (let k = 0; k < 3; k++) {
+      const P = [];
+      for (let i = 0; i <= 8; i++) {
+        const z = mix(1.945 + 0.012 * k, 2.2 - 0.055 * k, i / 8),
+          { p } = B.spot(z, { x: mix(0.842, 0.81, (z - 1.9) / 0.3) - 0.024 * k });
+        P.push([s * p[0], p[1] - 0.016 - 0.004 * k, p[2]]);
+      }
+      add(sweep(P, 0.007, 0.012, [1, 0, 0]), M.drl, { cast: false, frail: true });
+    }
+  });
+  // ---- bonnet: hot air outlets, fender louvres, pins ----
+  open(
+    'flank',
+    rounded(
+      on([
+        [1.68, 0.215],
+        [1.62, 0.47],
+        [1.38, 0.5],
+        [1.44, 0.215],
+      ]),
+      0.02,
+      3,
+    ),
+    {
+      // prettier-ignore
+      push: (v) => [v[0], v[1] - 0.05, v[2] + 0.015],
+      wall: [M.trim, 'satin'],
+      floor: [M.mesh],
+    },
+  );
+  both((s) => {
+    for (const z of [1.61, 1.55, 1.49, 1.43]) {
+      const P = [0, 0.25, 0.5, 0.75, 1].map((t) => {
+        const x = mix(0.21, 0.5, t),
+          q = B.spot(z - 0.05 * t, { x }).p;
+        return [s * x, q[1] - 0.012, q[2]];
+      });
+      trim(sweep(P, 0.034, 0.004, [0, -0.5, 1], { bevel: 0 }), 'satin', { anchor: null });
+    }
+  });
+  for (let k = 0; k < 6; k++) {
+    const z = 1.6 - k * 0.056;
+    open(
+      'flank',
+      rounded(
+        on([
+          [z, 0.74],
+          [z - 0.014, 0.885],
+          [z - 0.046, 0.885],
+          [z - 0.032, 0.74],
+        ]),
+        0.008,
+        2,
+      ),
+      {
+        // prettier-ignore
+        push: (v) => [v[0], v[1] - 0.03, v[2] + 0.022],
+        wall: [M.trim, 'satin'],
+        floor: [M.trim, 'deep'],
+      },
+    );
+  }
+  const stand = (z, x, prof, look, n = 10, o) =>
+    both((s) => {
+      const { p, n: d } = B.spot(z, { x });
+      trim(turned(prof, [s * p[0], p[1] - 0.001, p[2]], [s * d[0], d[1], d[2]], n), look, o);
+    });
+  for (const [z, x] of [
+    [2.18, 0.4],
+    [1.02, 0.62],
+  ]) {
+    stand(z, x, [[0.02, 0], [0.02, 0.002], [0.017, 0.003], [0.001, 0.003]], 'satin', 14); // prettier-ignore
+    stand(z, x, [[0.006, 0.003], [0.006, 0.01], [0.001, 0.011]], 'steel', 8); // prettier-ignore
+  }
+  // ---- sides: outlet behind the front wheel, intake ahead of the rear one ----
+  open(
+    'flank',
+    rounded(
+      on(
+        [
+          [0.965, 0.64],
+          [0.83, 0.64],
+          [0.7, 0.3],
+          [0.94, 0.3],
+        ],
+        'y',
+      ),
+      [0.02, 0.03, 0.05, 0.02],
+      3,
+    ),
+    {
+      // prettier-ignore
+      push: (v) => [v[0] - 0.07, v[1], v[2] + 0.035],
+      wall: [M.trim, 'satin'],
+      floor: [M.trim, 'deep'],
+    },
+  );
+  open(
+    'flank',
+    rounded(
+      on(
+        [
+          [-0.55, 0.665],
+          [-0.8, 0.735],
+          [-0.845, 0.5],
+          [-0.68, 0.4],
+        ],
+        'y',
+      ),
+      [0.03, 0.04, 0.03, 0.05],
+      3,
+    ),
+    {
+      // prettier-ignore
+      push: (v) => [v[0] - 0.045 - 0.05 * smooth(-0.55, -0.8, v[8]), v[1], v[2] - 0.05],
+      wall: [M.trim, 'satin'],
+      floor: [M.mesh],
+    },
+  );
+  both((s) => {
+    for (const y of [0.57, 0.5, 0.43, 0.36]) {
+      const z0 = mix(0.7, 0.83, (y - 0.3) / 0.34),
+        P = [0, 0.5, 1].map((t) => {
+          const { p } = B.spot(mix(z0, 0.955, t), { y });
+          return [s * (p[0] - 0.02), y - 0.012 * t, p[2]];
+        });
+      trim(sweep(P, 0.036, 0.005, [1, 0.6, 0], { bevel: 0 }), 'satin', { anchor: null });
+    }
+    // side blade under the door, turned up ahead of the rear wheel
+    const rings = [];
+    for (let i = 0; i <= 14; i++) {
+      const t = i / 14,
+        z = mix(0.99, -0.85, t),
+        up = 0.09 * smooth(0.84, 1, t),
+        x = B.Wf(z) - 0.01,
+        w = 0.05 * smooth(0, 0.12, t) + 0.018 * smooth(0.8, 1, t);
+      rings.push([[s * (x - 0.09), 0.105, z], [s * (x + w), 0.1, z], [s * (x + w + 0.006), 0.112 + up, z], [s * (x + w - 0.004), 0.112 + up, z], [s * (x + w - 0.01), 0.116, z], [s * (x - 0.09), 0.135, z]]); // prettier-ignore
+    }
+    add(loft(rings, { deg: 28, uv: (j, i, p) => [p[2] * 4, (p[0] + p[1]) * 4] }), M.carbon, { anchor: null });
+    // fuel filler on the haunch
+    const { p, n } = B.spot(-1.62, { x: 0.79 }),
+      o = [s * p[0], p[1], p[2]],
+      d = [s * n[0], n[1], n[2]];
+    trim(turned([[0.066, -0.004], [0.066, 0.004], [0.06, 0.007], [0.052, 0.006]], o, d, 24), 'steel'); // prettier-ignore
+    trim(turned([[0.052, 0.006], [0.05, 0.003], [0.024, 0.004], [0.02, 0.012], [0.001, 0.013]], o, d, 24), 'satin'); // prettier-ignore
+  });
+}

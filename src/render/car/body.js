@@ -302,7 +302,8 @@ export function coupeShape(id) {
             [x1, y1] = q[k],
             l = Math.hypot(x1 - x0, y1 - y0),
             t = x !== undefined ? (x - x0) / (x1 - x0 || 1e-9) : (y - y0) / (y1 - y0 || 1e-9);
-          if (t >= 0 && t <= 1 && (y === undefined || x0 > Wf(z) * 0.6)) hit ||= { a: a + l * t, x: mix(x0, x1, t), y: mix(y0, y1, t), u: [(x1 - x0) / l, (y1 - y0) / l] };
+          if (t >= 0 && t <= 1 && (y === undefined || x0 > Wf(z) * 0.6))
+            hit ||= { a: a + l * t, x: mix(x0, x1, t), y: mix(y0, y1, t), u: [(x1 - x0) / l, (y1 - y0) / l] };
           a += l;
         }
         return hit || { a, x: q[q.length - 1][0], y: q[q.length - 1][1], u: [0, -1] };

@@ -4,7 +4,7 @@ import { grid, mirrorX, tube, foil, shape2, at } from './geo.js';
 import { coupeShape } from './body.js';
 import { surface, cut, solidify, wall } from './cut.js';
 import { dress } from './kit.js';
-import { gtTail } from './gt.js';
+import { gtTail, gtNose, gtFlank } from './gt.js';
 
 export function coupe(out, add, M, spec, map) {
   const B = coupeShape(spec.id),
@@ -142,52 +142,51 @@ export function coupe(out, add, M, spec, map) {
     for (let k = 0; k < Q.count; k++) Q.setXYZ(k, Q.getX(k) + N.getX(k) * off, Q.getY(k) + N.getY(k) * off, Q.getZ(k) + N.getZ(k) * off);
     return [g, mirrorX(g)];
   };
-  const stick = (list, m) => list.forEach((g) => add(g, m, { cast: false, anchor: null }));
-  const f0 = D.z1;
-  stick(patch(f0 - 0.5, f0 - 0.16, 0.3, 0.45, 0.004, 0.05), M.head);
-  stick(patch(f0 - 0.53, f0 - 0.13, 0.285, 0.47, 0.002, 0.05), M.black);
+  const kit = { out, add, M, B, map, open, spec, lay },
+    zr = D.z0,
+    f0 = D.z1;
   if (gt) {
-    stick(patch(1.05, 1.52, 0.07, 0.17, 0.004), M.carbon);
-    stick(patch(1.22, 1.62, 0.36, 0.44, 0.005), M.carbon);
-    stick(patch(-1.55, -1.05, 0.36, 0.44, 0.005), M.carbon);
+    gtNose(kit);
+    gtFlank(kit);
+    gtTail(kit);
+  } else {
+    clubNose();
+    clubTail();
   }
-  // nose: grille, splitter, canards
-  const wn = Wf(f0 - 0.02),
-    gy = gt ? 0.29 : 0.34;
-  add(at(box(wn * 1.5, gt ? 0.17 : 0.15, 0.05), 0, gy, f0 + 0.002), M.black);
-  for (let k = 0; k < 3; k++) add(at(box(wn * 1.46, 0.012, 0.05), 0, gy - 0.05 + k * 0.05, f0 + 0.006), M.metal, { cast: false });
-  for (const s of [1, -1]) add(at(box(0.16, 0.13, 0.05), s * wn * 1.0, gy + 0.005, f0 - 0.085, 0, s * 0.62), M.black);
-  const edge = [];
-  for (let k = 0; k <= 12; k++) {
-    const z = mix(D.axF + D.rF + 0.07, f0 + 0.05, k / 12);
-    edge.push([Math.max(0.12, Wf(Math.min(z, f0)) * (z > f0 ? 0.94 : 1) + (gt ? 0.03 : 0.004)), z]);
-  }
-  const poly = [
-    ...edge.map(([x, z]) => [x, z]),
-    ...edge
-      .slice()
-      .reverse()
-      .map(([x, z]) => [-x, z]),
-  ];
-  const fw = new THREE.Group();
-  body.add(fw);
-  out.parts.frontWing = fw;
-  add(at(shape2(poly, gt ? 0.018 : 0.05, 'xz'), 0, gt ? 0.1 : 0.21, 0), gt ? M.carbon : M.black, { to: fw });
-  if (gt)
-    for (const s of [1, -1]) {
-      for (const [y, z] of [
-        [0.33, 1.93],
-        [0.45, 1.9],
-      ])
-        add(at(box(0.09, 0.008, 0.26), s * (Wf(z) + 0.032), y, z, -0.24, 0, s * 0.12), M.carbon, { to: fw, frail: true });
-      add(at(box(0.02, 0.1, 0.34), s * (Wf(2.05) + 0.02), 0.145, 2.02), M.carbon, { to: fw });
+  finish();
+  function clubNose() {
+    const stick = (list, m) => list.forEach((g) => add(g, m, { cast: false, anchor: null }));
+    stick(patch(f0 - 0.5, f0 - 0.16, 0.3, 0.45, 0.004, 0.05), M.head);
+    stick(patch(f0 - 0.53, f0 - 0.13, 0.285, 0.47, 0.002, 0.05), M.black);
+    const wn = Wf(f0 - 0.02),
+      gy = 0.34;
+    add(at(box(wn * 1.5, 0.15, 0.05), 0, gy, f0 + 0.002), M.black);
+    for (let k = 0; k < 3; k++) add(at(box(wn * 1.46, 0.012, 0.05), 0, gy - 0.05 + k * 0.05, f0 + 0.006), M.metal, { cast: false });
+    for (const s of [1, -1]) add(at(box(0.16, 0.13, 0.05), s * wn * 1.0, gy + 0.005, f0 - 0.085, 0, s * 0.62), M.black);
+    const edge = [];
+    for (let k = 0; k <= 12; k++) {
+      const z = mix(D.axF + D.rF + 0.07, f0 + 0.05, k / 12);
+      edge.push([Math.max(0.12, Wf(Math.min(z, f0)) * (z > f0 ? 0.94 : 1) + (gt ? 0.03 : 0.004)), z]);
     }
+    const poly = [
+      ...edge.map(([x, z]) => [x, z]),
+      ...edge
+        .slice()
+        .reverse()
+        .map(([x, z]) => [-x, z]),
+    ];
+    const fw = new THREE.Group();
+    body.add(fw);
+    out.parts.frontWing = fw;
+    add(at(shape2(poly, 0.05, 'xz'), 0, 0.21, 0), M.black, { to: fw });
+  }
   // sills, floor, arch liners
-  for (const s of [1, -1])
-    add(
-      at(box(0.1, 0.09, D.axF - D.axR - D.rF - D.rR - 0.14), s * (Wf(0) - 0.03), D.sill + 0.005, (D.axF + D.axR) / 2 + (D.rR - D.rF) / 2),
-      gt ? M.carbon : M.solid,
-    );
+  if (!gt)
+    for (const s of [1, -1])
+      add(
+        at(box(0.1, 0.09, D.axF - D.axR - D.rF - D.rR - 0.14), s * (Wf(0) - 0.03), D.sill + 0.005, (D.axF + D.axR) / 2 + (D.rR - D.rF) / 2),
+        M.solid,
+      );
   {
     // flat floor, drawn in at the wheels; on the GT it ends where the diffuser starts
     const wo = Wf(0) - 0.07,
@@ -201,10 +200,7 @@ export function coupe(out, add, M, spec, map) {
         [D.axR + D.rR + 0.06, 0.6],
         [gt ? -1.44 : D.z0 + 0.2, 0.6],
       ];
-    add(
-      at(shape2([...f.map(([z, x]) => [x, z]), ...f.reverse().map(([z, x]) => [-x, z])], 0.02, 'xz'), 0, D.sill - 0.012, 0),
-      M.black,
-    );
+    add(at(shape2([...f.map(([z, x]) => [x, z]), ...f.reverse().map(([z, x]) => [-x, z])], 0.02, 'xz'), 0, D.sill - 0.012, 0), M.black);
   }
   for (const [ax, r, tw] of [
     [D.axF, D.rF, spec.trackF],
@@ -253,11 +249,6 @@ export function coupe(out, add, M, spec, map) {
     );
   }
   // ---- tail ----
-  const zr = D.z0,
-    kit = { out, add, M, B, map, open, spec };
-  if (gt) gtTail(kit);
-  else clubTail();
-  finish();
   function clubTail() {
     add(at(box(Wf(zr) * 1.72, 0.2, 0.02), 0, Hf(zr) - 0.17, zr - 0.004), M.black);
     for (const s of [1, -1]) {

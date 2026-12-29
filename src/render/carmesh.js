@@ -102,6 +102,16 @@ export function buildCar(spec, opt = {}) {
       emissive: '#eef4ff',
       emissiveIntensity: 0.25,
     }),
+    // always lit, so it reads by day too; clear is the cover over the lamps
+    drl: new THREE.MeshStandardMaterial({ color: '#dfe8ee', roughness: 0.3, emissive: '#eef4ff', emissiveIntensity: 1.7 }),
+    clear: new THREE.MeshStandardMaterial({
+      color: '#1a2226',
+      roughness: 0.03,
+      metalness: 0.6,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+    }),
     tail: new THREE.MeshStandardMaterial({ color: '#5c0d0a', roughness: 0.2, emissive: '#ff1a0c', emissiveIntensity: 0.35 }),
     rainL: new THREE.MeshStandardMaterial({ color: '#3a0a08', emissive: '#ff2010', emissiveIntensity: 0 }),
     grip: new THREE.MeshStandardMaterial({ color: '#141516', roughness: 0.85 }),
