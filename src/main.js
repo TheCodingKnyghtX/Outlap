@@ -218,7 +218,7 @@ const app = (window.app = {
     ffb.stop();
     quiet();
     game.ses = null;
-    game.car = null;
+    game.car = game.shown = null;
     this.busy(true, () => {
       game.debris.clear();
       game.skids.clear();
@@ -255,7 +255,7 @@ try {
 }
 game.input = input;
 game.setCam(cfg.cam);
-sound.onPop = () => game.pop();
+sound.onPop = (s, pipe) => game.pop(s, pipe);
 const hud = (app.hud = new Hud(cfg)),
   menu = (app.menu = new Menu(app));
 let fuel0 = 0,

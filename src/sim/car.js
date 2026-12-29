@@ -955,6 +955,7 @@ export class Car {
           h.on = false;
           h.cb = 0;
         }
+      if (this.blow?.hit) this.sendBlow();
       this.wCont = false;
       return;
     }
@@ -1006,7 +1007,7 @@ export class Car {
         h.F = Fn;
         this.scrape = Math.max(this.scrape, vt * Math.min(1, Fn / 4000));
         if (wall !== 9) this.wallF += Fn;
-        if (!hit || Fn > hit.F) hit = { F: Fn, x: px, y: py, z: pz, nx, ny, nz, vt, vn, wall, zone: h.zone };
+        if (wall !== 9 && (!hit || Fn > hit.F)) hit = { F: Fn, x: px, y: py, z: pz, nx, ny, nz, vt, vn, wall, zone: h.zone };
       };
       if (near) {
         const i = sc.i,
@@ -1099,32 +1100,45 @@ export class Car {
       }
     if (hit) {
       const g = this.wallF / this.m / G;
-      if (hit.wall !== 9) {
-        if (!this.wCont || g > (this.lastHitG || 0) * 1.3 + 1)
-          this.events.push({
-            type: 'impact',
-            g,
-            F: hit.F,
-            x: hit.x,
-            y: hit.y,
-            z: hit.z,
-            nx: hit.nx,
-            ny: hit.ny,
-            nz: hit.nz,
-            vt: hit.vt,
-            vn: hit.vn,
-            wall: hit.wall,
-            zone: hit.zone,
-          });
-        this.lastHitG = Math.max(g, (this.lastHitG || 0) * 0.995);
-        this.wCont = true;
-        this.hitPt = hit;
-        this.peakG = Math.max(this.peakG || 0, g);
+      this.wCont = true;
+      this.hitPt = hit;
+      this.peakG = Math.max(this.peakG || 0, g);
+      // One event per blow, sent once the force has peaked: at first touch it is still close to nothing.
+      // Sliding along stays quiet until something clearly harder comes.
+      const B = this.blow || (this.blow = { g: 0, t: 0, hit: null, last: 0 });
+      if (B.hit ? g > B.g : g > B.last * 1.3 + (B.last ? 1 : 0)) {
+        if (!B.hit) B.t = 0;
+        B.g = g;
+        B.hit = hit;
       }
+      B.t += dt;
+      if (B.hit && (g < B.g * 0.8 || B.t > 0.03)) this.sendBlow();
+      B.last += (g - B.last) * dt * (g > B.last ? 10 : 5); // follows a steady scrape, not a blow
     } else {
+      if (this.blow?.hit) this.sendBlow();
+      if (this.blow) this.blow.last = 0;
       this.wCont = false;
-      this.lastHitG = 0;
     }
+  }
+  sendBlow() {
+    const { g, hit: h } = this.blow;
+    this.events.push({
+      type: 'impact',
+      g,
+      F: h.F,
+      x: h.x,
+      y: h.y,
+      z: h.z,
+      nx: h.nx,
+      ny: h.ny,
+      nz: h.nz,
+      vt: h.vt,
+      vn: h.vn,
+      wall: h.wall,
+      zone: h.zone,
+    });
+    this.blow.hit = null;
+    this.blow.last = g;
   }
 
   crush(h, dx, nx, ny, nz, wheel) {
