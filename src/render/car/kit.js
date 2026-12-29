@@ -202,11 +202,22 @@ export function stitches(pts, { pitch = 0.0062, len = 0.0042, r = 0.00075, up = 
   }
   return build(P, N, I);
 }
-// sweep: rows of points, flat list of [x, y, z] rows; flip turns it inside out
-export const surface = (rows, flip = false) => {
-  const g = grid(rows, (r, c) => [c, r], null, flip).a;
+// skin through rows of points. Its front turns towards the point `to` (the middle of the cabin unless told otherwise),
+// or away from it when out is true.
+export function surface(rows, { to = [0.1, 0.95, -0.25], out = false } = {}) {
+  const g = grid(rows, (r, c) => [c, r], null, false).a,
+    P = g.attributes.position,
+    N = g.attributes.normal;
+  let d = 0;
+  for (let i = 0; i < P.count; i++)
+    d += N.getX(i) * (to[0] - P.getX(i)) + N.getY(i) * (to[1] - P.getY(i)) + N.getZ(i) * (to[2] - P.getZ(i));
+  if (d > 0 === out) {
+    const I = g.index.array;
+    for (let i = 0; i < I.length; i += 3) [I[i], I[i + 1]] = [I[i + 1], I[i]];
+    for (let i = 0; i < N.array.length; i++) N.array[i] *= -1;
+  }
   return g;
-};
+}
 
 // car space frame seen from the driver's seat: x right, y up, z towards the driver, turned by yaw (to the right) and leaned back by tilt
 export const frame = (pos, yaw = 0, tilt = 0, roll = 0) =>
@@ -262,7 +273,7 @@ export class Kit {
     const o = list.map((g) => {
       const n = g.attributes.position.count,
         l = g.look,
-        k = new THREE.Color(l[0]),
+        k = new THREE.Color(l[0][0] === '@' ? '#ffffff' : l[0]),
         C = new Float32Array(n * 3),
         S = new Float32Array(n * 4),
         ao = bake && !l.free ? bake(g) : null;
@@ -279,9 +290,28 @@ export class Kit {
       g.setAttribute('surf', new THREE.BufferAttribute(S, 4));
       return g;
     });
-    const g = join(o);
-    o.forEach((k) => k.dispose());
+    const g = join(o),
+      tones = [];
+    let v = 0;
+    for (const k of o) {
+      const n = k.attributes.position.count;
+      if (k.look[0][0] === '@') tones.push([v, v + n, k.look[0].slice(1)]);
+      v += n;
+      k.dispose();
+    }
+    g.userData.tones = tones;
     return g;
+  }
+}
+
+// Looks whose colour is '@a', '@b', '@base' or '@trim' follow the livery
+export function repaintLooks(g, L) {
+  const C = g.attributes.color,
+    k = new THREE.Color();
+  for (const [a, b, name] of g.userData.tones || []) {
+    k.set(name === 'trim' ? L.trim || L.a : L[name] || L.a);
+    for (let i = a; i < b; i++) C.setXYZ(i, k.r, k.g, k.b);
+    C.needsUpdate = true;
   }
 }
 
@@ -349,7 +379,7 @@ export const text =
   };
 
 // How much sky each vertex sees. solids: geometries that block light (roof, doors, dash...), boxed into a coarse grid.
-export function shadeBaker(solids, { cell = 0.028, rays = 14, reach = 1.5 } = {}) {
+export function shadeBaker(solids, { cell = 0.028, rays = 12, reach = 1.4 } = {}) {
   const lo = [-0.95, 0.1, -1.5],
     hi = [0.95, 1.35, 1.0],
     n = lo.map((v, i) => Math.ceil((hi[i] - v) / cell)),
@@ -390,9 +420,11 @@ export function shadeBaker(solids, { cell = 0.028, rays = 14, reach = 1.5 } = {}
     D.push([Math.cos(a) * r, Math.sin(a) * r, Math.sqrt(1 - u)]);
   }
   const memo = new Map();
-  return (g) => {
-    const P = g.attributes.position.array,
-      N = g.attributes.normal.array,
+  return (g, M) => {
+    // M: where the part sits in the car, when it is not laid out in car space
+    const q0 = M ? g.clone().applyMatrix4(M) : g,
+      P = q0.attributes.position.array,
+      N = q0.attributes.normal.array,
       m = P.length / 3,
       o = new Float32Array(m);
     for (let i = 0; i < m; i++) {
@@ -402,7 +434,13 @@ export function shadeBaker(solids, { cell = 0.028, rays = 14, reach = 1.5 } = {}
         nx = N[i * 3],
         ny = N[i * 3 + 1],
         nz = N[i * 3 + 2],
-        key = `${Math.round(x * 90)},${Math.round(y * 90)},${Math.round(z * 90)},${Math.round(nx * 3)},${Math.round(ny * 3)},${Math.round(nz * 3)}`;
+        // spots within about 14 mm that face the same way share one answer
+        key =
+          ((((Math.round(x * 70) + 100) * 256 + Math.round(y * 70) + 40) * 512 + Math.round(z * 70) + 200) * 8 + Math.round(nx * 3) + 3) *
+            64 +
+          (Math.round(ny * 3) + 3) * 8 +
+          Math.round(nz * 3) +
+          3;
       let v = memo.get(key);
       if (v === undefined) {
         // axes across the normal
