@@ -9,7 +9,7 @@
 import { THREE, U } from './shared.js';
 
 const V = (x = 0, y = 0, z = 0) => ({ value: new THREE.Vector3(x, y, z) }),
-  C4 = () => ({ value: new THREE.Vector4() }),
+  C4 = () => ({ value: new THREE.Vector4(0, 0, 0, 0) }),
   C = () => ({ value: new THREE.Color(0) });
 Object.assign(U, {
   uExposure: { value: 1.02 },
@@ -105,8 +105,9 @@ S.fog_fragment = '';
 // declared before the fog piece is read, so uSunDir is not declared twice
 S.lights_pars_begin =
   `
+#define SKY_VIS
 float cabinVis=1., skyVis=1.; uniform float uSkyLess;
-${SHADE.replace('uniform vec3 uSunDir;', '#ifndef USE_FOG\nuniform vec3 uSunDir;\n#endif')}
+${SHADE.replace('uniform vec3 uSunDir;', '#ifndef USE_FOG\nuniform vec3 uSunDir;\n#endif\n')}
 uniform sampler2D uSmokeMap; uniform mat4 uSmokeMat; uniform float uSmokeOn;
 float smokeShade(vec3 wp){ if(uSmokeOn<=0.) return 1.; vec2 q=(uSmokeMat*vec4(wp,1.)).xy; return any(greaterThan(abs(q-.5),vec2(.5)))?1.:exp(-2.*texture2D(uSmokeMap,q).r); }
 // open sky above this point, from the map
@@ -166,9 +167,11 @@ skyVis*=(1.-uSkyLess)*skyOpen(airWp);
 }
 // sky light: what is under a stand or deep in a street gets less of it
 S.aomap_fragment += `
+#ifdef SKY_VIS
 reflectedLight.indirectDiffuse*=skyVis;
 #ifdef STANDARD
   reflectedLight.indirectSpecular*=mix(skyVis,1.,.35*(1.-material.roughness));
+#endif
 #endif
 `;
 
