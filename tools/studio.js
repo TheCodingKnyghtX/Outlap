@@ -4,6 +4,9 @@ import { Sky } from '../src/render/sky.js';
 import { buildWorld } from '../src/render/world.js';
 import { buildCar, LIVERIES } from '../src/render/carmesh.js';
 import { PitCrew } from '../src/render/crew.js';
+import { SuitKit } from '../src/render/crew/suit.js';
+import { Cast } from '../src/render/crew/cast.js';
+import { POSE } from '../src/render/crew/poses.js';
 import { Particles } from '../src/render/particles.js';
 import { buildTrack } from '../src/sim/track.js';
 import { TRACKS } from '../src/sim/trackdata.js';
@@ -74,6 +77,19 @@ S.driverView = (m, on = true) => {
 };
 // the crew at the box on a circuit already built with studio.world; P is a pit state like the game's
 S.crew = (livery = 'petrol') => (S.pc = new PitCrew(S.w, S.track, LIVERIES.find((l) => l.id === livery)));
+// people on the flat floor of studio.garage: [{ pose, x, z, yaw, scale, girth, head, ... }]
+S.people = (list, o = {}) => {
+  const kit = new SuitKit(o.level ?? 2), c = new Cast(kit, o.level ?? 2, list);
+  kit.dress(LIVERIES.find((l) => l.id === (o.livery || 'petrol')), '27');
+  c.people.forEach((p, i) => {
+    p.goal = POSE[list[i].pose || 'stand'];
+    p.place(list[i].x || 0, list[i].z || 0, list[i].yaw || 0);
+    p.update(0.001);
+  });
+  c.write();
+  S.scene.add(c.mesh);
+  return (S.cast = c);
+};
 S.render = () => {
   U.uCam.value.copy(S.cam.position);
   r.render(S.scene, S.cam);
