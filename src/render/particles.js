@@ -6,8 +6,9 @@ import { Streaks, Bits } from './fx/sharp.js';
 
 // How each kind of puff looks and moves. Colours are linear, before light. Sizes are radii in metres.
 //   row: atlas row, 0 billowing, 1 torn, 2 grainy; mix: share taken from row 2 instead. a: opacity when fresh. ero: break-up at birth and at the end.
-//   soft: edge softness. lift: up or down, m/s2. wake: how much the air behind the car carries it. turb: slow roll, m.
+//   soft: edge softness. lift: up or down, m/s2. wake: how much the air behind the car carries it. turb: slow roll, m. long: how far speed draws it out along the road.
 const base = {
+  long: 0,
   row: 0,
   mix: 0,
   jit: 0.1,
@@ -32,8 +33,9 @@ export const KINDS = {
     life: [1, 2.8],
     a: 0.62,
     ero: [0, 0.9],
-    lift: 0.5,
+    lift: 0.3,
     turb: 0.25,
+    long: 1,
   },
   veil: {
     ...base,
@@ -44,10 +46,11 @@ export const KINDS = {
     life: [1.6, 3.2],
     a: 0.27,
     ero: [0, 0.8],
-    lift: 0.35,
-    soft: 0.9,
+    lift: 0.22,
+    soft: 1,
     fade: 0.25,
     turb: 0.4,
+    long: 1.2,
   },
   // dry earth out of the grass: thin, brown-green, low, soon gone
   grass: {
@@ -61,6 +64,7 @@ export const KINDS = {
     ero: [0.15, 0.95],
     drag: 2.2,
     lift: 0.1,
+    long: 1,
   },
   // gravel trap: thick pale tan clouds that roll and hang
   gravel: {
@@ -76,6 +80,7 @@ export const KINDS = {
     lift: 0.18,
     grow: 1.9,
     turb: 0.3,
+    long: 0.8,
   },
   // kerbs: a quick, pale, flat puff of paint and rubber dust
   kerb: {
@@ -89,6 +94,7 @@ export const KINDS = {
     ero: [0.1, 0.95],
     drag: 3,
     wake: 1.3,
+    long: 1.2,
   },
   // paved run-off: what the wind left there
   runoff: {
@@ -101,41 +107,45 @@ export const KINDS = {
     a: 0.14,
     ero: [0.1, 0.9],
     drag: 2.4,
+    long: 1,
   },
   // wet road: a dense plume off each tyre, and the mist the car leaves hanging
   spray: {
     ...base,
-    row: 1,
-    col: [1.05, 1.1, 1.15],
+    row: 0,
+    col: [0.92, 0.95, 0.98],
     s0: [0.2, 0.4],
     s1: [1.2, 2.6],
     life: [0.7, 1.6],
-    a: 0.3,
-    ero: [0, 0.7],
+    a: 0.36,
+    ero: [0, 0.6],
     drag: 2.1,
     lift: -0.35,
     grow: 2.4,
     stretch: 0.03,
     wake: 1.3,
-    soft: 0.95,
-    mix: 0.3,
+    soft: 1.05,
+    mix: 0.5,
+    long: 1.2,
   },
   mist: {
     ...base,
-    row: 1,
-    col: [1.05, 1.1, 1.15],
+    row: 0,
+    col: [0.92, 0.95, 0.98],
     s0: [0.5, 0.9],
     s1: [2.2, 4],
     life: [2.2, 4.2],
-    a: 0.2,
-    ero: [0, 0.6],
+    a: 0.22,
+    ero: [0, 0.55],
     drag: 1.7,
     lift: 0.04,
     grow: 1.1,
-    soft: 0.95,
+    soft: 1.15,
     fade: 0.3,
     wake: 1.4,
     turb: 0.5,
+    mix: 0.4,
+    long: 1,
   },
   // hits: masonry dust, or rubber and grime from a tyre wall
   wall: {
@@ -247,8 +257,8 @@ export class Particles {
     if (sky.setsLight || !sky.dir) return;
     U.uSunDir.value.copy(sky.dir);
     U.uSunCol.value.copy(sky.sun.color).multiplyScalar(sky.sun.intensity);
-    U.uSkyCol.value.copy(sky.hemi.color).multiplyScalar(sky.hemi.intensity);
-    U.uGndCol.value.copy(sky.hemi.groundColor).multiplyScalar(sky.hemi.intensity);
+    U.uSkyCol.value.copy(sky.hemi.color).multiplyScalar(sky.hemi.intensity + 1.9);
+    U.uGndCol.value.copy(sky.hemi.groundColor).multiplyScalar(sky.hemi.intensity * 0.8 + 0.5);
     U.uFogCol.value.copy(sky.fog.color);
     U.uFogDen.value = sky.fog.density;
   }
@@ -358,6 +368,10 @@ export function emitEffects(G, dt, W, vel, c) {
   u.uTailC.value.setRGB(red, red * 0.07, red * 0.04);
   u.uHeadP.value.set(0, L?.head ? L.head[0][1] : 0.64, G.spec.dims.front).applyMatrix4(R.matrixWorld);
   u.uHeadC.value.setRGB(1, 0.98, 0.93).multiplyScalar(G.lights ? (U.uNight.value > 0.5 ? 9 : 4) : 0);
+
+  const long = clamp((sp - 6) * 0.018, 0, 0.75) / Math.max(sp, 0.1);
+  fx.puffs.ex = vel[0] * long;
+  fx.puffs.ez = vel[2] * long;
 
   let wetAir = 0;
   for (let i = 0; i < 4; i++) {
@@ -477,7 +491,11 @@ export function emitEffects(G, dt, W, vel, c) {
             gy,
           );
         }
-      } else for (let j = 2; j < 5; j++) fx.stop(t + j);
+      } else {
+        fx.stop(t + 3);
+        fx.stop(t + 4);
+        if (wet > 0.04 || (w.surf !== 1 && w.surf !== 2)) fx.stop(t + 2);
+      }
       if (wet < 0.2 && w.surf === 1 && sp > 14) {
         const n = fx.lay(t + 2, C, dt, 1.1, 0),
           a = clamp((sp - 10) / 35, 0, 1) * clamp(w.Fz / 4000, 0.2, 1.3) * (1 + sl);
@@ -630,6 +648,7 @@ export function emitImpact(G, e, vel) {
     metal = e.wall === 0,
     rubber = e.wall === 1,
     gy = G.model.root.position.y - G.spec.h;
+  fx.puffs.ex = fx.puffs.ez = 0;
   if (!rubber) emitSparks(G, e.x, e.y, e.z, Math.min(40, 4 + e.g * (metal ? 2 : 1.2)), 1, vel);
   if (e.g < 2) return;
   const n = Math.ceil((metal ? 5 : 9) + p * (metal ? 12 : 22) * (fx.level ? 1 : 0.4)),

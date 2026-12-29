@@ -26,6 +26,8 @@ export class Puffs {
     this.M = f(4); // rotation, atlas tile, softness, how much the car's wake moves it
     this.N = f(4); // direction from the middle of the trail, turbulence
     this.E = f(4); // break-up at birth and at the end, stretch, fade-in time
+    this.D = f(2); // drawn longer along the road, by the speed it was laid at
+    this.ex = this.ez = 0;
     this.key = new Uint8Array(max);
     this.cnt = new Uint32Array(257);
     this.ord = new Uint16Array(max);
@@ -99,7 +101,7 @@ export class Puffs {
           vD = vec4(aQ.z * smoothstep(uNear.x, uNear.y, z - aP.w * .35), aQ.w, z, aC.w);
           // where the puff sits in the trail: outside towards the sun is bright, the far side and the underside are not
           float side = dot(aN.xyz, uSunDir);
-          vS = vec3(mix(.5, 1.08, smoothstep(-.9, .7, side)), mix(.62, 1.05, smoothstep(-.8, .6, aN.y)), aV.w);
+          vS = vec3(mix(.45, 1.1, smoothstep(-.9, .7, side)), mix(.55, 1.08, smoothstep(-.8, .6, aN.y)), aV.w);
           // light that comes through the smoke when looking towards the sun
           vec3 e = normalize(vW - cameraPosition);
           vS.x *= .86 + .75 * pow(max(dot(e, uSunDir), 0.), 5.);
@@ -117,7 +119,7 @@ export class Puffs {
         uniform vec3 uSunCol, uSkyCol, uGndCol, uFogCol; uniform vec2 uFxRes; uniform float uTime, uFogDen, uDepthOn;
         varying vec2 vT; varying vec3 vL, vU, vW, vC; varying vec4 vD; varying vec3 vS, vE;
         // lit from direction l; part of the light is even, or every puff would stand out as its own ball
-        float six(vec3 l, vec3 a, vec3 b){ vec3 p = max(l, 0.), n = max(-l, 0.); return .2 + .74 * (dot(p * p, a) + dot(n * n, b)); }
+        float six(vec3 l, vec3 a, vec3 b){ vec3 p = max(l, 0.), n = max(-l, 0.); return .3 + .64 * (dot(p * p, a) + dot(n * n, b)); }
         void main(){
           vec4 a = texture2D(tA, vT);
           float d = a.a;
@@ -133,7 +135,7 @@ export class Puffs {
           #ifdef FINE
             if (uDepthOn > .5) al *= smoothstep(0., 1., (texture2D(uDepth, gl_FragCoord.xy / uFxRes).r - vD.z + (b.a - .5) * .7) / .8);
           #endif
-          vec3 c = vC * (uSunCol * (six(vL, a.rgb, b.rgb) * vS.x * .34) + (uSkyCol * six(vU, a.rgb, b.rgb) * .6 + uGndCol * six(-vU, a.rgb, b.rgb) * .36) * vS.y + vE);
+          vec3 c = vC * (.32 * (uSunCol * six(vL, a.rgb, b.rgb) * vS.x + (uSkyCol * six(vU, a.rgb, b.rgb) + uGndCol * six(-vU, a.rgb, b.rgb)) * vS.y) + vE);
           float f = uFogDen * vD.z; c = mix(uFogCol, c, exp(-f * f));
           gl_FragColor = vec4(c, 1.);
           #include <tonemapping_fragment>
@@ -177,6 +179,8 @@ export class Puffs {
     C[p + 1] = K.col[1] * j;
     C[p + 2] = K.col[2] * j;
     C[p + 3] = gy;
+    this.D[i * 2] = this.ex * K.long;
+    this.D[i * 2 + 1] = this.ez * K.long;
     M[p] = r() * 6.283;
     M[p + 1] = (1 + (r() < K.mix ? 2 : K.row) * COLS + ((r() * COLS) | 0)) * (r() < 0.5 ? -1 : 1);
     M[p + 2] = K.soft;
@@ -197,7 +201,7 @@ export class Puffs {
   }
 
   update(dt, wx, wz, cam) {
-    const { max, P, V, L, S, C, M, N, E, key, cnt, ord } = this,
+    const { max, P, V, L, S, C, M, N, E, D, key, cnt, ord } = this,
       w = this.wake,
       e = cam.matrixWorld.elements,
       cx = e[12],
@@ -291,9 +295,9 @@ export class Puffs {
       O[o + 10] = C[p + 2];
       O[o + 11] = C[p + 3];
       const t = E[p + 2];
-      O[o + 12] = V[p] * t;
+      O[o + 12] = V[p] * t + D[i * 2] * s;
       O[o + 13] = V[p + 1] * t;
-      O[o + 14] = V[p + 2] * t;
+      O[o + 14] = V[p + 2] * t + D[i * 2 + 1] * s;
       O[o + 15] = M[p + 2] + 0.35 * u;
       O[o + 16] = N[p];
       O[o + 17] = N[p + 1];
