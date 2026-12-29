@@ -56,6 +56,8 @@ export const WHEEL_ACTIONS = [
   ['gear7', 'Gear 7', 'btn'],
   ['gearR', 'Reverse', 'btn'],
 ];
+// only these take the car over from a wheel: the camera key or Esc must not
+const DRIVE_KEYS = new Set(['throttle', 'brake', 'left', 'right'].flatMap((a) => KEYMAP[a]));
 const WHEELISH = /wheel|moza|fanatec|thrustmaster|simagic|cammus|simucube|g29|g920|g923|g27|g25|t150|t300|t248|346e/i;
 export class Input {
   constructor(cfg) {
@@ -78,7 +80,7 @@ export class Input {
       if (!e.repeat) {
         this.down.add(e.code);
         if (drive || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Enter'].includes(e.code)) this.pressed.add(e.code);
-        if (drive) this.setMode('keys');
+        if (drive && DRIVE_KEYS.has(e.code)) this.setMode('keys');
       }
     });
     addEventListener('keyup', (e) => this.down.delete(e.code));
@@ -152,11 +154,17 @@ export class Input {
             edge(a, on);
             if (a === 'look') wheel.look = on ? 1 : 0;
           }
-        const ws = this.lastWheel;
-        if (ws && (Math.abs(ws.steer - wheel.steer) > 0.004 || Math.abs(ws.throttle - wheel.throttle) > 0.05)) this.setMode('wheel');
-        this.lastWheel = { ...wheel };
-        if (!ws) this.setMode('wheel');
-      }
+        // take over again once it has moved from where it was when it lost the car,
+        // whatever the frame rate, and no driving key is held
+        const ws = this.lastWheel,
+          moved = (k, d) => Math.abs(ws[k] - wheel[k]) > d;
+        if (
+          !ws ||
+          (![...DRIVE_KEYS].some((k) => this.down.has(k)) && (moved('steer', 0.015) || moved('throttle', 0.05) || moved('brake', 0.05)))
+        )
+          this.setMode('wheel');
+        if (this.mode === 'wheel') this.lastWheel = { ...wheel };
+      } else this.lastWheel = null;
     }
     // controller
     let pad = null;

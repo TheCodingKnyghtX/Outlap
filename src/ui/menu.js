@@ -434,7 +434,8 @@ export class Menu {
     return el(
       'div',
       {},
-      this.paused && el('p', { class: 'note', style: 'margin-top:16px' }, 'Changes to aids apply when you restart the run.'),
+      this.paused &&
+        el('p', { class: 'note', style: 'margin-top:16px' }, 'The gearbox changes at once. Other aids change when you restart the run.'),
       el('h2', {}, 'Difficulty'),
       this.seg(
         Object.entries(PRESETS).map(([k, p]) => [k, p.name]),

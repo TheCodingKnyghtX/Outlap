@@ -154,6 +154,8 @@ const app = (window.app = {
     });
   },
   resume() {
+    if (!game.ses) return; // Esc while leaving to the garage
+    game.applyControls();
     menu.close();
     menu.shut();
     document.body.classList.remove('held');
@@ -304,9 +306,7 @@ function handle(e) {
       break;
     case 'lap': {
       const l = e.lap,
-        T = game.ses.timer;
-      const d = game.refTime && T.ref ? l.time - (T.prevRef ?? game.refTime) : null;
-      T.prevRef = game.refTime;
+        d = l.vs != null ? l.time - l.vs : null;
       if (fuel0 - game.car.fuel > 0) hud.perLap = fuel0 - game.car.fuel;
       fuel0 = game.car.fuel;
       hud.board(
