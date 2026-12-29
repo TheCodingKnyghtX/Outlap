@@ -60,7 +60,13 @@ export const gearbox = {
   },
   // one pull on a paddle. Early or repeated pulls are kept for a moment and done one gear at a time
   paddle(d) {
-    const g = (this.wish ?? this.gearTarget) + d;
+    let g = (this.wish ?? this.gearTarget) + d;
+    if (Math.abs(this.fwdSpeed) > 3) {
+      // rolling: down never means neutral, and up from neutral finds the lowest gear that fits the speed
+      if (d < 0 && g === 0) return this.wish === null ? this.refuse() : false;
+      if (d > 0 && this.gearTarget === 0) while (g < this.spec.gears.length && this.syncRpm(g) > this.spec.engine.limit) g++;
+      if (this.gearTarget === 0) return g > 0 && this.shiftT <= 0 ? (this.begin(g), true) : false;
+    }
     if (g > this.spec.gears.length || g < -1 || Math.abs(g - this.gearTarget) > 2) return false;
     if (this.shiftT <= 0 && !this.tooFast(g)) return this.requestGear(g);
     if (g === this.gearTarget) {
@@ -143,7 +149,8 @@ export const gearbox = {
         if (this.shiftUp) {
           if (b.kind === 'synchro') thr = 0;
           else this.burn = 0;
-          if (this.we > sync) this.we -= (this.we - sync) * Math.min(1, dt / b.drop);
+          const low = Math.max(sync, s.engine.idle * 0.105);
+          if (this.we > low) this.we -= (this.we - low) * Math.min(1, dt / b.drop);
         } else thr = this.we < sync * (b.over || 1) ? Math.max(thr, b.blip || 0.75) : 0;
       }
       if (this.shiftT <= 0) {
@@ -197,7 +204,7 @@ export const gearbox = {
       return;
     }
     if (this.stalled) {
-      if (cl < 0.3 || this.gear === 0) this.crank(0.75);
+      if (cl < 0.3 || this.gear === 0 || !this.opt.manualClutch) this.crank(0.75);
       return;
     }
     if (!this.opt.manualClutch) return;

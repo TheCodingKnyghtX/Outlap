@@ -105,7 +105,7 @@ export class Controls {
       s = c.spec,
       g = c.gearTarget;
     if (c.shiftT > 0 || g < 1) {
-      if (g === 0 && c.shiftT <= 0) c.requestGear(1);
+      if (g === 0 && c.shiftT <= 0) c.paddle(1);
       return;
     }
     const rpm = c.rpm,

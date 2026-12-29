@@ -462,7 +462,7 @@ export class Menu {
       el(
         'p',
         {},
-        'H-pattern reads a shifter that you have set up under Controls, or the number keys. With a clutch pedal bound, you need it to change gear.',
+        'H-pattern reads a shifter that you have set up under Controls, or the number keys. With a real shifter and a clutch pedal set up, you work the clutch: the engine can stall, and a wrong gate can over-rev it.',
       ),
       el('h2', {}, 'Driving'),
       this.segRow('Anti-lock brakes', lv, a.abs, set('abs')),

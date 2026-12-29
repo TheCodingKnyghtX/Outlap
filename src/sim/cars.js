@@ -171,7 +171,7 @@ export const CARS = {
     ],
     rev: -3.0,
     drop: 2, // reduction between crankshaft and gearbox
-    finalTeeth: [12, 42],
+    finalTeeth: [12, 41],
     gearbox: 'paddle',
     shiftUp: 0.018,
     shiftDn: 0.045,

@@ -39,6 +39,39 @@ if (process.argv[2] !== 'laps') {
       }
       say(`${id} four down pulls ${gap} ms apart`, mx < c.spec.engine.limit * 1.045 && !up, `${g0} to ${c.gear}, peak ${mx | 0} rpm`);
     }
+  // too fast for the next gear down: stays in gear, and the up paddle still works
+  for (const id in M.CARS)
+    for (const gap of [40, 80, 120, 200]) {
+      const v = { gt: 34, formula: 36, club: 21 }[id],
+        c = mk(id, {}, v);
+      c.resetShift(2);
+      let neutral = 0;
+      for (let k = 0; k < 1500; k++) {
+        if (k === 100 || k === 100 + gap) c.paddle(-1);
+        if (k === 900) c.paddle(1);
+        c.step(0.001);
+        if (c.gear === 0 && c.shiftT <= 0) neutral++;
+      }
+      const n = mk(id, {}, v);
+      n.resetShift(0);
+      n.paddle(1);
+      for (let k = 0; k < 400; k++) n.step(0.001);
+      say(
+        `${id} two down pulls in 2nd, ${gap} ms`,
+        !neutral && c.gear >= 2 && n.gear > 0 && n.rpm < n.spec.engine.limit * 1.03,
+        `gear ${c.gear}, neutral ${neutral} ms, up from neutral gives ${n.gear}`,
+      );
+    }
+  // standing: 1st to 2nd must not pull the revs under idle
+  for (const id in M.CARS) {
+    const c = mk(id, {}, 0);
+    c.input.brake = 1;
+    for (let k = 0; k < 500; k++) c.step(0.001);
+    c.requestGear(2);
+    let lo = 1e9;
+    for (let k = 0; k < 500; k++) (c.step(0.001), (lo = Math.min(lo, c.rpm)));
+    say(`${id} 1st to 2nd at rest`, lo > c.spec.engine.idle * 0.85, `lowest ${lo | 0} rpm`);
+  }
   // upshift: how long is there no drive, and does the V10 ever sit in neutral
   for (const id in M.CARS) {
     const c = mk(id, {}, 30, 200);

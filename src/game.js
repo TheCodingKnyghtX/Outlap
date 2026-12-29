@@ -540,10 +540,14 @@ export class Game {
       c = this.car;
     if (!I) return;
     if (this.cfg.gearbox === 'h') {
+      // the clutch is only his job with a real shifter and pedal in use, never on a pad or keys
+      const b = this.cfg.wheel?.binds,
+        wheel = input.mode === 'wheel';
+      c.opt.manualClutch = !!(b?.clutch && b.gear1 && wheel);
       // a real shifter is read all the time, number keys only when pressed
       const h = I.hGear();
-      if (h?.hold !== undefined) c.shifter(h.hold);
-      else if (h) c.requestGear(h.tap);
+      if (h?.tap !== undefined) c.requestGear(h.tap);
+      else if (h && wheel) c.shifter(h.hold);
     }
     if (this.cfg.gearbox !== 'auto') {
       if (I.hit('shiftUp')) c.paddle(1);
