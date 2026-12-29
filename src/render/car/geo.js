@@ -43,12 +43,17 @@ export const spline = (P, n) => {
   return o;
 };
 // drop the vertices no triangle uses
-export function compact(g) {
+export function compact(g, keep) {
   const I = g.index.array,
     n = g.attributes.position.count,
     to = new Int32Array(n).fill(-1);
   let k = 0;
   for (let i = 0; i < I.length; i++) if (to[I[i]] < 0) to[I[i]] = k++;
+  // keep: remember which grid point each vertex was
+  if (keep) {
+    g.userData.at = new Int32Array(k);
+    for (let i = 0; i < n; i++) if (to[i] >= 0) g.userData.at[to[i]] = i;
+  }
   if (k === n) return g;
   for (const name in g.attributes) {
     const a = g.attributes[name],
@@ -61,7 +66,7 @@ export function compact(g) {
   return g;
 }
 // build an indexed grid from rows of points; pick(row, col) chooses which bucket a quad goes to
-export function grid(rows, uv, pick, flip) {
+export function grid(rows, uv, pick, flip, keep) {
   const nr = rows.length,
     nc = rows[0].length,
     P = [],
@@ -101,7 +106,7 @@ export function grid(rows, uv, pick, flip) {
     g.setAttribute('normal', new THREE.BufferAttribute(full.attributes.normal.array.slice(), 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2));
     g.setIndex(B[k]);
-    out[k] = compact(g);
+    out[k] = compact(g, keep);
   }
   return out;
 }
@@ -183,16 +188,19 @@ export const at = (g, x, y, z, rx = 0, ry = 0, rz = 0) => {
 export function join(list) {
   let nv = 0,
     ni = 0,
-    color = false;
+    color = false,
+    surf = false;
   for (const { g } of list) {
     nv += g.attributes.position.count;
     ni += g.index ? g.index.count : g.attributes.position.count;
     color ||= !!g.attributes.color;
+    surf ||= !!g.attributes.surf;
   }
   const P = new Float32Array(nv * 3),
     N = new Float32Array(nv * 3),
     T = new Float32Array(nv * 2),
     C = color ? new Float32Array(nv * 3).fill(1) : null,
+    S = surf ? new Float32Array(nv * 4) : null,
     I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni),
     segs = [];
   let v = 0,
@@ -205,6 +213,7 @@ export function join(list) {
     N.set(g.attributes.normal.array.subarray(0, n * 3), v * 3);
     if (A.uv) T.set(A.uv.array.subarray(0, n * 2), v * 2);
     if (C && A.color) C.set(A.color.array.subarray(0, n * 3), v * 3);
+    if (S && A.surf) S.set(A.surf.array.subarray(0, n * 4), v * 4);
     const i0 = k;
     if (g.index) for (let i = 0; i < g.index.count; i++) I[k++] = g.index.array[i] + v;
     else for (let i = 0; i < n; i++) I[k++] = i + v;
@@ -217,6 +226,7 @@ export function join(list) {
   o.setAttribute('normal', new THREE.BufferAttribute(N, 3));
   o.setAttribute('uv', new THREE.BufferAttribute(T, 2));
   if (C) o.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  if (S) o.setAttribute('surf', new THREE.BufferAttribute(S, 4));
   o.setIndex(new THREE.BufferAttribute(I, 1));
   o.userData.segs = segs;
   return o;

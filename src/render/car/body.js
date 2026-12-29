@@ -1,7 +1,7 @@
 // The shapes the bodies are built from, as plain numbers: sections along each car, wheel arches, cabin.
 // Both the meshes and the paint map read these, so paint always follows the bodywork.
 // Mesh space: x left, y up from the ground, z forward, origin under the CG.
-import { clamp, mix } from '../shared.js';
+import { clamp, mix, smooth } from '../shared.js';
 import { curve, spline } from './geo.js';
 
 const COUPE = {
@@ -14,34 +14,35 @@ const COUPE = {
     rR: 0.355,
     sill: 0.13,
     W: [
-      [-2.28, 0.86],
-      [-2.0, 0.955],
-      [-1.28, 1.0],
+      [-2.28, 0.915],
+      [-2.0, 0.96],
+      [-1.28, 0.985],
       [-0.75, 0.955],
       [-0.1, 0.925],
       [0.6, 0.93],
-      [1.1, 0.965],
-      [1.42, 0.99],
-      [1.8, 0.97],
-      [2.1, 0.9],
-      [2.3, 0.77],
-      [2.42, 0.58],
+      [1.1, 0.955],
+      [1.42, 0.975],
+      [1.8, 0.965],
+      [2.1, 0.925],
+      [2.3, 0.84],
+      [2.42, 0.735],
     ],
     H: [
-      [-2.28, 0.9],
-      [-1.9, 0.96],
+      [-2.28, 0.922],
+      [-2.12, 0.928],
+      [-1.9, 0.95],
       [-1.4, 0.955],
       [-0.8, 0.93],
       [0.2, 0.89],
       [0.72, 0.86],
       [1.2, 0.8],
       [1.7, 0.715],
-      [2.1, 0.62],
-      [2.3, 0.53],
-      [2.42, 0.42],
+      [2.1, 0.625],
+      [2.3, 0.55],
+      [2.42, 0.485],
     ],
     S: [
-      [-2.28, 0.84],
+      [-2.28, 0.868],
       [-1.9, 0.91],
       [-1.28, 0.925],
       [-0.7, 0.86],
@@ -50,9 +51,9 @@ const COUPE = {
       [1.1, 0.815],
       [1.42, 0.82],
       [1.8, 0.745],
-      [2.1, 0.64],
-      [2.3, 0.53],
-      [2.42, 0.41],
+      [2.1, 0.65],
+      [2.3, 0.555],
+      [2.42, 0.475],
     ],
     cab: {
       z0: -1.72,
@@ -85,7 +86,40 @@ const COUPE = {
     },
     eye: [0.36, 0.985, -0.34],
     dash: 0.42,
-    wing: 'gt',
+    lip: 0.03, // how far the wheel arches stand out
+    scallop: 0.034, // how deep the door side is drawn in
+    cutoff: 0.47, // behind the rear wheels the body ends this high, so the tyres show
+    // ends: z is where the flank stops, r the radius it turns the corner with, then a face whose depth is off(x, y)
+    tail: {
+      z: -2.25,
+      r: 0.055,
+      face: [
+        [0.46, 0.02],
+        [0.5, 0.004],
+        [0.56, -0.02],
+        [0.64, -0.024],
+        [0.675, -0.004],
+        [0.7, 0.014],
+        [0.84, 0.014],
+        [0.87, -0.006],
+        [0.9, -0.034],
+        [0.93, -0.036],
+      ],
+      bow: 0.06,
+    },
+    nose: {
+      z: 2.28,
+      r: 0.06,
+      face: [
+        [0.16, -0.05],
+        [0.2, -0.012],
+        [0.26, 0.004],
+        [0.4, 0.006],
+        [0.44, -0.004],
+        [0.48, -0.03],
+      ],
+      bow: 0.09,
+    },
   },
   club: {
     z0: -2.2,
@@ -165,7 +199,10 @@ const COUPE = {
     },
     eye: [0.34, 1.055, -0.36],
     dash: 0.4,
-    wing: 'duck',
+    lip: 0.016,
+    scallop: 0.02,
+    tail: { z: -2.17, r: 0.03, face: [[0, 0], [1, 0]], bow: 0 }, // prettier-ignore
+    nose: { z: 2.08, r: 0.02, face: [[0, 0], [1, 0]], bow: 0 }, // prettier-ignore
   },
 };
 
@@ -186,6 +223,7 @@ export function coupeShape(id) {
   for (let z = D.z0; z <= D.z1 + 1e-6; z += 0.045) zs.push(Math.min(z, D.z1));
   for (const [ax, r] of axles) for (const q of [-1, -0.97, -0.9, 0.9, 0.97, 1]) zs.push(ax + q * (r + 0.05));
   zs.push(D.z1);
+  if (D.cutoff) zs.push(D.axR - Math.sqrt((D.rR + 0.05) ** 2 - (D.cutoff - D.rR) ** 2));
   zs.sort((a, b) => a - b);
   const Z = zs.filter((z, i) => !i || z - zs[i - 1] > 0.008);
   // lower edge of the flank: sill, wheel openings, lifted a little at both ends
@@ -196,10 +234,24 @@ export function coupeShape(id) {
         d = z - ax;
       if (Math.abs(d) < R) y = Math.max(y, r + Math.sqrt(R * R - d * d));
     }
+    if (D.cutoff && z < D.axR) y = Math.max(y, D.cutoff + 0.03 * clamp((-1.68 - z) / 0.6, 0, 1));
     return y;
   };
+  // the arches swell out towards the wheels, the doors are drawn in between them
+  const swell = (z, y) => {
+    let d = 9;
+    for (const [ax, r] of axles) d = Math.min(d, Math.hypot(z - ax, y - r) - r - 0.05);
+    return (
+      D.lip * (1 - smooth(0.01, 0.15, d)) * (1 - smooth(-0.05, 0.03, y - Sf(z))) -
+      D.scallop *
+        smooth(D.axF - D.rF - 0.1, D.axF - D.rF - 0.5, z) *
+        smooth(D.axR + D.rR + 0.06, D.axR + D.rR + 0.2, z) *
+        smooth(0.7, 0.6, y) *
+        smooth(0.2, 0.36, y)
+    );
+  };
   // half section at z, from the centreline over the shoulder down to the sill
-  const NC = 26,
+  const NC = 30,
     sect = (z) => {
       const w = Wf(z),
         h = Hf(z),
@@ -221,8 +273,49 @@ export function coupeShape(id) {
           [w * 0.9, a + 0.004],
         ],
         NC,
-      );
+      ).map(([x, y], k) => [k ? x + swell(z, y) : x, y]);
     };
+  // the ends of the car: `real` moves a point from the plain sections to where it is on the car
+  const ends = [
+      [D.tail, D.z0, 1],
+      [D.nose, D.z1, -1],
+    ].map(([e, z0, d]) => {
+      const f = curve(e.face);
+      return { ...e, z0, d, off: (x, y) => f(y) - d * e.bow * (1 - Math.min(1, (x / Wf(z0)) ** 2)) };
+    }),
+    real = (x, y, z) => {
+      for (const e of ends) {
+        const k = smooth(0.45, 0, (z - e.z0) * e.d);
+        if (k) z += k * (e.z - e.z0 + e.off(x, y));
+      }
+      return z;
+    };
+  // a place on the flank, given by its distance x from the centreline or its height y (the outermost point there):
+  // a: distance round the section, p: where it is on the car, n: which way the skin faces (left side)
+  const spot = (z, { x, y }) => {
+    const find = (z) => {
+        const q = sect(z);
+        let a = 0,
+          hit = null;
+        for (let k = 1; k < q.length; k++) {
+          const [x0, y0] = q[k - 1],
+            [x1, y1] = q[k],
+            l = Math.hypot(x1 - x0, y1 - y0),
+            t = x !== undefined ? (x - x0) / (x1 - x0 || 1e-9) : (y - y0) / (y1 - y0 || 1e-9);
+          if (t >= 0 && t <= 1 && (y === undefined || x0 > Wf(z) * 0.6)) hit ||= { a: a + l * t, x: mix(x0, x1, t), y: mix(y0, y1, t), u: [(x1 - x0) / l, (y1 - y0) / l] };
+          a += l;
+        }
+        return hit || { a, x: q[q.length - 1][0], y: q[q.length - 1][1], u: [0, -1] };
+      },
+      h = find(z),
+      f = find(z + 0.01),
+      b = find(z - 0.01),
+      P = [h.x, h.y, real(h.x, h.y, z)],
+      w = [f.x - b.x, f.y - b.y, real(f.x, f.y, z + 0.01) - real(b.x, b.y, z - 0.01)],
+      n = [-h.u[1] * w[2], h.u[0] * w[2], h.u[1] * w[0] - h.u[0] * w[1]],
+      l = Math.hypot(...n) || 1;
+    return { a: h.a, p: P, n: n.map((v) => v / l) };
+  };
   // height of the painted skin at a distance x from the centreline
   const skin = (z, x) => {
     const q = sect(z);
@@ -263,7 +356,7 @@ export function coupeShape(id) {
       return [mix(x, bf(z2), f * f), k === NG ? skin(z2, bf(z2)) - 0.022 : y, z2];
     });
   };
-  return (memo[id] = { D, gt, Wf, Hf, Sf, Z, NC, arch, sect, skin, C, bf, rf, NG, cz, cabin });
+  return (memo[id] = { D, gt, Wf, Hf, Sf, Z, NC, arch, sect, ends, real, spot, skin, C, bf, rf, NG, cz, cabin });
 }
 
 // superellipse ring from the bottom, up the left side (x > 0), over the top and back

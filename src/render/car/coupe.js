@@ -2,10 +2,13 @@
 import { THREE, mix, box } from '../shared.js';
 import { grid, mirrorX, tube, foil, shape2, at } from './geo.js';
 import { coupeShape } from './body.js';
+import { surface, cut, solidify, wall } from './cut.js';
+import { dress } from './kit.js';
+import { gtTail } from './gt.js';
 
 export function coupe(out, add, M, spec, map) {
   const B = coupeShape(spec.id),
-    { D, gt, Wf, Hf, Z, NC, sect, C, bf, rf, NG, cz } = B,
+    { D, gt, Wf, Hf, Z, NC, sect, ends, real, C, bf, NG, cz } = B,
     body = out.body;
   const lay = (g, f) => {
     // texture coordinates from positions
@@ -15,49 +18,108 @@ export function coupe(out, add, M, spec, map) {
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     return g;
   };
+  const arcsOf = (q) => {
+    let a = 0;
+    return q.map((p, k) => (k ? (a += Math.hypot(p[0] - q[k - 1][0], p[1] - q[k - 1][1])) : 0));
+  };
   const flip = (rows) => rows.map((r) => r.map(([x, y, z]) => [-x, y, z]));
   // ---- shell ----
-  const rows = Z.map((z) => sect(z).map(([x, y]) => [x, y, z])),
-    arcs = rows.map((q) => {
-      let a = 0;
-      return q.map((p, k) => (k ? (a += Math.hypot(p[0] - q[k - 1][0], p[1] - q[k - 1][1])) : 0));
-    }),
-    uvS = (s) => (r, c) => map.uv('shell', Z[r], arcs[r][c], s),
+  const flat = Z.map((z) => sect(z).map(([x, y]) => [x, y, z])),
+    rows = flat.map((q) => q.map(([x, y, z]) => [x, y, real(x, y, z)])),
+    arcs = flat.map(arcsOf),
     holed = (r, c) => {
       const z = (Z[r] + Z[Math.min(r + 1, Z.length - 1)]) / 2;
       return z > C.z0 + 0.35 && z < C.z1 - 0.18 && rows[r][c + 1][0] < bf(z) - 0.015 ? null : 'a';
-    }; // the cabin is open inside
-  add(grid(rows, uvS(1), holed).a, M.paint, { tag: 'shell' });
-  add(grid(flip(rows), uvS(-1), holed, true).a, M.paint, { tag: 'shell' });
-  // front and rear closures
-  const cap = (row, z, nz) => {
-    const yb = row[row.length - 1][1],
-      I = [],
-      n = row.length,
-      pos = [];
-    for (const s of [1, -1]) for (const [x, y] of row) pos.push(s * x, y, z);
-    const c = pos.length / 3;
-    pos.push(0, yb, z);
-    for (let k = 0; k < n - 1; k++) {
-      if (nz > 0) I.push(c, k + 1, k, c, n + k, n + k + 1);
-      else I.push(c, k, k + 1, c, n + k + 1, n + k);
+    }, // the cabin is open inside
+    nr = rows[0].length,
+    skinG = grid(rows, (r, c) => map.uv('shell', Z[r], arcs[r][c], 1), holed, false, true).a;
+  // outlines on the flank are given in (z, metres round the section from the centreline)
+  const flank = surface(skinG, (i) => [
+    Z[Math.floor(skinG.userData.at[i] / nr)],
+    arcs[Math.floor(skinG.userData.at[i] / nr)][skinG.userData.at[i] % nr],
+  ]);
+  // The end of the car: the flank turns the corner with a radius and becomes the face. One smooth surface, outlines in (x, y).
+  const end = (e, row, prev, panel) => {
+    const p = map.panels[panel],
+      turn = 4,
+      across = 22,
+      R = [],
+      ring = row.map((q, k) => {
+        const a = row[Math.max(0, k - 1)],
+          b = row[Math.min(row.length - 1, k + 1)],
+          l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        return k ? [-(a[1] - b[1]) / l, -(b[0] - a[0]) / l] : [0, -1]; // points into the car
+      }),
+      side = (k, j) => {
+        const t = (j / turn) * 1.45,
+          [x, y] = row[k],
+          h = e.r * (1 - Math.cos(t)),
+          X = Math.max(0, x + ring[k][0] * h),
+          Y = y + ring[k][1] * h;
+        return [X, Y, e.z - e.d * e.r * Math.sin(t) + e.off(X, Y)];
+      };
+    for (let k = 0; k < row.length; k++) {
+      const q = [];
+      for (let j = 0; j <= turn; j++) q.push(side(k, j));
+      const [x, y] = q[turn],
+        z = (X) => e.z - e.d * e.r * Math.sin(1.45) + e.off(X, y);
+      for (let i = 1; i < across; i++) q.push([x * (1 - (2 * i) / across), y, z(x * (1 - (2 * i) / across))]);
+      for (let j = turn; j >= 0; j--) {
+        const v = side(k, j);
+        q.push([-v[0], v[1], v[2]]);
+      }
+      R.push(q);
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setIndex(I);
-    g.computeVertexNormals();
-    return g;
+    const g = grid(R, (r, c) => map.uvOn(panel, -e.d * R[r][c][0], R[r][c][1] - p.at[1]), null, e.d < 0).a,
+      n = g.attributes.normal,
+      nc = R[0].length;
+    // the first and last column carry the flank's own direction, so no edge shows where the two meet
+    for (let k = 0; k < row.length; k++) {
+      const a = row[Math.max(0, k - 1)],
+        b = row[Math.min(row.length - 1, k + 1)],
+        u = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]),
+        w = new THREE.Vector3(prev[k][0] - row[k][0], prev[k][1] - row[k][1], prev[k][2] - row[k][2]).multiplyScalar(e.d),
+        m = u.cross(w).negate().normalize();
+      if (!k) m.x = 0;
+      n.setXYZ(k * nc, m.x, m.y, m.z);
+      n.setXYZ(k * nc + nc - 1, -m.x, m.y, m.z);
+    }
+    return surface(g, (i) => [g.attributes.position.getX(i), g.attributes.position.getY(i)]);
   };
-  const yn = map.panels.nose.at[1],
-    yt = map.panels.tail.at[1];
-  add(
-    lay(cap(rows[rows.length - 1], D.z1, 1), (x, y) => map.uvOn('nose', x, y - yn)),
-    M.paint,
-  );
-  add(
-    lay(cap(rows[0], D.z0, -1), (x, y) => map.uvOn('tail', -x, y - yt)),
-    M.paint,
-  );
+  const faces = {
+    flank,
+    tail: end(ends[0], rows[0], rows[1], 'tail'),
+    nose: end(ends[1], rows[rows.length - 1], rows[rows.length - 2], 'nose'),
+  };
+  // Cuts an opening. push(v) moves an edge point to the bottom of the pocket. floor and wall: [material, look].
+  // On the flank one outline does both sides of the car.
+  const open = (on, outline, o) => {
+    const c = cut(faces[on], outline),
+      put = (g, [m, look], x = {}) => {
+        const twin = on === 'flank' ? mirrorX(g) : null;
+        for (const k of [g, twin]) if (k) add(look ? dress(k, look) : k, m, { anchor: null, cast: false, ...x });
+      },
+      rim = o.edge ? c.rim.filter(([p, q]) => o.edge(p, q)) : c.rim;
+    if (!c.I.length) return;
+    if (o.wall) put(wall(rim, o.push), o.wall);
+    if (o.floor)
+      put(
+        solidify({ S: c.S.map((v) => [...o.push(v), ...v.slice(3)]), I: c.I }, (v) => (o.uv ? o.uv(v) : [v[8] * 25, v[9] * 25])),
+        o.floor,
+      );
+    if (o.cover)
+      put(
+        solidify({ S: c.S.map((v) => [v[0] + v[3] * 0.001, v[1] + v[4] * 0.001, v[2] + v[5] * 0.001, ...v.slice(3)]), I: c.I }),
+        [o.cover],
+        { frail: true, ...o.coverOpt },
+      );
+  };
+  const finish = () => {
+    const back = (g) => map.uv('shell', g[8], g[9], -1);
+    add(solidify(flank), M.paint, { tag: 'shell' });
+    add(mirrorX(solidify(flank, back)), M.paint, { tag: 'shell' });
+    for (const k of ['tail', 'nose']) add(solidify(faces[k]), M.paint, { tag: 'shell' });
+  };
   // surface-following patches for lamps, vents and grilles
   const patch = (z0, z1, u0, u1, off, taper = 0) => {
     const R = [];
@@ -126,7 +188,24 @@ export function coupe(out, add, M, spec, map) {
       at(box(0.1, 0.09, D.axF - D.axR - D.rF - D.rR - 0.14), s * (Wf(0) - 0.03), D.sill + 0.005, (D.axF + D.axR) / 2 + (D.rR - D.rF) / 2),
       gt ? M.carbon : M.solid,
     );
-  add(at(box(1.62, 0.02, D.z1 - D.z0 - 0.25), 0, D.sill - 0.02, (D.z1 + D.z0) / 2), M.black);
+  {
+    // flat floor, drawn in at the wheels; on the GT it ends where the diffuser starts
+    const wo = Wf(0) - 0.07,
+      f = [
+        [D.z1 - 0.12, Wf(D.z1 - 0.12) - 0.06],
+        [D.axF + D.rF + 0.06, Wf(D.axF + D.rF + 0.06) - 0.06],
+        [D.axF + D.rF + 0.05, 0.6],
+        [D.axF - D.rF - 0.06, 0.6],
+        [D.axF - D.rF - 0.07, wo],
+        [D.axR + D.rR + 0.07, wo],
+        [D.axR + D.rR + 0.06, 0.6],
+        [gt ? -1.44 : D.z0 + 0.2, 0.6],
+      ];
+    add(
+      at(shape2([...f.map(([z, x]) => [x, z]), ...f.reverse().map(([z, x]) => [-x, z])], 0.02, 'xz'), 0, D.sill - 0.012, 0),
+      M.black,
+    );
+  }
   for (const [ax, r, tw] of [
     [D.axF, D.rF, spec.trackF],
     [D.axR, D.rR, spec.trackR],
@@ -140,10 +219,7 @@ export function coupe(out, add, M, spec, map) {
     }
   // ---- cabin ----
   const crow = cz.map(B.cabin),
-    carc = crow.map((q) => {
-      let a = 0;
-      return q.map((p, k) => (k ? (a += Math.hypot(p[0] - q[k - 1][0], p[1] - q[k - 1][1])) : 0));
-    }),
+    carc = crow.map(arcsOf),
     uvC = (s) => (r, c) => map.uv('roof', crow[r][c][2], carc[r][c], s);
   const kind = (r, c) => {
     const z = (cz[r] + cz[Math.min(r + 1, cz.length - 1)]) / 2;
@@ -177,32 +253,35 @@ export function coupe(out, add, M, spec, map) {
     );
   }
   // ---- tail ----
-  const zr = D.z0;
-  add(at(box(Wf(zr) * 1.72, 0.2, 0.02), 0, Hf(zr) - 0.17, zr - 0.004), M.black);
-  for (const s of [1, -1]) {
-    add(at(box(Wf(zr) * 0.62, 0.035, 0.02), s * Wf(zr) * 0.52, Hf(zr) - 0.12, zr - 0.014), M.tail, { cast: false });
-    add(at(box(Wf(zr) * 0.62, 0.012, 0.02), s * Wf(zr) * 0.52, Hf(zr) - 0.19, zr - 0.014), M.tail, { cast: false });
+  const zr = D.z0,
+    kit = { out, add, M, B, map, open, spec };
+  if (gt) gtTail(kit);
+  else clubTail();
+  finish();
+  function clubTail() {
+    add(at(box(Wf(zr) * 1.72, 0.2, 0.02), 0, Hf(zr) - 0.17, zr - 0.004), M.black);
+    for (const s of [1, -1]) {
+      add(at(box(Wf(zr) * 0.62, 0.035, 0.02), s * Wf(zr) * 0.52, Hf(zr) - 0.12, zr - 0.014), M.tail, { cast: false });
+      add(at(box(Wf(zr) * 0.62, 0.012, 0.02), s * Wf(zr) * 0.52, Hf(zr) - 0.19, zr - 0.014), M.tail, { cast: false });
+    }
+    add(at(box(Wf(zr) * 1.66, gt ? 0.24 : 0.16, 0.02), 0, gt ? 0.415 : 0.36, zr - 0.004), gt ? M.carbon : M.black);
+    add(at(box(Wf(zr) * 1.5, 0.014, 0.03), 0, gt ? 0.545 : 0.45, zr - 0.006), M.acc, { cast: false });
+    add(at(box(0.09, 0.12, 0.03), 0, 0.42, zr - 0.02), M.rainL, { cast: false });
+    add(at(box(1.35, 0.02, 0.62), 0, 0.26, zr + 0.24, 0.32), M.carbon);
+    for (let k = -2; k <= 2; k++) add(at(box(0.012, 0.19, 0.56), k * 0.26, 0.22, zr + 0.16, 0.16), M.carbon);
+    const ey = gt ? 0.44 : 0.3;
+    for (const s of [1, -1]) {
+      const ex = new THREE.CylinderGeometry(0.05, 0.05, 0.14, 14, 1, true);
+      ex.rotateX(Math.PI / 2);
+      add(at(ex, s * (gt ? 0.24 : 0.42), ey, zr - 0.02), M.rimIn, { cast: false });
+    }
+    out.exhaust = [
+      [gt ? 0.24 : 0.42, ey, zr - 0.08],
+      [gt ? -0.24 : -0.42, ey, zr - 0.08],
+    ];
   }
-  add(at(box(Wf(zr) * 1.66, gt ? 0.24 : 0.16, 0.02), 0, gt ? 0.415 : 0.36, zr - 0.004), gt ? M.carbon : M.black);
-  add(at(box(Wf(zr) * 1.5, 0.014, 0.03), 0, gt ? 0.545 : 0.45, zr - 0.006), M.acc, { cast: false });
-  add(at(box(0.09, 0.12, 0.03), 0, 0.42, zr - 0.02), M.rainL, { cast: false });
-  add(at(box(1.35, 0.02, 0.62), 0, 0.26, zr + 0.24, 0.32), M.carbon);
-  for (let k = -2; k <= 2; k++) add(at(box(0.012, 0.19, 0.56), k * 0.26, 0.22, zr + 0.16, 0.16), M.carbon);
-  const ey = gt ? 0.44 : 0.3;
-  for (const s of [1, -1]) {
-    const ex = new THREE.CylinderGeometry(0.05, 0.05, 0.14, 14, 1, true);
-    ex.rotateX(Math.PI / 2);
-    add(at(ex, s * (gt ? 0.24 : 0.42), ey, zr - 0.02), M.rimIn, { cast: false });
-  }
-  out.exhaust = [
-    [gt ? 0.24 : 0.42, ey, zr - 0.08],
-    [gt ? -0.24 : -0.42, ey, zr - 0.08],
-  ];
-  const rw = new THREE.Group();
-  body.add(rw);
-  out.parts.rearWing = rw;
   // a wing element whose two faces carry paint: 'wingBack' is what the chase camera sees
-  const painted = (span, chord, th, ang, y, z, up) => {
+  const painted = (rw, span, chord, th, ang, y, z, up) => {
     const w = map.panels.wingBack.mw,
       hb = map.panels.wingBack.mh,
       ht = map.panels.wingTop.mh;
@@ -217,50 +296,11 @@ export function coupe(out, add, M, spec, map) {
       add(g, M.paint, { to: rw });
     }
   };
-  if (gt) {
-    add(foil(1.84, 0.36, 0.04, -0.16, 0, 1.235, -2.16, 0.1), M.carbon, { to: rw });
-    painted(1.84, 0.1, 0.018, -0.75, 1.268, -2.36, 0.08);
-    for (const s of [1, -1]) {
-      const g = shape2(
-        [
-          [-2.44, 1.1],
-          [-1.95, 1.1],
-          [-1.93, 1.24],
-          [-2.0, 1.33],
-          [-2.44, 1.36],
-        ],
-        0.012,
-        'yz',
-      );
-      add(
-        lay(at(g, s * 0.925, 0, 0), (x, y, z) => map.uvOn(s > 0 ? 'plateL' : 'plateR', -s * (z + 2.185), y - 1.23)),
-        M.paint,
-        { to: rw },
-      );
-      add(
-        at(
-          shape2(
-            [
-              [-1.92, 0.93],
-              [-1.78, 0.93],
-              [-2.02, 1.3],
-              [-2.14, 1.31],
-              [-2.16, 1.25],
-              [-2.08, 1.25],
-            ],
-            0.014,
-            'yz',
-          ),
-          s * 0.42,
-          0,
-          0,
-        ),
-        M.black,
-        { to: rw },
-      );
-    }
-  } else {
-    painted(1.4, 0.34, 0.05, -0.3, Hf(-2.05) + 0.045, -2.06, 0.02);
+  if (!gt) {
+    const rw = new THREE.Group();
+    body.add(rw);
+    out.parts.rearWing = rw;
+    painted(rw, 1.4, 0.34, 0.05, -0.3, Hf(-2.05) + 0.045, -2.06, 0.02);
     add(at(box(1.36, 0.08, 0.16), 0, Hf(-2.05) - 0.01, -2.08, -0.15), M.acc, { to: rw });
   }
   // ---- what others need to know about this body ----
@@ -271,11 +311,12 @@ export function coupe(out, add, M, spec, map) {
       [xl, Hf(zr) - 0.14, zr - 0.02],
       [-xl, Hf(zr) - 0.14, zr - 0.02],
     ],
+    rain: [0, 0.42, zr - 0.03],
+    ...out.lamps,
     head: [
       [q[0], q[1], f0 - 0.3],
       [-q[0], q[1], f0 - 0.3],
     ],
-    rain: [0, 0.42, zr - 0.03],
   };
   out.skid = [0, 0.12, zr + 0.1];
   out.pit = gt

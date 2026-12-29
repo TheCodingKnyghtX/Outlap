@@ -8,6 +8,7 @@ import { LIVERIES, paintCar } from './car/liveries.js';
 import { deformCar, remember } from './car/damage.js';
 import { wheelMesh } from './car/wheels.js';
 import { formula } from './car/formula.js';
+import { trimMat } from './car/trim.js';
 import { coupeCockpit, formulaCockpit, driverAndWheel } from './car/cockpit.js';
 export { LIVERIES, deformCar };
 
@@ -22,6 +23,30 @@ function carbon() {
         for (let x = 0; x < 8; x++) {
           g.fillStyle = (x + y) % 4 < 2 ? '#1e2124' : '#121416';
           g.fillRect(x * 8, y * 8, 8, 8);
+        }
+    },
+    { repeat: true },
+  );
+}
+
+// grille mesh: hexagons, black behind; uv 1 = 4 cm
+function honeycomb() {
+  return canvasTex(
+    128,
+    128,
+    (g) => {
+      g.fillStyle = '#2b2f32';
+      g.fillRect(0, 0, 128, 128);
+      const R = 19;
+      for (let r = -1; r < 5; r++)
+        for (let c = -1; c < 4; c++) {
+          const x = (c + (r % 2 ? 0.5 : 0)) * 42.67,
+            y = r * 32;
+          g.fillStyle = '#030404';
+          g.beginPath();
+          for (let k = 0; k < 6; k++) g.lineTo(x + Math.sin((k * Math.PI) / 3) * R, y + Math.cos((k * Math.PI) / 3) * R * 0.92);
+          g.closePath();
+          g.fill();
         }
     },
     { repeat: true },
@@ -43,13 +68,16 @@ export function buildCar(spec, opt = {}) {
       : new THREE.MeshStandardMaterial({ roughness: 0.28, metalness: 0.1, ...o });
   const map = paintMap(spec.id),
     sheet = ghost ? null : canvasTex(map.w / (hi ? 1 : 2), map.h / (hi ? 1 : 2), () => {}),
-    cb = ghost ? null : carbon();
+    cb = ghost ? null : carbon(),
+    mt = ghost ? null : honeycomb();
   cb?.repeat.set(6, 6);
   const M = {
     paint: P({ map: sheet }),
     solid: P({ color: L.base }),
     acc: P({ color: L.a }),
     carbon: new THREE.MeshStandardMaterial({ map: cb, roughness: 0.38, metalness: 0.2 }),
+    mesh: new THREE.MeshStandardMaterial({ map: mt, roughness: 0.5, metalness: 0.4 }),
+    trim: trimMat(),
     black: new THREE.MeshStandardMaterial({ color: '#0c0d0e', roughness: 0.75 }),
     liner: new THREE.MeshStandardMaterial({ color: '#111314', roughness: 0.95, side: THREE.BackSide }),
     inner: new THREE.MeshStandardMaterial({ color: '#17191b', roughness: 0.9, side: THREE.DoubleSide }),
@@ -242,6 +270,7 @@ export function buildCar(spec, opt = {}) {
     out.blob.material.dispose();
     sheet?.dispose();
     cb?.dispose();
+    mt?.dispose();
     out.dash?.tx.dispose();
     for (const k in M) M[k].dispose();
     for (const w of out.wheels) w.userData.disc.dispose();
