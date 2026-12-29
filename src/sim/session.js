@@ -103,8 +103,8 @@ export class Session {
       P = this.pit;
     this.weather.update(dt);
     if (this.auto) raw = this.auto.drive(dt);
-    // braking for the box must not select reverse, unless the car has gone past it
-    this.ctl.noRev = P.inLane && P.state === 'none' && P.dist < 5 && P.dist > -2.2;
+    // braking for the box must not select reverse, unless the car has gone past it or stands beside it
+    this.ctl.noRev = P.inLane && P.state === 'none' && P.dist < 5 && P.dist > -2.2 && Math.abs(P.latErr) < 2;
     this.ctl.update(dt, raw);
     if (P.state === 'service') {
       c.input.throttle = 0;

@@ -957,7 +957,10 @@ export class Game {
     for (const e of this.rec.ev) {
       if (e.t >= this.rp.t0) break;
       if (e.type === 'dent') dent = e;
-      else if (e.type === 'detach') (e.part === 'wheel' ? m.wheels[e.wheel] : m.parts[e.part]).visible = false;
+      else if (e.type === 'detach') {
+        const o = e.part === 'wheel' ? m.wheels[e.wheel] : m.parts[e.part];
+        if (o) o.visible = false;
+      }
       else {
         this.refit(e);
         if (e.type === 'repaired') dent = null;

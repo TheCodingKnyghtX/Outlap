@@ -167,20 +167,21 @@ for (const tid in TRACKS) {
       say(`${who}: the pit lane is the pit lane`, S2.pit.inLane);
     }
     {
-      const go = (past) => {
+      const go = (past, lat = p.boxD) => {
         const S = mk(),
           c = S.car;
-        c.place(m(p.boxS + past), p.side * p.boxD, 0);
+        c.place(m(p.boxS + past), p.side * lat, 0);
         let rev = false;
         run(S, 1500, () => ((rev ||= c.gearTarget < 0), keys({ brake: 1 })));
         return [rev, S.pit.state];
       };
       const [r1] = go(3.6),
         [r2, s2] = go(0.5),
-        [r3] = go(-3.5);
+        [r3] = go(-3.5),
+        [r4] = go(0.5, p.laneD);
       say(
         `${who}: reverse past the box, never on the way in`,
-        r1 && !r2 && !r3 && s2 === 'service',
+        r1 && !r2 && !r3 && r4 && s2 === 'service',
         `past ${r1}, in ${r2} ${s2}, before ${r3}`,
       );
     }
