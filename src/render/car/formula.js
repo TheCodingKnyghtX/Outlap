@@ -1,79 +1,64 @@
 // Bodywork of the open-wheel car.
 import { THREE, mix, merge, box } from '../shared.js';
-import { curve, spline, grid, tube, foil, shape2, at } from './geo.js';
+import { grid, tube, foil, shape2, at } from './geo.js';
+import { formulaShape } from './body.js';
 
-export function formula(out, add, M, spec, interior, L) {
-  const ring = (cx, cy, a, b, n, k = 22, half = false) => {
-    const p = [];
-    for (let i = 0; i <= k; i++) {
-      const t = -Math.PI / 2 + ((half ? Math.PI : Math.PI * 2) * i) / k,
-        c = Math.cos(t),
-        s = Math.sin(t);
-      p.push([cx + Math.sign(c) * Math.pow(Math.abs(c), 2 / n) * a, cy + Math.sign(s) * Math.pow(Math.abs(s), 2 / n) * b]);
-    }
-    return p;
-  };
-  const loft = (zs, f, uv, pick) =>
-      grid(
-        zs.map((z) => f(z).map(([x, y]) => [x, y, z])),
-        uv,
-        pick,
-        true,
-      ),
+export function formula(out, add, M, spec, map) {
+  const F = formulaShape(),
+    { Yc, B } = F,
     rng = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => mix(a, b, i / n));
-  const KU = (z) => (z + 1.95) / 4.3;
-  // survival cell and nose
-  const A = curve([
-      [2.35, 0.055],
-      [2.2, 0.085],
-      [1.66, 0.135],
-      [1.1, 0.2],
-      [0.55, 0.27],
-      [0.2, 0.315],
-      [-0.5, 0.33],
-      [-0.8, 0.3],
-    ]),
-    B = curve([
-      [2.35, 0.035],
-      [2.2, 0.055],
-      [1.66, 0.105],
-      [1.1, 0.15],
-      [0.55, 0.195],
-      [0.2, 0.215],
-      [-0.5, 0.225],
-      [-0.8, 0.22],
-    ]),
-    Yc = curve([
-      [2.35, 0.245],
-      [2.2, 0.265],
-      [1.66, 0.36],
-      [1.1, 0.415],
-      [0.55, 0.43],
-      [0.2, 0.425],
-      [-0.5, 0.42],
-      [-0.8, 0.4],
-    ]);
-  const zs = rng(-0.8, 2.35, 64),
-    K = 28,
-    hole = (r, c) => {
-      const z = (zs[r] + zs[Math.min(r + 1, 64)]) / 2,
-        m = (c + 0.5) / K;
-      return z > -0.47 && z < 0.34 && Math.abs(m - 0.5) < 0.125 * Math.min(1, 0.55 + (0.34 - z) * 1.2) ? null : 'a';
-    };
-  const cell = loft(
-    zs,
-    (z) => ring(0, Yc(z), A(z), B(z), 2.7, K),
-    (r, c) => {
-      const m = c / K;
-      return [KU(zs[r]), m < 0.5 ? 1 - Math.abs(0.5 - m) : Math.abs(m - 0.5)];
-    },
-    hole,
-  ).a;
-  add(cell, M.paint);
-  const lin = cell.clone();
-  const lm = new THREE.Mesh(lin, M.liner);
-  lm.castShadow = false;
-  interior.add(lm);
+  // both halves of a surface that wraps the car; section(z) runs from the top down the outside
+  const wrap = (name, section, zs, from, pick, o = {}) => {
+    const rows = zs.map((z) => section(z).map(([x, y]) => [x, y, z])),
+      arcs = rows.map((q) => {
+        let a = 0;
+        const l = q.map((p, k) => (k ? (a += Math.hypot(p[0] - q[k - 1][0], p[1] - q[k - 1][1])) : 0));
+        return l.map((v) => Math.max(0, v - l[from]));
+      });
+    for (const s of [1, -1])
+      add(
+        grid(
+          s > 0 ? rows : rows.map((r) => r.map(([x, y, z]) => [-x, y, z])),
+          (r, c) => map.uv(name, zs[r], arcs[r][c], s),
+          pick && ((r, c) => pick((zs[r] + zs[Math.min(r + 1, zs.length - 1)]) / 2, c)),
+          s < 0,
+        ).a,
+        M.paint,
+        { anchor: null, ...o },
+      );
+  };
+  // flat panel coordinates for any part: f turns a position into metres across and up the panel
+  const lay = (g, name, f) => {
+    const p = g.attributes.position,
+      uv = new Float32Array(p.count * 2);
+    for (let i = 0; i < p.count; i++) uv.set(map.uvOn(name, ...f(p.getX(i), p.getY(i), p.getZ(i))), i * 2);
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    return g;
+  };
+  // the two faces of a wing element on their own panels
+  const painted = (span, chord, th, ang, x, y, z, up, back, top, to) => {
+    for (const side of ['back', 'top']) {
+      const g = foil(span, chord, th, ang, x, y, z, up, 9, side),
+        n = side === 'back' ? back : top,
+        p = map.panels[n],
+        uv = g.attributes.uv;
+      for (let i = 0; i < uv.count; i++) {
+        const u = (uv.getX(i) - 0.5) * p.mw,
+          t = (uv.getY(i) - 0.5) * p.mh;
+        uv.setXY(i, ...map.uvOn(n, side === 'back' ? -u : u, side === 'back' ? -t : t));
+      }
+      add(g, M.paint, { to });
+    }
+  };
+  // survival cell and nose, open at the cockpit
+  wrap(
+    'tub',
+    F.tub,
+    rng(...F.tubZ, 64),
+    0,
+    (z, k) => (z > -0.47 && z < 0.34 && (k + 0.5) / 28 < 0.125 * Math.min(1, 0.55 + (0.34 - z) * 1.2) ? null : 'a'),
+    { tag: 'tub' },
+  );
   add(at(new THREE.SphereGeometry(1, 16, 10).scale(0.055, 0.035, 0.05), 0, 0.245, 2.35), M.acc);
   // cockpit rim
   {
@@ -87,94 +72,13 @@ export function formula(out, add, M, spec, interior, L) {
     add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p, true), 60, 0.02, 8, true), M.black);
   }
   // airbox and engine cover
-  const et = curve([
-      [-0.48, 0.905],
-      [-0.62, 0.93],
-      [-0.9, 0.86],
-      [-1.3, 0.66],
-      [-1.7, 0.5],
-      [-1.9, 0.44],
-    ]),
-    ew = curve([
-      [-0.48, 0.31],
-      [-0.8, 0.3],
-      [-1.2, 0.22],
-      [-1.6, 0.135],
-      [-1.9, 0.09],
-    ]),
-    tw = curve([
-      [-0.48, 0.105],
-      [-0.9, 0.075],
-      [-1.4, 0.05],
-      [-1.9, 0.045],
-    ]),
-    ez = rng(-1.9, -0.48, 34);
-  const cov = loft(
-    ez,
-    (z) => {
-      const h = et(z),
-        w = ew(z),
-        t = tw(z),
-        y0 = 0.3;
-      const half = spline(
-        [
-          [w, y0],
-          [w * 1.0, y0 + 0.12],
-          [mix(w, t, 0.55), mix(y0, h, 0.55)],
-          [t * 1.05, h - 0.09],
-          [t * 0.8, h - 0.02],
-          [0, h],
-        ],
-        14,
-      );
-      return [
-        ...half,
-        ...half
-          .slice(0, -1)
-          .reverse()
-          .map(([x, y]) => [-x, y]),
-      ];
-    },
-    (r, c) => [KU(ez[r]), c <= 14 ? 0.62 + (c / 14) * 0.34 : 0.38 - ((28 - c) / 14) * 0.34 + 0.0],
-  ).a;
-  add(cov, M.paint);
+  wrap('cover', F.cover, rng(...F.coverZ, 34), 0);
   add(at(new THREE.CircleGeometry(1, 20).scale(0.088, 0.095, 1), 0, 0.815, -0.474), M.black, { cast: false });
   add(at(new THREE.TorusGeometry(1, 0.1, 6, 24).scale(0.092, 0.099, 0.14), 0, 0.815, -0.474), M.acc);
   add(at(box(0.4, 0.17, 0.1), 0, 0.655, -0.47), M.black); // headrest
   // sidepods
+  wrap('pod', F.pod, rng(...F.podZ, 26), 3);
   for (const s of [1, -1]) {
-    const sz = rng(-1.55, 0.42, 26),
-      sx = curve([
-        [-1.55, 0.18],
-        [-1.1, 0.3],
-        [-0.6, 0.45],
-        [-0.1, 0.515],
-        [0.42, 0.53],
-      ]),
-      sw = curve([
-        [-1.55, 0.09],
-        [-1.1, 0.15],
-        [-0.6, 0.215],
-        [-0.1, 0.235],
-        [0.42, 0.22],
-      ]),
-      sh = curve([
-        [-1.55, 0.09],
-        [-1.1, 0.14],
-        [-0.6, 0.195],
-        [-0.1, 0.225],
-        [0.42, 0.205],
-      ]);
-    const g = grid(
-      sz.map((z) => ring(0, 0.075 + sh(z), sw(z), sh(z), 3.4, 24).map(([x, y]) => [s * (sx(z) + x), y, z])),
-      (r, c) => {
-        const m = c / 24;
-        return [KU(sz[r]), s > 0 ? 0.8 - Math.abs(m - 0.5) * 0.36 : 0.2 + Math.abs(m - 0.5) * 0.36];
-      },
-      null,
-      s > 0,
-    ).a;
-    add(g, M.paint);
     add(at(new THREE.PlaneGeometry(0.36, 0.33), s * 0.53, 0.285, 0.424), M.black, { cast: false });
     add(at(box(0.36, 0.03, 0.06), s * 0.53, 0.485, 0.41), M.acc);
     add(tube([s * 0.4, 0.44, -0.78], [s * 0.3, 0.57, -1.02], 0.045, 12), M.black);
@@ -213,8 +117,13 @@ export function formula(out, add, M, spec, interior, L) {
   out.parts.frontWing = fw;
   add(foil(1.52, 0.3, 0.026, -0.05, 0, 0.115, 2.42, 0.09), M.carbon, { to: fw });
   for (const s of [1, -1]) {
-    add(foil(0.6, 0.2, 0.018, -0.5, s * 0.455, 0.185, 2.25, 0.1), M.acc, { to: fw });
-    add(at(box(0.016, 0.24, 0.5), s * 0.765, 0.17, 2.37), M.acc, { to: fw });
+    const sd = s > 0 ? 'L' : 'R';
+    painted(0.6, 0.2, 0.018, -0.5, s * 0.455, 0.185, 2.25, 0.1, 'flap' + sd, 'flap' + sd, fw);
+    add(
+      lay(at(box(0.016, 0.24, 0.5), s * 0.765, 0.17, 2.37), 'nose' + sd, (x, y, z) => [-s * (z - 2.37), y - 0.17]),
+      M.paint,
+      { to: fw },
+    );
     add(at(box(0.014, 0.15, 0.2), s * 0.085, 0.185, 2.33), M.solid, { to: fw });
   }
   // rear wing
@@ -222,30 +131,27 @@ export function formula(out, add, M, spec, interior, L) {
   out.body.add(rw);
   out.parts.rearWing = rw;
   add(foil(0.98, 0.3, 0.03, -0.22, 0, 0.82, -1.68, 0.12), M.carbon, { to: rw });
-  add(foil(0.98, 0.16, 0.018, -0.72, 0, 0.9, -1.86, 0.1), M.acc, { to: rw });
+  painted(0.98, 0.16, 0.018, -0.72, 0, 0.9, -1.86, 0.1, 'wingBack', 'wingTop', rw);
   add(foil(0.98, 0.18, 0.018, -0.12, 0, 0.42, -1.8, 0.08), M.carbon, { to: rw });
-  for (const s of [1, -1])
+  for (const s of [1, -1]) {
+    const g = shape2(
+      [
+        [-1.96, 0.34],
+        [-1.62, 0.34],
+        [-1.5, 0.62],
+        [-1.5, 0.86],
+        [-1.6, 0.95],
+        [-1.96, 0.97],
+      ],
+      0.014,
+      'yz',
+    );
     add(
-      at(
-        shape2(
-          [
-            [-1.96, 0.34],
-            [-1.62, 0.34],
-            [-1.5, 0.62],
-            [-1.5, 0.86],
-            [-1.6, 0.95],
-            [-1.96, 0.97],
-          ],
-          0.014,
-          'yz',
-        ),
-        s * 0.497,
-        0,
-        0,
-      ),
-      M.solid,
+      lay(at(g, s * 0.497, 0, 0), s > 0 ? 'plateL' : 'plateR', (x, y, z) => [-s * (z + 1.73), y - 0.655]),
+      M.paint,
       { to: rw },
     );
+  }
   add(at(box(0.016, 0.46, 0.16), 0, 0.6, -1.72), M.carbon, { to: rw });
   add(at(box(0.1, 0.09, 0.03), 0, 0.32, -1.93), M.rainL, { cast: false });
   // suspension
@@ -296,12 +202,38 @@ export function formula(out, add, M, spec, interior, L) {
       ),
       M.carbon,
     );
-    add(at(new THREE.SphereGeometry(0.055, 12, 8).scale(1.25, 0.62, 0.7), s * 0.46, 0.7, 0.34), M.acc);
-    add(tube([s * 0.28, 0.6, 0.33], [s * 0.42, 0.69, 0.34], 0.007), M.black);
+    const o = { anchor: [s * 0.28, 0.6, 0.33], frail: true };
+    add(
+      lay(at(new THREE.SphereGeometry(0.055, 12, 8).scale(1.25, 0.62, 0.7), s * 0.46, 0.7, 0.34), s > 0 ? 'mirrorL' : 'mirrorR', (x, y) => [
+        x - s * 0.46,
+        y - 0.7,
+      ]),
+      M.paint,
+      o,
+    );
+    add(tube([s * 0.28, 0.6, 0.33], [s * 0.42, 0.69, 0.34], 0.007), M.black, o);
+    out.mirrors.push(
+      add(at(new THREE.CircleGeometry(0.05, 18).scale(1.22, 0.6, 1), s * 0.46, 0.7, 0.3, 0, Math.PI), M.metal, {
+        ...o,
+        own: true,
+        cast: false,
+      }),
+    );
   }
   add(at(box(0.16, 0.05, 0.1), 0, 0.965, -0.62), M.black);
   out.exhaust = [
     [0.29, 0.58, -1.06],
     [-0.29, 0.58, -1.06],
   ];
+  out.lamps = { tail: [[0, 0.32, -1.95]], head: [], rain: [0, 0.32, -1.95] };
+  out.skid = [0, 0.05, -1.7];
+  out.pit = {
+    fuel: [
+      [0.27, 0.6, -0.62],
+      [-0.27, 0.6, -0.62],
+    ],
+    air: null,
+    jackF: 2.2,
+    jackR: -1.93,
+  };
 }

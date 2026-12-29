@@ -2,10 +2,11 @@
 import { THREE, U } from '../src/render/shared.js';
 import { Sky } from '../src/render/sky.js';
 import { buildWorld } from '../src/render/world.js';
-import { buildCar, LIVERIES } from '../src/render/carmesh.js';
+import { buildCar, deformCar, LIVERIES } from '../src/render/carmesh.js';
 import { PitCrew } from '../src/render/crew.js';
 import { Particles } from '../src/render/particles.js';
-import { buildTrack } from '../src/sim/track.js';
+import { buildTrack, WALL } from '../src/sim/track.js';
+import { Car } from '../src/sim/car.js';
 import { TRACKS } from '../src/sim/trackdata.js';
 import { CARS } from '../src/sim/cars.js';
 import { Weather } from '../src/sim/weather.js';
@@ -66,6 +67,21 @@ S.putCar = (c, o = {}) => {
     if (k < 2) w.rotation.y = c.steer || 0;
   });
   return m;
+};
+// crash a car into a concrete wall in the physics and put the damage on its model; returns what came off
+S.dent = (m, speed = 28, angle = 1.57, seconds = 1.5) => {
+  const t = (S.ct ||= buildTrack(TRACKS.kestrel)), off = [];
+  t.wtL.fill(WALL.CONCRETE);
+  const c = new Car(m.spec, t, null, {});
+  c.place(100, 5, speed, angle);
+  for (let i = 0; i < seconds * 1000; i++) c.step(0.001);
+  for (const e of c.events) if (e.type === 'detach') {
+    off.push(e.part);
+    if (e.part === 'wheel') m.showWheel(e.wheel, false);
+    else m.parts[e.part].visible = false;
+  }
+  deformCar(c, m);
+  return off;
 };
 // see a car the way its driver does
 S.driverView = (m, on = true) => {
