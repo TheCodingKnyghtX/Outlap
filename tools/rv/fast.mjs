@@ -1,0 +1,4 @@
+import * as A from '../../src/sim/track.js'; import * as B from './track_fast.mjs'; import { TRACKS } from '../../src/sim/trackdata.js';
+for (const id in TRACKS) { const T = { a: [], b: [] }; let x, y; for (let k = 0; k < 7; k++) { let t = performance.now(); x = A.buildTrack(TRACKS[id]); T.a.push(performance.now() - t); t = performance.now(); y = B.buildTrack(TRACKS[id]); T.b.push(performance.now() - t); }
+  let d = 0; for (const k of ['x', 'y', 'z', 'k', 'wallL', 'wallR', 'bank', 'lineLat', 'kerbL', 'hwL']) for (let i = 0; i < x.N; i++) d = Math.max(d, Math.abs(x[k][i] - y[k][i])); for (let i = 0; i < x.line.n; i++) d = Math.max(d, Math.abs(x.line.e[i] - y.line.e[i]));
+  const m = (a) => a.sort((p, q) => p - q)[3].toFixed(0); console.log(id, 'buildTrack now', m(T.a), 'ms (first', T.a.length && ''+ ') without modulo', m(T.b), 'ms, largest difference in any array', d); }

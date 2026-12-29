@@ -1,0 +1,9 @@
+// extra confirmations that need no browser
+import { buildTrack } from '../../src/sim/track.js'; import { TRACKS } from '../../src/sim/trackdata.js'; import { CARS } from '../../src/sim/cars.js'; import { Session } from '../../src/sim/session.js';
+const t = buildTrack(TRACKS.kestrel), p = t.pit, m = (x) => ((x % t.length) + t.length) % t.length;
+const A = { abs: 1, tc: 1, esc: 0, damage: 1, wear: 1, fuelUse: 1, autoGear: true, autoReverse: true, autoLimiter: true, steerHelp: 0.8, padCurve: 1.5, wheelRange: 540 };
+const mk = (o = {}) => new Session({ track: t, spec: CARS.gt, weather: 'clear', tod: 'midday', compound: 'medium', fuel: 20, start: 'grid', seed: 3, aids: A, ...o });
+// keep tyres, repair: a lost wheel with a bent hub (as a real crash leaves it)
+for (const bend of [0, 0.12]) { const S = mk(), c = S.car; c.place(m(p.boxS), p.side * p.boxD, 0); c.loseWheel(c.wheels[0]); c.wheels[0].bend = bend; S.pit.order = { compound: 'medium', fuel: 0, repair: true, tyres: false }; const ev = []; for (let k = 0; k < 40000; k++) { S.update(0.001, { mode: 'keys', steer: 0, throttle: 0, brake: 1 }); for (const e of S.events.splice(0)) ev.push(e.type); if (S.pit.state === 'left') break; } console.log('keep tyres + repair, bend', bend, 'state', S.pit.state, 'wheel still off', c.wheels[0].off, 'events', ev.filter((x) => /newT|repaired|release/.test(x)).join()); }
+// new tyres without repair: does the next touch take the wheel off again?
+{ const S = mk(), c = S.car; c.place(m(p.boxS), p.side * p.boxD, 0); c.wheels[0].hits = 0.5; c.loseWheel(c.wheels[0]); S.pit.order = { compound: 'medium', fuel: 0, repair: false, tyres: true }; for (let k = 0; k < 40000 && S.pit.state !== 'left'; k++) S.update(0.001, { mode: 'keys', steer: 0, throttle: 0, brake: 1 }); console.log('new tyres, no repair: wheel off', c.wheels[0].off, 'stored hits', c.wheels[0].hits, '(limit 0.42, so the next scrape removes it)'); }
