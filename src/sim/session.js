@@ -74,7 +74,7 @@ export class Session {
       s = c.loc.s;
     if (this.pit.inLane && this.pit.state === 'service') return;
     const inPit = this.pit.inLane,
-      lat = inPit ? t.pit.side * t.pit.laneD : t.lineLat[c.loc.i];
+      lat = inPit ? t.pit.center[c.loc.i] : t.lineLat[c.loc.i]; // the lane tapers at both ends
     c.place(s, lat, 0, 0);
     for (const w of c.wheels)
       if (w.off || Math.abs(w.bend) > 0.05) {
@@ -103,7 +103,8 @@ export class Session {
       P = this.pit;
     this.weather.update(dt);
     if (this.auto) raw = this.auto.drive(dt);
-    this.ctl.noRev = P.inLane && P.state === 'none' && Math.abs(P.dist ?? 99) < 5;
+    // braking for the box must not select reverse, unless the car has gone past it
+    this.ctl.noRev = P.inLane && P.state === 'none' && P.dist < 5 && P.dist > -2.2;
     this.ctl.update(dt, raw);
     if (P.state === 'service') {
       c.input.throttle = 0;
@@ -116,7 +117,9 @@ export class Session {
     if (s > t.length / 2) s -= t.length;
     const side = c.loc.lat * p.side,
       pc = Math.abs(p.center[c.loc.i]);
-    const lane = pc > 0 && side > t.hwL[c.loc.i] + 1.2 && s > p.s0 && s < p.s3;
+    const wall = t.islands[0],
+      raceSide = wall && s > wall.s0 && s < wall.s1 && side < Math.abs(wall.d0); // running wide along the pit wall
+    const lane = pc > 0 && !raceSide && side > t.hwL[c.loc.i] + 1.2 && s > p.s0 && s < p.s3;
     if (lane !== P.inLane) {
       P.inLane = lane;
       this.events.push({ type: lane ? 'pitIn' : 'pitOut' });
@@ -124,6 +127,7 @@ export class Session {
         P.state = 'none';
         c.pitLimiter = false;
         P.warned = false;
+        P.speeding = 0;
       }
     }
     if (lane) {
@@ -174,6 +178,7 @@ export class Session {
     const ty = o.tyres ? q.tyres + c.wheels.filter((w) => w.off).length * 4 : 0,
       fu = fuel > 0 ? 1.2 + fuel / q.fuel : 0;
     const dmg =
+      (o.tyres ? 0 : c.wheels.filter((w) => w.off).length * 4) + // no new set to replace it
       Math.min(1, D.front) * 7 +
       Math.min(1, D.rear) * 7 +
       (Math.min(1, D.left) + Math.min(1, D.right)) * 3 +
@@ -216,6 +221,7 @@ export class Session {
     if (t > T.tyres * 0.75 && T.tyres > 0 && !P.done.tyres) {
       P.done.tyres = true;
       for (const w of c.wheels) {
+        if (w.off) w.hits = 0;
         w.off = false;
       }
       c.newTyres(COMPOUNDS[o.compound]);
@@ -225,6 +231,7 @@ export class Session {
       if (T.fuel > 0) c.fuel = P.from + T.litres;
       if (T.repair > 0) {
         const f = c.fuel;
+        for (const w of c.wheels) if (w.off) ((w.punct = false), (w.flat = 0));
         c.resetDamage();
         c.fuel = f;
         this.events.push({ type: 'repaired' });

@@ -174,17 +174,7 @@ export class Game {
   // ---- running ----------------------------------------------------------------
   start(sel, aids, setup) {
     this.load(sel);
-    const gear = this.cfg.gearbox;
-    const A = {
-      ...aids,
-      autoGear: gear === 'auto',
-      hpattern: gear === 'h',
-      manualClutch: gear === 'h' && !!this.cfg.wheel?.binds?.clutch,
-      autoReverse: gear === 'auto',
-      wheelRange: this.cfg.wheelRange,
-      steerHelp: aids.steerHelp,
-      padCurve: this.cfg.padCurve,
-    };
+    const A = { ...aids, ...this.controls() };
     if (!this.spec.abs && aids.abs) A.abs = aids.forceAbs ? 1 : 0;
     this.aids = A;
     this.setup = setup;
@@ -214,6 +204,7 @@ export class Game {
     this.rec.t = 0;
     this.rec.next = 0;
     this.rec.ev = [];
+    this.rec.compound = sel.compound;
     this.wreckT = 0;
     this.ses.pit.order = { compound: sel.compound, fuel: 0, repair: true, tyres: true };
     this.setGhost();
@@ -222,9 +213,35 @@ export class Game {
     this.sound.loadEngine(this.spec);
     this.ses.events.length = 0;
   }
-  restart() {
-    const w = this.ses.weather;
-    this.start(this.sel, this.baseAids || this.aids, this.setup);
+  // the settings that act at once when they are changed in the pause menu
+  controls() {
+    const c = this.cfg,
+      gear = c.gearbox;
+    return {
+      autoGear: gear === 'auto',
+      autoReverse: gear === 'auto',
+      hpattern: gear === 'h',
+      manualClutch: gear === 'h' && !!c.wheel?.binds?.clutch,
+      wheelRange: c.wheelRange,
+      padCurve: c.padCurve,
+    };
+  }
+  applyControls() {
+    const A = this.aids,
+      c = this.car;
+    if (!A || !c) return;
+    const was = A.autoGear;
+    Object.assign(A, this.controls()); // the session and its controls share this object
+    c.opt.hpattern = A.hpattern;
+    c.opt.manualClutch = A.manualClutch;
+    if (A.autoGear && !was && c.gearTarget === 0 && c.fwdSpeed > 3) {
+      // handed over in neutral: take the gear that fits the speed, not first
+      const s = this.spec,
+        rpm = (g) => ((c.fwdSpeed / c.wheels[2].r0) * s.gears[g - 1] * c.finalD * 30) / Math.PI;
+      let g = 1;
+      while (g < s.gears.length && rpm(g) > s.engine.red * 0.9) g++;
+      c.requestGear(g);
+    }
   }
   setLine() {
     const on = this.cfg.line;
@@ -476,6 +493,7 @@ export class Game {
       this.ffRamp = Math.min(1, (this.ffRamp || 0) + dt);
       const lk = Math.abs((input.steer * this.cfg.wheelRange) / 2) - (this.spec.steer.lock * this.spec.steer.ratio * 180) / Math.PI;
       if (lk > 0) v -= Math.sign(input.steer) * clamp(lk / 14, 0, 0.8);
+      if (input.mode !== 'wheel') v = 0; // someone drives by keys: a wheel that moves by itself would take over
       this.ffb.send(clamp(v * (k.strength ?? 0.45) * (k.invert ? -1 : 1), -1, 1) * this.ffRamp, dt);
     }
     this.weatherT = (this.weatherT || 0) + dt;
@@ -494,7 +512,7 @@ export class Game {
       this.defT = 0;
       this.defAt = c.deformed;
       deformCar(c, m);
-      this.rec.ev.push({ t: this.rec.t, type: 'dent', hull: c.hull.map((h) => ({ o: h.o, p: h.p.slice(), zone: h.zone })) });
+      this.rec.ev.push({ t: this.rec.t, type: 'dent', hull: this.hullNow(c) });
     }
     drawDash(this, c.gear, c.fwdSpeed, c.rpm, S.timer);
     // ghost
@@ -534,6 +552,9 @@ export class Game {
     if (c.R[4] < 0.35 || (c.wheels.filter((w) => w.off).length && c.speed < 1)) this.wreckT += dt;
     else this.wreckT = Math.max(0, this.wreckT - dt * 2);
     this.hap(input);
+  }
+  hullNow(c) {
+    return c.hull.map((h) => ({ o: h.o, p: h.p.slice(), zone: h.zone }));
   }
   gears(input) {
     const I = this.input,
@@ -641,17 +662,15 @@ export class Game {
         this.rec.ev.push({ ...e, t: this.rec.t, v: c.vel.slice() });
         break;
       case 'newTyres':
-        this.model.M.band.color.set(COMPOUNDS[c.compound].color);
-        for (const w of this.model.wheels) w.visible = true;
+        this.refit({ type: 'newTyres', compound: c.compound }, true);
         break;
       case 'repaired':
-        for (const k in this.model.parts) this.model.parts[k].visible = true;
-        deformCar(c, this.model);
+        this.refit(e, true);
         c.deformed = 0;
         this.defAt = 0;
         break;
       case 'recover':
-        for (let i = 0; i < 4; i++) this.model.wheels[i].visible = !c.wheels[i].off;
+        this.refit(e, true);
         this.camReset = true;
         this.wreckT = 0;
         this.skids.last = [null, null, null, null];
@@ -660,6 +679,7 @@ export class Game {
         this.sound.burst(0.12, 700, 0.6, 'lowpass');
         break;
       case 'lap':
+        e.lap.vs = this.ses.timer.ref ? this.refTime : null; // what the driver raced, before a record replaces it
         if (e.lap.valid) this.finishLap(e.lap);
         break;
       case 'sector':
@@ -676,6 +696,17 @@ export class Game {
       lap.record = true;
       this.cfg.store.saveGhost(key, { ...g, date: Date.now(), wet: lap.wet });
       this.setGhost();
+    }
+  }
+  // parts that go back on, live and in replays
+  refit(e, live) {
+    const m = this.model;
+    if (live) this.rec.ev.push({ ...e, t: this.rec.t });
+    for (const w of m.wheels) w.visible = true;
+    if (e.compound) m.M.band.color.set(COMPOUNDS[e.compound].color);
+    if (e.type === 'repaired') {
+      for (const k in m.parts) m.parts[k].visible = true;
+      deformCar({ spec: this.spec, hull: this.car.hull.map((h) => ({ o: h.o, p: h.o, zone: h.zone })) }, m);
     }
   }
   detach(e, vel) {
@@ -919,12 +950,20 @@ export class Game {
     return true;
   }
   resetReplay() {
-    const m = this.model,
-      prior = this.rec.ev.filter((e) => e.t < this.rp.t0);
-    for (const k in m.parts) m.parts[k].visible = !prior.some((e) => e.type === 'detach' && e.part === k);
-    m.wheels.forEach((w, i) => (w.visible = !prior.some((e) => e.type === 'detach' && e.wheel === i)));
-    const dent = prior.filter((e) => e.type === 'dent').pop();
-    deformCar({ spec: this.spec, hull: dent ? dent.hull : this.car.hull.map((h) => ({ o: h.o, p: h.o, zone: h.zone })) }, m);
+    // the car as it was when the replay begins: go through everything that happened before
+    const m = this.model;
+    let dent = null;
+    this.refit({ type: 'repaired', compound: this.rec.compound });
+    for (const e of this.rec.ev) {
+      if (e.t >= this.rp.t0) break;
+      if (e.type === 'dent') dent = e;
+      else if (e.type === 'detach') (e.part === 'wheel' ? m.wheels[e.wheel] : m.parts[e.part]).visible = false;
+      else {
+        this.refit(e);
+        if (e.type === 'repaired') dent = null;
+      }
+    }
+    if (dent) deformCar({ spec: this.spec, hull: dent.hull }, m);
     this.debris.clear();
     this.fx.clear();
   }
@@ -938,6 +977,7 @@ export class Game {
     m.parts.frontWing.visible = !c.dmg.wingF;
     m.parts.rearWing.visible = !c.dmg.wingR;
     m.wheels.forEach((w, i) => (w.visible = !c.wheels[i].off));
+    m.M.band.color.set(COMPOUNDS[c.compound].color);
     deformCar(c, m);
     const q = c.q;
     this.pose(m, c.pos[0], c.pos[1], c.pos[2], q[0], q[1], q[2], q[3], c.delta, c.wheels, this.spec);
@@ -1018,6 +1058,7 @@ export class Game {
       const e = P.ev[P.e++];
       if (e.type === 'dent') deformCar({ spec: this.spec, hull: e.hull }, m);
       else if (e.type === 'detach') this.detach(e, e.v);
+      else this.refit(e);
     }
     const S = { spec: this.spec, rpm: L(12), thrEff: L(9), limiterT: 0, engineOn: true, speed: Math.abs(L(13)), scrape: 0, wheels: W };
     this.sound.update(S, { active: true, inside: CAMS[this.camI][0] === 'cockpit', w: this.weather });
