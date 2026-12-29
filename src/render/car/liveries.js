@@ -1,5 +1,4 @@
-// Paint schemes and the textures they are drawn into.
-import { canvasTex } from '../shared.js';
+// Paint schemes: what is drawn on the paint sheet laid out in sheet.js.
 
 export const LIVERIES = [
   { id: 'petrol', name: 'Petrol and yellow', base: '#123c4e', a: '#f2c11d', b: '#eef0ea', num: '#eef0ea' },
@@ -8,123 +7,123 @@ export const LIVERIES = [
   { id: 'racing', name: 'Dark green and cream', base: '#143d2b', a: '#e9dfc0', b: '#b98a2e', num: '#e9dfc0' },
   { id: 'violet', name: 'Plum and mint', base: '#3a1f4d', a: '#8fd9c0', b: '#f0eff3', num: '#f0eff3' },
 ];
-export function liveryTex(L, kind, num) {
-  const Wd = 2048,
-    Hd = 1024;
-  return canvasTex(
-    Wd,
-    Hd,
-    (g) => {
-      g.fillStyle = L.base;
-      g.fillRect(0, 0, Wd, Hd);
-      const F = (w, s) => `${w} ${s}px Archivo, Arial, sans-serif`;
-      // u runs tail to nose; v runs bonnet centre to sill, one half per side
-      for (const side of [0, 1]) {
-        g.save();
-        if (side) {
-          g.translate(0, Hd);
-          g.scale(1, -1);
-        }
-        g.fillStyle = L.a; // a sash that climbs from the front arch over the tail
-        g.beginPath();
-        g.moveTo(0, 512);
-        g.lineTo(0, 300);
-        g.lineTo(560, 300);
-        g.lineTo(1080, 430);
-        g.lineTo(2048, 452);
-        g.lineTo(2048, 512);
-        g.closePath();
-        g.fill();
-        g.fillStyle = L.b;
-        g.beginPath();
-        g.moveTo(0, 288);
-        g.lineTo(565, 288);
-        g.lineTo(1086, 418);
-        g.lineTo(2048, 440);
-        g.lineTo(2048, 448);
-        g.lineTo(1080, 428);
-        g.lineTo(560, 298);
-        g.lineTo(0, 298);
-        g.fill();
-        g.fillStyle = L.a;
-        g.fillRect(0, 0, Wd, 46);
-        g.fillStyle = L.b;
-        g.fillRect(0, 50, Wd, 9);
-        g.strokeStyle = 'rgba(0,0,0,.55)';
-        g.lineWidth = 3;
-        g.beginPath(); // shut lines
-        const X = (z) => ((z - KZ[kind][0]) / (KZ[kind][1] - KZ[kind][0])) * Wd;
-        for (const z of [0.52, -0.52]) {
-          g.moveTo(X(z), 235);
-          g.lineTo(X(z) - (z < 0 ? 12 : -6), 492);
-        }
-        g.moveTo(X(-0.52), 490);
-        g.lineTo(X(0.52), 490);
-        g.moveTo(X(0.86), 0);
-        g.lineTo(X(0.8), 200);
-        g.lineTo(X(1.72), 190);
-        g.lineTo(X(1.95), 170);
-        g.moveTo(X(-1.72), 0);
-        g.lineTo(X(-1.72), 190);
-        g.stroke();
-        g.restore();
-        const word = (txt, x, y, size, fill, wgt = 800, wide = 1) => {
-          g.save();
-          g.translate(x, side ? Hd - y : y);
-          g.scale((side ? 1 : -1) * wide, side ? -1 : 1);
-          g.fillStyle = fill;
-          g.font = F(wgt, size);
-          g.textAlign = 'center';
-          g.textBaseline = 'middle';
-          g.fillText(txt, 0, size * 0.06);
-          g.restore();
-        };
-        const nx = X(0.02),
-          ny = 372;
-        g.fillStyle = L.num;
-        g.beginPath();
-        g.ellipse(nx, side ? Hd - ny : ny, 86, 60, 0, 0, 7);
-        g.fill();
-        word(num, nx, ny, 92, L.num === L.base ? L.a : L.base, 800, 1.18);
-        word('Norbrook', X(0.74), 318, 24, L.b, 700, 1.3);
-        word('Outlap', X(kind === 'gt' ? -1.97 : -1.92), 384, 27, L.base, 800, 1.4);
-        word('Halden Oil', X(0.02), 462, 26, L.b, 700, 1.3);
-      }
-    },
-    { aniso: 8 },
-  );
+// draw one car's paint. g is in sheet pixels, map comes from paintMap(id); shut lines are added afterwards
+export function paintCar(g, L, id, num, map) {
+  g.fillStyle = L.base;
+  g.fillRect(0, 0, map.w, map.h);
+  const block = (name, fill) => {
+    const p = map.panels[name];
+    g.fillStyle = fill;
+    g.fillRect(p.x - 8, p.y - 8, p.w + 16, p.h + 16);
+  };
+  (id === 'formula' ? formulaPaint : coupePaint)(g, L, id, num, map, block);
 }
-export const KZ = { gt: [-2.28, 2.42], club: [-2.2, 2.1], formula: [-1.95, 2.35] };
-
-export function formulaTex(L, num) {
-  return canvasTex(1024, 1024, (g, w, h) => {
-    g.fillStyle = L.base;
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = L.a;
-    g.fillRect(0, 0, w, 26);
-    g.fillRect(0, h - 26, w, 26);
+function coupePaint(g, L, kind, num, map, block) {
+  const Wd = 2048,
+    Hd = 1024,
+    X = map.X,
+    F = (w, s) => `${w} ${s}px Archivo, Arial, sans-serif`;
+  // u runs tail to nose; v runs bonnet centre to sill, one half per side
+  for (const side of [0, 1]) {
+    g.save();
+    if (side) {
+      g.translate(0, Hd);
+      g.scale(1, -1);
+    }
+    g.fillStyle = L.a; // a sash that climbs from the front arch over the tail
+    g.beginPath();
+    g.moveTo(0, 512);
+    g.lineTo(0, 300);
+    g.lineTo(560, 300);
+    g.lineTo(1080, 430);
+    g.lineTo(2048, 452);
+    g.lineTo(2048, 512);
+    g.closePath();
+    g.fill();
     g.fillStyle = L.b;
-    g.fillRect(0, 26, w, 7);
-    g.fillRect(0, h - 33, w, 7);
-    for (const s of [0, 1]) {
-      const Y = (v) => (s ? h - v : v);
-      g.fillStyle = L.a;
-      g.beginPath();
-      g.moveTo(0, Y(120));
-      g.lineTo(420, Y(200));
-      g.lineTo(560, Y(330));
-      g.lineTo(560, Y(390));
-      g.lineTo(0, Y(390));
-      g.fill();
+    g.beginPath();
+    g.moveTo(0, 288);
+    g.lineTo(565, 288);
+    g.lineTo(1086, 418);
+    g.lineTo(2048, 440);
+    g.lineTo(2048, 448);
+    g.lineTo(1080, 428);
+    g.lineTo(560, 298);
+    g.lineTo(0, 298);
+    g.fill();
+    g.fillStyle = L.a;
+    g.fillRect(0, 0, Wd, 46);
+    g.fillStyle = L.b;
+    g.fillRect(0, 50, Wd, 9);
+    g.restore();
+    const word = (txt, x, y, size, fill, wgt = 800, wide = 1) => {
       g.save();
-      g.translate(300, Y(205));
-      g.scale(s ? 1 : -1, s ? -1 : 1);
-      g.fillStyle = L.num;
-      g.font = '800 74px Archivo, Arial';
+      g.translate(x, side ? Hd - y : y);
+      g.scale((side ? 1 : -1) * wide, side ? -1 : 1);
+      g.fillStyle = fill;
+      g.font = F(wgt, size);
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.fillText(num, 0, 0);
+      g.fillText(txt, 0, size * 0.06);
       g.restore();
+    };
+    const nx = X(0.02),
+      ny = 372;
+    g.fillStyle = L.num;
+    g.beginPath();
+    g.ellipse(nx, side ? Hd - ny : ny, 86, 60, 0, 0, 7);
+    g.fill();
+    word(num, nx, ny, 92, L.num === L.base ? L.a : L.base, 800, 1.18);
+    word('Norbrook', X(0.74), 318, 24, L.b, 700, 1.3);
+    word('Outlap', X(kind === 'gt' ? -1.97 : -1.92), 384, 27, L.base, 800, 1.4);
+    word('Halden Oil', X(0.02), 462, 26, L.b, 700, 1.3);
+  }
+  // roof panel in the accent colour
+  g.fillStyle = L.a;
+  const [x0, y0] = map.top(-0.73, 0.25, 1),
+    [x1, y1] = map.top(-0.11, 0.25, -1);
+  g.fillRect(x0, y0, x1 - x0, y1 - y0);
+  for (const n of ['wingBack', 'wingTop', 'plateL', 'plateR', 'mirrorL', 'mirrorR']) block(n, L.a);
+}
+function formulaPaint(g, L, id, num, map, block) {
+  for (const s of [1, -1]) {
+    g.save();
+    if (s < 0) {
+      g.translate(0, map.h);
+      g.scale(1, -1);
     }
-  });
+    const X = map.X;
+    g.fillStyle = L.a;
+    // engine cover: accent below a line that falls towards the cockpit, then the whole sidepod
+    g.beginPath();
+    g.moveTo(0, 26);
+    g.lineTo(X(-0.82), 26);
+    g.lineTo(X(-0.48), 112);
+    g.lineTo(X(-0.48), 288);
+    g.lineTo(0, 288);
+    g.fill();
+    g.beginPath();
+    g.moveTo(X(-1.6), 288);
+    g.lineTo(X(0.26), 288);
+    g.lineTo(X(0.02), 512);
+    g.lineTo(X(-1.6), 512);
+    g.fill();
+    g.fillRect(0, 0, map.w, 14);
+    g.fillStyle = L.b;
+    g.fillRect(0, 14, map.w, 4);
+    g.restore();
+    // number high on the engine cover, behind the stretch it shares with the tub
+    const lum = (h) => parseInt(h.slice(1, 3), 16) * 0.3 + parseInt(h.slice(3, 5), 16) * 0.6 + parseInt(h.slice(5, 7), 16) * 0.1,
+      far = (h) => Math.abs(lum(h) - lum(L.a));
+    g.save();
+    g.translate(X(-0.98), s > 0 ? 66 : map.h - 66);
+    g.scale(s > 0 ? -1.4 : 1.4, s > 0 ? 1 : -1);
+    g.fillStyle = [L.num, L.base, L.b].sort((p, q) => far(q) - far(p))[0];
+    g.font = '800 72px Archivo, Arial';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(num, 0, 4);
+    g.restore();
+  }
+  for (const n of ['wingBack', 'wingTop', 'noseL', 'noseR', 'flapL', 'flapR', 'mirrorL', 'mirrorR']) block(n, L.a);
 }
