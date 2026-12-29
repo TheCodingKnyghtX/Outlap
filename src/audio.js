@@ -2,12 +2,14 @@
 // what each camera hears in audio/views.js. This file holds the mixer and everything that is shaped noise.
 import { Engine, steer } from './audio/engine.js';
 import { Pops } from './audio/pops.js';
+import { Box } from './audio/gearbox.js';
 import { viewOf } from './audio/views.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export class Sound {
   constructor() {
     this.ctx = null;
     this.vol = 0.7;
+    this.k = 0;
   }
   init() {
     if (this.ctx) {
@@ -70,14 +72,6 @@ export class Sound {
       return { o, g };
     };
     this.kerb = osc('triangle', 60);
-    this.whine = osc('sawtooth', 300);
-    const wf = c.createBiquadFilter();
-    wf.type = 'bandpass';
-    wf.frequency.value = 1500;
-    wf.Q.value = 1.2;
-    this.whine.g.disconnect();
-    this.whine.g.connect(wf);
-    wf.connect(this.master);
     this.gun = osc('sawtooth', 210);
     this.sqO = osc('triangle', 940);
     // the car: exhaust through what lies between it and the ears, intake, machinery; then distance
@@ -101,10 +95,7 @@ export class Sound {
     this.ex = gain(this.dull, 1);
     this.in = gain(this.boom, 1);
     this.mech = gain(this.boom, 1);
-    this.whine.g.disconnect();
-    this.whine.g.connect(wf);
-    wf.disconnect();
-    wf.connect(this.mech);
+    this.hits = gain(this.boom, 1); // single knocks and clacks, which carry further than the whine
   }
   loadEngine(spec, level = this.level) {
     if (!this.ctx || (this.loaded === spec.id && this.level === level)) return;
@@ -113,6 +104,8 @@ export class Sound {
     this.eng?.stop();
     this.eng = new Engine(this.ctx, spec, level ?? 2, this);
     this.pops = new Pops(this.eng, this.ex);
+    this.box?.stop();
+    this.box = new Box(this.ctx, spec, this);
   }
   set(p, v, t = 0.03) {
     steer(this.ctx, p, v, t);
@@ -157,6 +150,7 @@ export class Sound {
     set(this.ex.gain, H.ex, 0.06);
     set(this.in.gain, H.in, 0.06);
     set(this.mech.gain, H.mech, 0.06);
+    set(this.hits.gain, Math.sqrt(H.mech), 0.06);
     const e = this.es || (this.es = {});
     e.rpm = rpm;
     e.load = thr;
@@ -169,6 +163,7 @@ export class Sound {
     e.slip = car.tcOn && thr > 0.05;
     e.sick = clamp((0.75 - (car.engHealth ?? 1)) * 1.6, 0, 0.7);
     this.eng.update(e);
+    this.box.update(car, thr * (car.burn ?? 1), pitch);
     if (!car.replay) this.pops.update(car.engineOn ? thr : 0, share, (car.engHeat ?? 90) > 60, dt, this.onPop);
     const v = car.speed,
       W = car.wheels;
@@ -211,9 +206,6 @@ export class Sound {
     set(this.hiss.g.gain, wet * clamp(v / 45, 0, 1) * 0.3, 0.08);
     set(this.scr.g.gain, clamp(car.scrape / 22, 0, 1) * 0.32 * H.tyre, 0.02);
     set(this.scr.b.frequency, 1500 + v * 26, 0.05);
-    const wh = S.gearbox === 'paddle' ? 1 : 0.18;
-    set(this.whine.o.frequency, clamp(Math.abs(W[2].om) * (S.id === 'formula' ? 5.2 : 6.4) + 30, 30, 6000), 0.03);
-    set(this.whine.g.gain, clamp(v / 40, 0, 1) * (0.02 + 0.05 * thr) * wh, 0.05);
     set(this.gun.g.gain, o.gun ? 0.1 : 0, 0.01);
     set(this.gun.o.frequency, 190 + Math.sin(c.currentTime * 40) * 40, 0.01);
     set(this.crowd.g.gain, o.crowd || 0, 0.4);
@@ -258,7 +250,10 @@ export class Sound {
     o.stop(t + len + 0.02);
   }
   grind(e) {
-    this.burst(0.18, 2100, 0.18 * (e.k || 1), 'bandpass', 5);
+    this.box?.grind(e.k);
+  }
+  refuse() {
+    this.box?.refuse();
   }
   // e: { up, from, to, dur, kind }. The ignition cut is placed to the sample, not to the picture
   shift(e) {
@@ -267,9 +262,10 @@ export class Sound {
       rate = this.es?.pitch || 1;
     if (e.up && e.to > 0 && e.kind === 'dog') this.eng.hole(t, e.dur / rate, 0.02);
     if (e.up && e.to > 0 && e.kind === 'seamless') this.eng.hole(t, e.dur / rate, 0.4);
-    const lever = e.kind === 'synchro';
-    this.burst(lever ? 0.05 : 0.035, lever ? 900 : 1500, lever ? 0.16 : 0.2, 'bandpass', 1.4);
-    this.burst(0.07, 140, 0.3, 'lowpass');
+    this.box.shift(e, rate);
+    // what was left in the pipes lights up as the sparks come back
+    if (e.up && e.to > 1 && e.kind !== 'synchro' && this.es?.load > 0.7 && this.es.rpm > this.eng.E.limit * 0.8)
+      this.pops.play(e.kind === 'dog' ? 0.4 : 0.55, this.k ^= 1, t + e.dur / rate + 0.004);
   }
   impact(g) {
     const k = clamp(g / 22, 0.05, 1);

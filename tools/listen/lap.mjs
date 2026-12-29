@@ -17,7 +17,7 @@ globalThis.window = { AudioContext: OfflineCtx };
 const track = buildTrack(TRACKS[tr]),
   car = new Car(CARS[id], track, null, { abs: 1, tc: 1, damage: 1 }),
   ctl = new Controls(car, { autoGear: true }),
-  drv = new LineDriver(car, 0.93),
+  drv = new LineDriver(car, +(process.env.GRIP || (id === 'club' ? 0.86 : 0.93))),
   snd = new Sound();
 // drive there from a safe place without sound, so the car arrives as it would on a lap
 car.place(track.length - 300, 0, 40);
@@ -62,7 +62,7 @@ const r = c.render(D, (i, t) => {
   snd.update(car, { active: true, view, eye, w: weather, crowd: 0, rate: 1, track });
   script += performance.now() - a;
   log.push([t, car.rpm, car.thrEff, car.gear, car.speed]);
-});
+}, 60, [snd.mech, snd.hits]); // the gearbox by itself goes to <name>_box
 const el = performance.now() - t0,
   n = r.L.length,
   f = new Float32Array(n * 5),
@@ -83,5 +83,8 @@ for (let i = 0; i < n; i++) {
 }
 writeFileSync(out + name + '.wav', w);
 writeFileSync(out + name + '.f32', Buffer.from(f.buffer));
+for (let i = 0; i < n; i++) f[i * 5] = f[i * 5 + 1] = r.taps[0][0][i] + r.taps[1][0][i];
+writeFileSync(out + name + '_box.f32', Buffer.from(f.buffer));
+writeFileSync(out + name + '_box.json', JSON.stringify(ev));
 writeFileSync(out + name + '.json', JSON.stringify(ev));
 console.log(`${name}: ${D} s, peak ${(20 * Math.log10(pk)).toFixed(1)} dB, script ${(script / log.length).toFixed(3)} ms a frame, rendered at ${(el / D / 10).toFixed(0)} % of real time, ${ev.filter((e) => e.type === 'shift').length} shifts`);

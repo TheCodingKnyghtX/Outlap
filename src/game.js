@@ -605,6 +605,9 @@ export class Game {
       case 'grind':
         this.sound.grind?.(e);
         break;
+      case 'refuse':
+        this.sound.refuse?.();
+        break;
       case 'impact': {
         this.sound.impact(e.g);
         this.shake = Math.min(1.4, this.shake + e.g * 0.05);
