@@ -16,6 +16,7 @@ import { LineDriver } from './sim/driver.js';
 import { Car } from './sim/car.js';
 import { packGhost, unpackGhost, sampleGhost, ghostTrace } from './sim/timing.js';
 import { REFS } from './refs.js';
+import { liveryOf } from './render/car/liveries.js';
 
 export const CAMS = [
   ['chase', 'Chase'],
@@ -76,7 +77,8 @@ export class Game {
   load(sel) {
     const night = sel.tod === 'night',
       wk = [sel.track, night, this.q.level].join(),
-      carK = [sel.car, sel.livery, sel.number, this.q.level].join();
+      carK = [sel.car, this.q.level].join(),
+      paintK = [sel.livery, sel.number, liveryOf(sel.livery).stamp?.(sel.car)].join();
     if (wk !== this.wk) {
       this.wk = wk;
       this.dropScene();
@@ -107,11 +109,23 @@ export class Game {
       this.model = buildCar(this.spec, { level: this.q.level, livery: sel.livery, number: sel.number });
       this.scene.add(this.model.root, this.model.blob);
       this.lights = null;
+      this.paintK = paintK;
     }
+    if (paintK !== this.paintK) this.dress(sel.livery, sel.number, paintK);
     this.sel = { ...sel };
     this.setLights(sel);
     this.weather = new Weather(sel.weather, sel.tod, 7);
     this.applyWeather(true);
+  }
+  // other paint or number on the same car
+  dress(id, number, k = '') {
+    this.paintK = k;
+    this.model.repaint(liveryOf(id), number);
+    this.crew.dress?.(liveryOf(id), this.spec, number);
+  }
+  // show a design in the garage without choosing it; the next load puts the chosen one back
+  tryPaint(id) {
+    if (this.model && this.state === 'menu') this.dress(id, this.cfg.number);
   }
   dropScene() {
     if (!this.scene) return;

@@ -72,7 +72,7 @@ const words = (t, mph) => (typeof t === 'function' ? t(mph) : t);
 const num = (v) => (Number.isFinite(v) && v > 0 ? v : 0),
   clean = (o) => {
     // whatever was stored, hand back something the rest can trust
-    const p = { v: 1, laps: {}, dist: {}, stops: num(o.stops), run: Math.min(RUN.laps, num(o.run)), best: {}, got: {}, seen: [] };
+    const p = { v: 1, laps: {}, dist: {}, stops: num(o.stops), stop: num(o.stop), run: Math.min(RUN.laps, num(o.run)), best: {}, got: {}, seen: [] };
     for (const t in TRACKS) {
       p.dist[t] = num(o.dist?.[t]);
       for (const c in CARS) {
@@ -114,7 +114,7 @@ export class Progress {
     this.award();
   }
   save() {
-    this.store.set(KEY, JSON.stringify(this.p));
+    this.kept = this.store.set(KEY, JSON.stringify(this.p)) !== false; // false when the browser refuses
   }
   // give what has been earned; returns the new ones
   award() {
@@ -165,6 +165,7 @@ export class Progress {
     else if (e.type === 'release' && this.stop) {
       this.stop = false;
       this.p.stops++;
+      this.p.stop = num(e.t); // the last stop, in seconds, for the pencil note on Workshop
       return { earned: this.award(), moved: null };
     } else if (e.type === 'lap') {
       const l = e.lap,

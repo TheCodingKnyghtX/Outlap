@@ -7,6 +7,9 @@ import { Menu, PRESETS } from './ui/menu.js';
 import { CARS } from './sim/cars.js';
 import { TRACKS } from './sim/trackdata.js';
 import { fmt, fmtDelta } from './sim/timing.js';
+import { Progress } from './progress.js';
+import { PaintNews, paintLine } from './ui/paint.js';
+import { driver } from './render/car/lapdata.js';
 const $ = (id) => document.getElementById(id);
 // browser storage can be missing or refuse: fall back to memory
 const mem = {};
@@ -22,7 +25,10 @@ const LS = {
     mem[k] = v;
     try {
       localStorage.setItem(k, v);
-    } catch (e) {}
+      return true;
+    } catch (e) {
+      return false;
+    }
   },
   del(k) {
     delete mem[k];
@@ -99,9 +105,13 @@ Object.defineProperty(cfg, 'store', {
     },
   },
 });
+const prog = new Progress(LS, (k) => cfg.store.ghost(k)); // what has been driven, and the paint it earned
+if (!prog.has(cfg.livery)) cfg.livery = 'petrol';
+Object.assign(driver, { record: (k) => cfg.store.ghost(k), track: () => cfg.track, stop: () => prog.p.stop });
 Object.defineProperty(cfg, 'save', { enumerable: false, value: () => app.save() });
 const app = (window.app = {
   cfg,
+  prog,
   save() {
     LS.set('outlap.cfg', JSON.stringify(cfg));
   },
@@ -209,6 +219,7 @@ const app = (window.app = {
     menu.open(true);
   },
   toMenu() {
+    news.clear();
     menu.shut();
     $('hud').hidden = true;
     $('touch').hidden = true;
@@ -255,12 +266,14 @@ game.input = input;
 game.setCam(cfg.cam);
 sound.onPop = () => game.pop();
 const hud = (app.hud = new Hud(cfg)),
-  menu = (app.menu = new Menu(app));
+  menu = (app.menu = new Menu(app)),
+  news = (app.news = new PaintNews(app));
 let fuel0 = 0,
   last = 0,
   slowT = 0;
 function begin() {
   document.body.classList.remove('held');
+  prog.begin();
   const a = { ...cfg.aids };
   game.baseAids = a;
   game.start(app.sel(), a, cfg.setups[cfg.car]);
@@ -295,6 +308,8 @@ function touchUi() {
   $('t-sh').hidden = cfg.gearbox === 'auto';
 }
 function handle(e) {
+  const won = prog.on(e, game.sel, game.track.length);
+  if (won) news.add(won.earned, e.type === 'lap' ? 5600 : 1500);
   switch (e.type) {
     case 'invalid':
       hud.say(e.why === 'Track limits' ? 'Track limits. This lap will not count.' : 'This lap will not count.', 'bad');
@@ -312,7 +327,8 @@ function handle(e) {
       hud.board(
         boardLine(fmt(l.time, 2), l.record ? 'v' : e.pb ? 'g' : l.valid ? '' : 'd') +
           (d != null ? boardLine(fmtDelta(d), 's ' + (d < 0 ? 'g' : 'w')) : '') +
-          `<div class="cap">${l.record ? 'New personal best' : l.valid ? `Lap ${l.n}` : l.why + ', not counted'}</div>`,
+          `<div class="cap">${l.record ? 'New personal best' : l.valid ? `Lap ${l.n}` : l.why + ', not counted'}</div>` +
+          paintLine(won, prog, cfg.mph),
       );
       if (l.record) hud.say(`New personal best, ${fmt(l.time)}`, 'rec', 4200);
       break;
