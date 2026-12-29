@@ -358,6 +358,12 @@ function handle(e) {
     case 'refuse':
       hud.say('Too fast for that gear', '', 900);
       break;
+    case 'stall':
+      hud.say('Stalled. Clutch down to restart', '', 2600);
+      break;
+    case 'overrev':
+      hud.say('Over-revved: that gear was too low', 'bad', 2600);
+      break;
     case 'recover':
       hud.say('Back on track', '', 1500);
       break;
@@ -393,6 +399,7 @@ function hot() {
     $('hud').hidden = !cfg.hud;
     app.save();
   }
+  if (input.pressed.has('F8')) game.post.time.toggle();
   if (input.hit('telemetry')) hud.tele.hidden = !hud.tele.hidden;
   if (input.hit('ghost')) {
     cfg.ghost = { best: 'ref', ref: 'off', off: 'best' }[cfg.ghost];

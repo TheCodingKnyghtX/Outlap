@@ -1,4 +1,5 @@
 import { THREE, U, clamp, mix, col } from './shared.js';
+import './light.js';
 import { TIMES } from '../sim/weather.js';
 const D2R = Math.PI / 180;
 const PAL = {
@@ -157,5 +158,16 @@ export class Sky {
     this.flash = Math.max(0, this.flash - dt * (Math.random() > 0.8 ? 0.5 : 5));
     this.u.uFlash.value = this.flash * this.flash * 0.7;
     if (this.flash > 0) this.hemi.intensity = PAL[this.w.tod].amb * (1.25 + this.flash * 2);
+  }  // after a lost graphics context: draw again what only lived on the card
+  restore() {
+    if (this.w) this.apply(this.w, true);
+  }
+  dispose() {
+    this.rt?.dispose();
+    this.pm.dispose();
+    this.sun.dispose();
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+    this.scene.environment = null;
   }
 }

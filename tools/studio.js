@@ -1,6 +1,7 @@
 // A light page for looking at one piece of the game at a time. Everything hangs off window.studio.
 import { THREE, U } from '../src/render/shared.js';
 import { Sky } from '../src/render/sky.js';
+import { Post, makeRenderer } from '../src/render/post.js';
 import { buildWorld } from '../src/render/world.js';
 import { buildCar, deformCar, LIVERIES } from '../src/render/carmesh.js';
 import { PitCrew } from '../src/render/crew.js';
@@ -17,16 +18,16 @@ const QL = [
   { level: 2, shadow: 2048, step: 2, terrain: 9, trees: 2200, parts: 1100 },
 ];
 const S = (window.studio = { THREE, U, CARS, LIVERIES, TRACKS, skin });
-const r = (S.r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }));
-r.setSize(innerWidth, innerHeight);
-r.shadowMap.enabled = true;
-r.shadowMap.type = THREE.PCFShadowMap;
-r.toneMapping = THREE.ACESFilmicToneMapping;
-r.toneMappingExposure = 1.02;
+// ?level=0 shows the phone path, which draws straight to the canvas
+const LV = +(new URLSearchParams(location.search).get('level') ?? 1);
+const r = (S.r = makeRenderer(LV, { preserveDrawingBuffer: true }));
+S.post = new Post(r, LV);
+S.post.size(innerWidth, innerHeight, 1);
 document.body.appendChild(r.domElement);
 S.cam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 5200);
 const begin = (o) => {
-  S.q = { ...QL[o.level ?? 1], msaa: true, night: o.tod === 'night' };
+  S.q = { ...QL[o.level ?? (LV ? 1 : 0)], msaa: true, night: o.tod === 'night' };
+  S.post.set(S.q.level || 1);
   S.scene = new THREE.Scene();
   S.sky = new Sky(S.scene, r, S.q);
   S.weather = new Weather(o.weather || 'clear', o.tod || 'midday', o.seed ?? 5);
@@ -93,7 +94,7 @@ S.driverView = (m, on = true) => {
 S.crew = (livery = 'petrol') => (S.pc = new PitCrew(S.w, S.track, LIVERIES.find((l) => l.id === livery)));
 S.render = () => {
   U.uCam.value.copy(S.cam.position);
-  r.render(S.scene, S.cam);
+  S.post.render(S.scene, S.cam, S.fx);
   return { calls: r.info.render.calls, tris: r.info.render.triangles };
 };
 S.look = (p, t, fov = 45) => {
