@@ -358,6 +358,12 @@ function handle(e) {
     case 'refuse':
       hud.say('Too fast for that gear', '', 900);
       break;
+    case 'stall':
+      hud.say('Stalled. Clutch down to restart', '', 2600);
+      break;
+    case 'overrev':
+      hud.say('Over-revved: that gear was too low', 'bad', 2600);
+      break;
     case 'recover':
       hud.say('Back on track', '', 1500);
       break;

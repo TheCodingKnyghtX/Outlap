@@ -354,7 +354,11 @@ export class Sound {
     o.start(t);
     o.stop(t + len + 0.02);
   }
-  shift(manual) {
+  grind(e) {
+    this.burst(0.18, 2100, 0.18 * (e.k || 1), 'bandpass', 5);
+  }
+  shift(e) {
+    const manual = e.kind === 'synchro';
     this.burst(manual ? 0.05 : 0.035, manual ? 900 : 1500, manual ? 0.16 : 0.2, 'bandpass', 1.4);
     this.burst(0.07, 140, 0.3, 'lowpass');
   }

@@ -105,7 +105,7 @@ export class Controls {
       s = c.spec,
       g = c.gearTarget;
     if (c.shiftT > 0 || g < 1) {
-      if (g === 0) c.requestGear(1);
+      if (g === 0 && c.shiftT <= 0) c.requestGear(1);
       return;
     }
     const rpm = c.rpm,
@@ -124,6 +124,8 @@ export class Controls {
       return;
     }
     if (g > 1 && now - this.lastShift > (c.input.brake > 0.1 ? 0.14 : 0.45)) {
+      // a road car's first gear is for pulling away
+      if (g === 2 && s.box.firstMax && Math.abs(c.fwdSpeed) > s.box.firstMax) return;
       const low = wr * s.gears[g - 2],
         braking = c.input.brake > 0.05;
       const sg = Math.min(c.upRpm[g - 2], s.engine.red);
