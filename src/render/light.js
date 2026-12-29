@@ -81,8 +81,9 @@ vec3 airFog(vec3 rgb,vec3 wp){ return airThrough(rgb,wp-cameraPosition,uFogCol,u
 // ---- three's shader pieces ---------------------------------------------------------------------
 const S = THREE.ShaderChunk,
   must = (chunk, a, b) => {
-    if (!S[chunk].includes(a)) throw new Error('three changed: ' + chunk);
-    S[chunk] = S[chunk].replace(a, () => b);
+    const t = S[chunk].replace(a, () => b);
+    if (t === S[chunk]) throw new Error('three changed: ' + chunk);
+    S[chunk] = t;
   };
 
 // fog on the light itself, before the tone curve (three adds it after, so far hills never matched the sky). Straight to the canvas
@@ -116,7 +117,7 @@ float skyOpen(vec3 wp){ if(uMapOn<=0.) return 1.; vec2 q=(wp.xz-uMapXf.xy)*uMapX
 // Smooth shadow edges: a tent over 5x5 or 3x3 texels from 9 or 4 bilinear reads, no noise.
 must(
   'shadowmap_pars_fragment',
-  '#if NUM_SUN_LIGHT_SHADOWS > 0\n\n\t\tfloat getSunShadow(',
+  /#if NUM_SUN_LIGHT_SHADOWS > 0\s+float getSunShadow\(/,
   `#if NUM_DIR_LIGHT_SHADOWS == 3 && defined( SHADOWMAP_TYPE_PCF )
   float tent5(sampler2DShadow m,vec3 c,float n){ vec2 p=c.xy*n, b=floor(p+.5), s=p+.5-b; b=(b-.5)/n; float i=1./n;
     vec3 wx=vec3(4.-3.*s.x,7.,1.+3.*s.x), wy=vec3(4.-3.*s.y,7.,1.+3.*s.y), x=vec3((3.-2.*s.x)/wx.x-2.,(3.+s.x)/7.,s.x/wx.z+2.)*i+b.x, y=vec3((3.-2.*s.y)/wy.x-2.,(3.+s.y)/7.,s.y/wy.z+2.)*i+b.y;
