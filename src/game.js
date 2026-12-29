@@ -4,7 +4,7 @@ import { Sky } from './render/sky.js';
 import { buildWorld } from './render/world.js';
 import { buildCar, deformCar, LIVERIES } from './render/carmesh.js';
 import { Skids, Rain, Debris, LineRibbon } from './render/effects.js';
-import { Particles, emitEffects, emitSparks, emitPop } from './render/particles.js';
+import { Particles, emitEffects, emitSparks, emitPop, emitImpact } from './render/particles.js';
 import { PitCrew } from './render/crew.js';
 import { drawDash } from './render/car/cockpit.js';
 import { buildTrack, groundHeight, SURF } from './sim/track.js';
@@ -87,7 +87,7 @@ export class Game {
       this.sky = new Sky(s, this.r, q);
       this.sky.onThunder = (d) => this.sound.thunder?.(d);
       this.world = buildWorld(this.track, s, q, this.r);
-      this.fx = new Particles(s, q.parts);
+      this.fx = new Particles(s, q.parts, q.level);
       this.skids = new Skids(s, q.skids);
       this.rain = new Rain(s, q.rain);
       this.debris = new Debris(s, this.track, this.world);
@@ -124,6 +124,7 @@ export class Game {
       this.ghostM = null;
     }
     this.world.dispose();
+    this.fx.dispose();
     this.sky.rt?.dispose();
     this.scene = null;
     this.lights = null;
@@ -154,8 +155,7 @@ export class Game {
     U.uWet.value = w.wetness;
     U.uRain.value = w.rain;
     this.sky.apply(w, force);
-    this.fx.mat.uniforms.uLight.value =
-      clamp(0.35 + this.sky.hemi.intensity * 0.35 + this.sky.sun.intensity * 0.12, 0.2, 1.1) * (w.tod === 'night' ? 0.4 : 1);
+    this.fx.light(this.sky);
   }
   makeTv() {
     const t = this.track,
@@ -393,6 +393,12 @@ export class Game {
       this.sky.update(0, this.v[0].copy(this.model.root.position));
     }
     this.r.render(this.scene, this.cam);
+    if (this.fx?.any) {
+      // soft smoke goes over the finished picture (post.js will take this over)
+      this.r.autoClear = false;
+      this.r.render(this.fx.scene, this.cam);
+      this.r.autoClear = true;
+    }
   }
   menu(dt) {
     this.menuT += dt;
@@ -436,7 +442,7 @@ export class Game {
     this.after(dt, this.v[2].set(0, 0, 0), m.root.position);
     this.crew.update(dt, null);
     this.crew.g.visible = false;
-    this.fx.update(dt, 0, 0);
+    this.fx.update(dt, 0, 0, this.cam);
   }
   drive(dt, input) {
     const S = this.ses,
@@ -520,7 +526,7 @@ export class Game {
     this.view(dt, input, c.pos, q, c.vel, c.loc, c);
     this.after(dt, this.v[4].set(...c.vel), m.root.position);
     this.debris.update(dt);
-    this.fx.update(dt, this.weather.windX * 0.5, this.weather.windZ * 0.5);
+    this.fx.update(dt, this.weather.windX * 0.5, this.weather.windZ * 0.5, this.cam, CAMS[this.camI][0] === 'cockpit');
     const cam = CAMS[this.camI][0];
     const pt = S.pit;
     this.sound.update(c, {
@@ -601,7 +607,7 @@ export class Game {
         this.sound.impact(e.g);
         this.shake = Math.min(1.4, this.shake + e.g * 0.05);
         const hard = e.g > 3;
-        if (e.wall !== 1) emitSparks(this, e.x, e.y, e.z, Math.min(40, 4 + e.g * 1.5), 1);
+        emitImpact(this, e, c.vel);
         if (hard) {
           const cols = [this.model.M.solid, this.model.M.carbon, this.model.M.acc];
           for (let k = 0; k < Math.min(14, e.g * 0.5); k++)
@@ -613,24 +619,6 @@ export class Game {
               1 + Math.random() * 5,
               c.vel[2] * 0.5 + e.nz * 4 * Math.random() + (Math.random() - 0.5) * 6,
               cols[k % 3],
-            );
-          for (let k = 0; k < 6; k++)
-            this.fx.add(
-              e.x,
-              e.y,
-              e.z,
-              e.nx * 2 + Math.random() - 0.5,
-              1,
-              e.nz * 2 + Math.random() - 0.5,
-              0.5,
-              2.4,
-              1.4,
-              0.55,
-              0.53,
-              0.5,
-              0.3,
-              1.5,
-              -0.2,
             );
         }
         this.lastImpact = { g: e.g, t: this.rec.t };
@@ -1025,7 +1013,7 @@ export class Game {
     this.view(dt, { look: 0, mode: 'pad' }, pos, q, vel, this.rl, null);
     this.after(dt, this.v[4].set(...vel), m.root.position);
     this.debris.update(dt);
-    this.fx.update(dt, this.weather.windX * 0.5, this.weather.windZ * 0.5);
+    this.fx.update(dt, this.weather.windX * 0.5, this.weather.windZ * 0.5, this.cam, CAMS[this.camI][0] === 'cockpit');
     if (this.ghostM) this.ghostM.root.visible = false;
   }
 }
