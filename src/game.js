@@ -1,6 +1,7 @@
 // Ties the simulation to the picture: scene, cameras, effects, ghosts, replay.
 import { THREE, U, clamp, smooth } from './render/shared.js';
 import { Sky } from './render/sky.js';
+import { Post, makeRenderer } from './render/post.js';
 import { buildWorld } from './render/world.js';
 import { buildCar, deformCar, LIVERIES } from './render/carmesh.js';
 import { Skids, Rain, Debris, LineRibbon } from './render/effects.js';
@@ -39,11 +40,12 @@ export class Game {
     this.sound = sound;
     this.ffb = ffb;
     this.mobile = matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) < 900;
-    const r = (this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }));
-    r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.02;
-    r.shadowMap.enabled = true;
-    r.shadowMap.type = THREE.PCFShadowMap;
+    this.r = makeRenderer(this.q.level, { canvas });
+    this.post = new Post(this.r, this.q.level);
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.post.restore();
+      this.sky?.restore();
+    });
     this.cam = new THREE.PerspectiveCamera(60, 1, 0.05, 5200);
     this.state = 'menu';
     this.acc = 0;
@@ -67,8 +69,8 @@ export class Game {
   resize() {
     const w = innerWidth,
       h = innerHeight;
-    this.r.setPixelRatio(Math.min(devicePixelRatio || 1, this.q.pr) * this.scale);
-    this.r.setSize(w, h, false);
+    this.post.set(this.q.level);
+    this.post.size(w, h, Math.min(devicePixelRatio || 1, this.q.pr), this.scale);
     this.cam.aspect = w / h;
     this.cam.updateProjectionMatrix();
   }
@@ -124,7 +126,7 @@ export class Game {
       this.ghostM = null;
     }
     this.world.dispose();
-    this.sky.rt?.dispose();
+    this.sky.dispose();
     this.scene = null;
     this.lights = null;
   }
@@ -409,7 +411,7 @@ export class Game {
     if (this.state === 'paused') {
       this.sky.update(0, this.v[0].copy(this.model.root.position));
     }
-    this.r.render(this.scene, this.cam);
+    this.post.render(this.scene, this.cam, this.fx);
   }
   menu(dt) {
     this.menuT += dt;
