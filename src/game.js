@@ -98,10 +98,10 @@ export class Game {
       this.ghostK = null;
       this.lineK = null;
       this.crew = new PitCrew(this.world, this.track, LIVERIES.find((l) => l.id === sel.livery) || LIVERIES[0]);
-      this.world.dress?.(LIVERIES.find((l) => l.id === sel.livery) || LIVERIES[0], sel.number); // the board over your garage
     }
     if (carK !== this.carK) {
       this.carK = carK;
+      this.world.dress?.(LIVERIES.find((l) => l.id === sel.livery) || LIVERIES[0], sel.number); // the board over your garage
       if (this.model) {
         this.scene.remove(this.model.root, this.model.blob);
         this.model.dispose();
