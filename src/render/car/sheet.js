@@ -177,7 +177,8 @@ export function paintMap(id) {
     h,
     parts,
     panels,
-    holes: [],
+    // the end of the tub lies under the engine cover but shares its rows: no words there
+    holes: open ? [0, 744].map((y) => [[X(-0.82), y], [X(-0.48), y], [X(-0.48), y + 280], [X(-0.82), y + 280]]) : [], // prettier-ignore
     X,
     side: (z, y, s = 1) => look(1, z, y, s),
     top: (z, x, s = x < 0 ? -1 : 1) => look(0, z, Math.abs(x), s),
