@@ -596,7 +596,7 @@ export function buildCar(spec, opt = {}) {
     formulaCockpit({ out, M, spec, interior });
   }
 
-  driverAndWheel({ out, M, body, interior, open });
+  driverAndWheel({ out, M, body, interior, open, level: opt.level || 0 });
   // wheels
   for (let i = 0; i < 4; i++) {
     const fr = i < 2,
