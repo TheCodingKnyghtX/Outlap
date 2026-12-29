@@ -228,7 +228,7 @@ export function layStreets(ctx, plan, kitFor, farKit) {
     );
     if (pending.length) pending[pending.length - 1].followed = false;
   }
-  let col = null;
+  let last = {};
   for (const o of pending) {
     const { p, st, s, sg } = o,
       k = kitFor(s);
@@ -240,13 +240,14 @@ export function layStreets(ctx, plan, kitFor, farKit) {
       end = !o.followed;
     const openL = sg > 0 ? end : start,
       openR = sg > 0 ? start : end;
-    col = house(k, R, p.W, p.D, st, {
+    last = house(k, R, p.W, p.D, st, {
       level: q.level,
       openL,
       openR,
-      last: col,
+      last: last.col,
+      lastFloors: last.floors,
       advert: (openL || openR) && R() < 0.4 ? advert++ : undefined,
-    }).col;
+    });
     stats.near++;
   }
   // rows behind, up the hill

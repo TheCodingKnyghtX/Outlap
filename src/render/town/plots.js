@@ -8,8 +8,8 @@ const SLATE = ['#77838b', '#6a747b', '#838a8c'],
 // weights: repeat an entry to make it likelier
 export const DISTRICTS = {
   exchange: {
-    floors: [3, 4],
-    width: [8.5, 12.5],
+    floors: [3, 3, 4],
+    width: [8, 13.5],
     walls: [
       [T.ashlar, ['#e6dcc2', '#d9d2bf', '#e9e0ca', '#cfcabb']],
       [T.stucco, ['#eee3c8', '#dfd8c6', '#c8d2ce', '#e7cfae']],
@@ -25,8 +25,8 @@ export const DISTRICTS = {
     yards: [7],
   },
   customs: {
-    floors: [2, 4],
-    width: [6.5, 10],
+    floors: [2, 3, 3, 4],
+    width: [5.6, 10.8],
     walls: [
       [T.ashlar, ['#c9c9c4', '#b9bdbd', '#d3cfc4']],
       [T.stucco, ['#ecdfbf', '#c7d5d2', '#e3b48c', '#efe9da', '#a9bfc0']],
@@ -43,8 +43,8 @@ export const DISTRICTS = {
     yards: [4, 1],
   },
   ropewalk: {
-    floors: [2, 3],
-    width: [9, 14],
+    floors: [1, 2, 2, 3],
+    width: [7.5, 15],
     walls: [
       [T.brick, ['#ffffff', '#efe0d4', '#ddc8bc', '#f3d9c0']],
       [T.brick, ['#ffffff', '#e2cfc6']],
@@ -61,8 +61,8 @@ export const DISTRICTS = {
     yards: [3, 13, 6, 3, 11],
   },
   point: {
-    floors: [1, 2],
-    width: [6.5, 9.5],
+    floors: [1, 1, 2, 2],
+    width: [6, 10.5],
     walls: [
       [T.stucco, ['#f7f4ea', '#f3efe3', '#efe9d8', '#f2e4cf']],
       [T.rubble, ['#f4f0e6', '#d8d0c0']],
@@ -71,38 +71,38 @@ export const DISTRICTS = {
     tiles: SLATE,
     ground: ['door'],
     upper: ['shutters', 'plain', 'boxes'],
-    trim: ['#1f6577', '#f1ece0', '#a5341f', '#2f5d4a', '#e0a83e'],
+    trim: ['#1f6577', '#f1ece0', '#a5341f', '#2f5d4a', '#c4a05c'],
     wins: [1, 2, 4, 5],
     gap: 0.4,
     shops: [17, 18, 8],
     yards: [18],
   },
   boatyard: {
-    floors: [2, 3],
-    width: [6, 10.5],
+    floors: [1, 2, 2, 3],
+    width: [5.5, 11.5],
     walls: [
       [T.tarred, ['#4a4744', '#55504a', '#3f4244']],
-      [T.boards, ['#a8402e', '#e6e0d0', '#5b7f84', '#d9a441']],
+      [T.boards, ['#984c3c', '#e6e0d0', '#5b7f84', '#cba860']],
       [T.tin, ['#b9c9c2', '#c9c3b2', '#8fa9ad']],
     ],
     roofs: ['street', 'street', 'street', 'side', 'saw'],
     tiles: ['#6a747b', '#7f8a8c', '#8a5a48'],
     ground: ['gate', 'gate', 'garage', 'door'],
     upper: ['hoist', 'hoist', 'works', 'plain'],
-    trim: ['#f1ece0', '#e0b23a', '#d7e0dc'],
+    trim: ['#f1ece0', '#cfae5a', '#d7e0dc'],
     wins: [10, 11, 0, 1],
     gap: 0.3,
     shops: [2, 18, 11],
     yards: [2, 5, 11, 18, 2],
   },
   quay: {
-    floors: [3, 4],
-    width: [5.6, 8.2],
+    floors: [2, 3, 3, 4, 4],
+    width: [4.9, 9.2],
     walls: [
-      [T.stucco, ['#cf5b3f', '#e3aa3c', '#2f6c80', '#eee2c6', '#8fb09c', '#df9070', '#f3eee1', '#5d8ea6', '#c7a873', '#a63d2f']],
-      [T.stucco, ['#e3aa3c', '#f3eee1', '#2f6c80', '#cf5b3f', '#8fb09c']],
+      [T.stucco, ['#bd6c55', '#d8b469', '#437484', '#eee2c6', '#94ae9d', '#d69a80', '#f3eee1', '#6d93a5', '#c7a873', '#96493d']],
+      [T.stucco, ['#d8b469', '#f3eee1', '#437484', '#bd6c55', '#94ae9d']],
       [T.brick, ['#ffffff', '#ecd9cc']],
-      [T.boards, ['#f1ece0', '#6f99a6', '#e0b25a']],
+      [T.boards, ['#f1ece0', '#7d9da6', '#d6bd85']],
     ],
     roofs: ['street', 'stepped', 'bell', 'street', 'stepped', 'side', 'hood'],
     tiles: [...CLAY, ...CLAY, '#77838b'],
@@ -115,10 +115,10 @@ export const DISTRICTS = {
     yards: [4, 1, 2, 18, 12],
   },
   market: {
-    floors: [2, 3],
-    width: [6, 8.5],
+    floors: [2, 2, 3],
+    width: [5.4, 9.6],
     walls: [
-      [T.stucco, ['#dfe6e2', '#e9cfa8', '#9fc0c2', '#d9785a', '#f1ece0']],
+      [T.stucco, ['#dfe6e2', '#e9cfa8', '#9fc0c2', '#cc8369', '#f1ece0']],
       [T.brick, ['#ffffff', '#ead6c8']],
     ],
     roofs: ['side', 'street', 'hip', 'side'],
@@ -132,8 +132,8 @@ export const DISTRICTS = {
     yards: [12],
   },
   tollgate: {
-    floors: [2, 3],
-    width: [5.6, 8.4],
+    floors: [1, 2, 2, 3],
+    width: [5, 9.6],
     walls: [
       [T.rubble, ['#efe0c0', '#e3d3b4', '#d8cbb2']],
       [T.stucco, ['#efe0bd', '#e2b98f', '#d9cdb0', '#c98f6a']],
@@ -162,6 +162,12 @@ const AWN = [
 ];
 const pick = (R, a) => a[Math.floor(R() * a.length)],
   between = (R, a) => a[0] + R() * (a[1] - a[0]);
+// low houses between tall ones: rarely two the same height side by side
+const rhythm = (R, st, last) => {
+  let f = pick(R, st.floors);
+  for (let i = 0; i < 3 && f === last; i++) f = pick(R, st.floors);
+  return f;
+};
 // names are used in turn, so a street does not have three bakeries side by side
 const turn = (st, key) => {
   const n = (st[key + 'N'] = (st[key + 'N'] || 0) + 1);
@@ -509,20 +515,21 @@ export function house(k, R, W, D, st, o) {
   for (let i = 0; i < 6 && col === o.last; i++) col = pick(R, cols);
   const trim = pick(R, st.trim),
     ind = st.wins[0] === 10,
-    floors = o.floors || st.floors[0] + Math.floor(R() * (st.floors[1] - st.floors[0] + 1)),
+    floors = o.floors || rhythm(R, st, o.lastFloors),
+    lift = R() * 0.45, // no two eaves quite level
     type = o.roof || pick(R, st.roofs),
     clay = pick(R, st.tiles),
     rl = clay[1] > 'a' || /^#(b8|c8|d2|9a)/.test(clay) ? T.pantile : layer === T.tin ? T.tin : T.slate,
     ground = pick(R, st.ground),
     upper = pick(R, st.upper),
     dep = hi ? 0.2 : 0,
-    gh = ground === 'gate' || ground === 'arcade' ? 3.9 : ground === 'door' ? 3.1 : 3.7,
+    gh = (ground === 'gate' || ground === 'arcade' ? 3.9 : ground === 'door' ? 3.1 : 3.7) + (ground === 'door' ? lift * 0.5 : 0),
     bays = Math.max(2, Math.round(W / (ind ? 2.9 : 2.55))),
     bw = W / bays,
     nWin = pick(R, st.wins),
     ww = Math.min(bw * 0.56, ind ? 1.7 : 1.15),
     hs = [gh];
-  for (let i = 1; i < floors; i++) hs.push(3.15 - i * 0.12 + (ind ? 0.3 : 0));
+  for (let i = 1; i < floors; i++) hs.push(3 - i * 0.12 + lift + (ind ? 0.3 : 0));
   const H = hs.reduce((a, b) => a + b, 0),
     x0 = -W / 2,
     x1 = W / 2;
@@ -807,7 +814,7 @@ export function house(k, R, W, D, st, o) {
       hi ? 3 : 0,
     );
   }
-  return { col, H, top };
+  return { col, H, top, floors };
 }
 function shutters(k, w, c) {
   const sw = (w.x1 - w.x0) * 0.48;

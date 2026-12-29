@@ -719,10 +719,7 @@ export function townMaterial(q) {
       )
       .replace('#include <color_fragment>', '')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(vTk.y*(1.-.35*uWet),.07,tM);')
-      .replace(
-        '#include <emissivemap_fragment>',
-        'totalEmissiveRadiance+=vTglow*tM*(uNight*(dot(tT.rgb,vec3(.3,.6,.1))*3.2+(vTk.x<17.5?.22:0.)));',
-      );
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=vTglow*tM*uNight*(tT.rgb*2.3+(vTk.x<17.5||vTk.x>19.5?.13:0.));');
   };
   return m;
 }
