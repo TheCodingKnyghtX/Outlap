@@ -300,6 +300,9 @@ export function paintSuit(g, W, L, number = '27') {
   });
 }
 
+// vertex alpha of parts that change while the game runs
+export const TAG = { bandOld: 0, bandNew: 40, red: 80, amber: 120, green: 160 };
+
 // creases of heavy cloth as a tileable normal map
 function foldMap(n = 256) {
   let seed = 5;
@@ -364,6 +367,8 @@ export class SuitKit {
     const size = [512, 1024, 1536, 1536][clamp(level, 0, 3)];
     this.tex = canvasTex(size, size, () => {}, { aniso: 4 });
     this.fold = level > 0 ? foldMap() : null;
+    this.band = [new THREE.Color('#d8291f'), new THREE.Color('#f2c417')]; // compound rings: wheels coming off, wheels going on
+    this.lamp = new THREE.Vector3(); // release light: red, amber, green, 0 to 1
     this.mat = new THREE.MeshStandardMaterial({ map: this.tex, vertexColors: true, roughness: 1, metalness: 1 });
     if (this.fold) {
       this.mat.normalMap = this.fold;
@@ -371,19 +376,22 @@ export class SuitKit {
     }
     this.mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, U);
+      s.uniforms.uBand = { value: this.band };
+      s.uniforms.uLamp = { value: this.lamp };
       s.uniforms.uTapeNight = U.uNight; // own name, so it never clashes with what the shared light code declares
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec4 surf;\nvarying vec4 vSurf;')
         .replace('#include <uv_vertex>', '#include <uv_vertex>\nvSurf = surf;');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec4 vSurf;\nuniform float uTapeNight;')
+        .replace('#include <common>', '#include <common>\nvarying vec4 vSurf;\nuniform float uTapeNight;\nuniform vec3 uBand[2];\nuniform vec3 uLamp;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\nfloat tag = floor(vColor.a * 6.375 + 0.5), lampK = 0.0;\nif (tag < 0.5) diffuseColor.rgb = uBand[0];\nelse if (tag < 1.5) diffuseColor.rgb = uBand[1];\nelse if (tag < 4.5) lampK = tag < 2.5 ? uLamp.x : tag < 3.5 ? uLamp.y : uLamp.z;')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurf.x;')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;')
         .replace('#include <normal_fragment_maps>', '#ifdef USE_NORMALMAP_TANGENTSPACE\nvec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;\nmapN.xy *= normalScale * vSurf.w;\nnormal = normalize(tbn * mapN);\n#endif')
         // lamps glow; reflective tape sends light back to the camera after dark
         .replace(
           '#include <emissivemap_fragment>',
-          'totalEmissiveRadiance += diffuseColor.rgb * vSurf.z * 8.0;\nfloat tapeK = 1.0 - smoothstep(0.5, 0.9, sampledDiffuseColor.a);\ntotalEmissiveRadiance += vec3(0.62, 0.66, 0.68) * tapeK * uTapeNight * pow(saturate(dot(normal, normalize(vViewPosition))), 1.5);',
+          'totalEmissiveRadiance += diffuseColor.rgb * (vSurf.z + lampK) * 8.0;\nfloat tapeK = 1.0 - smoothstep(0.5, 0.9, sampledDiffuseColor.a);\ntotalEmissiveRadiance += vec3(0.62, 0.66, 0.68) * tapeK * uTapeNight * pow(saturate(dot(normal, normalize(vViewPosition))), 1.5);',
         ); // prettier-ignore
     };
   }

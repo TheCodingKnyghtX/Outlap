@@ -162,13 +162,14 @@ export class Person {
     this.x = this.z = this.yaw = this.vx = this.vz = this.tx = this.tz = this.tyaw = 0;
     this.pace = 1.4;
     this.turnTo = true; // face the way they run
+    this.flow = false; // passing through, do not slow down
     this.ph = seed * 0.37;
     this.t = seed * 1.7;
     this.feet = [foot(), foot()];
     this.lean = 0;
     this.look = { x: 0, y: 1.4, z: 9, w: 0, now: 0 };
     // a hand on a thing: palm position, handle direction, knuckle direction, and how much of it counts (now follows w)
-    this.grab = [0, 1].map(() => ({ x: 0, y: 0, z: 0, gx: 0, gy: 1, gz: 0, ax: 0, ay: 0, az: 1, w: 0, now: 0, rate: 7 }));
+    this.grab = [0, 1].map(() => ({ x: 0, y: 0, z: 0, gx: 0, gy: 1, gz: 0, ax: 0, ay: 0, az: 1, w: 0, now: 0, rate: 7, c: 1 }));
     this.speed = 0;
   }
   place(x, z, yaw) {
@@ -237,7 +238,7 @@ export class Person {
     const dx = this.tx - this.x,
       dz = this.tz - this.z,
       far = Math.hypot(dx, dz),
-      want = far < 0.015 ? 0 : Math.min(this.pace, Math.sqrt(10 * far)),
+      want = far < 0.015 ? 0 : this.flow ? this.pace : Math.min(this.pace, Math.sqrt(10 * far)),
       wx = far > 0 ? (dx / far) * want : 0,
       wz = far > 0 ? (dz / far) * want : 0,
       ex = wx - this.vx,
@@ -607,7 +608,7 @@ export class Person {
     const kx = M[fa] * M[ha] + M[fa + 1] * M[ha + 1] + M[fa + 2] * M[ha + 2],
       m = kx < -0.6 ? 0.25 : 0.55;
     hang(M, fa, -M[fa + 3], -M[fa + 4], -M[fa + 5], M[fa] + M[ha] * m, M[fa + 1] + M[ha + 1] * m, M[fa + 2] + M[ha + 2] * m);
-    const cu = mix(q[o + CU], 1, w),
+    const cu = mix(q[o + CU], g.c, w),
       f1 = (B.f1 + k * ARM) * 12,
       f2 = (B.f2 + k * ARM) * 12;
     turn(M, f1, M, ha, 0, 0, -sd * (0.12 + cu * 1.2));

@@ -7,7 +7,7 @@ import { pathToFileURL } from 'url';
 import path from 'path';
 const root = path.resolve(import.meta.dirname, '../..');
 globalThis.document = { createElement: () => ({ getContext: () => new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => ({ addColorStop() {} })), set: (t, k, v) => ((t[k] = v), true) }), style: {} }) };
-buildSync({ stdin: { contents: `export * from './src/render/crew/figure.js'; export * from './src/render/crew/rig.js'; export * from './src/render/crew/cast.js'; export * from './src/render/crew/poses.js'; export * from './src/render/crew/suit.js'; export * as extra from './src/render/crew.js';`, resolveDir: root }, bundle: true, format: 'esm', outfile: '/tmp/crew_preview_bundle.mjs', logLevel: 'error', external: [] });
+buildSync({ stdin: { contents: `export * from './src/render/crew/figure.js'; export * from './src/render/crew/rig.js'; export * from './src/render/crew/cast.js'; export * from './src/render/crew/poses.js'; export * from './src/render/crew/suit.js'; export { PitCrew } from './src/render/crew.js'; export { buildCar, LIVERIES } from './src/render/carmesh.js'; export { CARS } from './src/sim/cars.js'; export { THREE } from './src/render/shared.js';`, resolveDir: root }, bundle: true, format: 'esm', outfile: '/tmp/crew_preview_bundle.mjs', logLevel: 'error', external: [] });
 const C = await import('/tmp/crew_preview_bundle.mjs?' + Date.now());
 const scene = (await import(pathToFileURL(path.resolve(process.argv[2])))).default, out = process.argv[3] || '/tmp/preview.png';
 const [W, H] = scene.size || [1100, 620], SS = 2, w = W * SS, h = H * SS;
@@ -27,6 +27,21 @@ const pick = (u, v) => {
 const img = new Float32Array(w * h * 3), Z = new Float32Array(w * h);
 const views = scene.views, cols = scene.cols || views.length, rows = Math.ceil(views.length / cols), vw = Math.floor(w / cols), vh = Math.floor(h / rows);
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], norm = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); };
+function solids(o, proj, X0, Y0, eye) {
+  const g = o.geometry, P = g.attributes.position, I = g.index, n = I ? I.count : P.count, mt = Array.isArray(o.material) ? o.material[0] : o.material, col = mt.map && !mt.isMeshBasicMaterial ? rgb('#1b5870') : [mt.color?.r ?? 0.5, mt.color?.g ?? 0.5, mt.color?.b ?? 0.5];
+  if (mt.transparent && mt.opacity < 0.9 || mt.isMeshBasicMaterial) return;
+  const e = o.matrixWorld.elements, q = [], w3 = [];
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), p = [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]]; w3.push(p); q.push(proj(p)); }
+  for (let t = 0; t < n; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => (I ? I.array[t + k] : t + k)), A = q[a], B = q[b], C2 = q[c], ar = (B[0] - A[0]) * (C2[1] - A[1]) - (B[1] - A[1]) * (C2[0] - A[0]);
+    if (Math.abs(ar) < 1e-6 || A[2] < 0.05 || B[2] < 0.05 || C2[2] < 0.05 || (ar > 0 && mt.side !== 2)) continue;
+    const nn = norm(cross(sub(w3[b], w3[a]), sub(w3[c], w3[a]))), sg = dot(nn, sub(eye, w3[a])) < 0 ? -1 : 1, df = Math.max(0, sg * dot(nn, SUN)) * 1.5 + 0.35 + 0.2 * sg * nn[1];
+    for (let y = Math.max(Y0, Math.floor(Math.min(A[1], B[1], C2[1]))); y <= Math.min(Y0 + vh - 1, Math.ceil(Math.max(A[1], B[1], C2[1]))); y++) for (let x = Math.max(X0, Math.floor(Math.min(A[0], B[0], C2[0]))); x <= Math.min(X0 + vw - 1, Math.ceil(Math.max(A[0], B[0], C2[0]))); x++) {
+      const w0 = ((B[0] - x) * (C2[1] - y) - (B[1] - y) * (C2[0] - x)) / ar, w1 = ((C2[0] - x) * (A[1] - y) - (C2[1] - y) * (A[0] - x)) / ar, w2 = 1 - w0 - w1; if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+      const z = w0 * A[2] + w1 * B[2] + w2 * C2[2], k = y * w + x; if (z > Z[k]) continue; Z[k] = z; for (let i = 0; i < 3; i++) img[k * 3 + i] = col[i] * df;
+    }
+  }
+}
 const SUN = norm([0.45, 0.75, 0.5]);
 Z.fill(1e9);
 views.forEach((V, vi) => {
@@ -37,7 +52,10 @@ views.forEach((V, vi) => {
     if (d[1] < -1e-4) { const t = -V.eye[1] / d[1], px = V.eye[0] + d[0] * t, pz = V.eye[2] + d[2] * t, g = (((px % 0.5) + 0.5) % 0.5 < 0.012 || ((pz % 0.5) + 0.5) % 0.5 < 0.012) && t < 14 ? 0.72 : 1; c = [0.16 * g, 0.165 * g, 0.17 * g]; Z[(Y0 + y) * w + X0 + x] = t; }
     img.set(c, o);
   }
-  for (const m of meshes) {
+  for (const m0 of meshes) {
+    let m = m0;
+    if (m0.object) { m0.object.updateMatrixWorld(true); m0.object.traverse((o) => { let v = o; while (v && v.visible) v = v.parent; if (o.isMesh && !v && !o.isSkinnedMesh) solids(o, proj, X0, Y0, V.eye); }); continue; }
+    if (m.visible === false) continue;
     const g = m.geometry, P = g.attributes.position.array, N = g.attributes.normal.array, T = g.attributes.uv.array, A = g.attributes.color.array, K = g.attributes.surf.array, SI = g.attributes.skinIndex.array, SW = g.attributes.skinWeight.array, B = m.skeleton.boneMatrices, n = P.length / 3, S = new Float32Array(n * 3), Q = new Float32Array(n * 3), NN = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
       const p = [0, 0, 0], q = [0, 0, 0];

@@ -68,6 +68,8 @@ export class Clay {
     this.SW = [];
     this.I = [];
     this.base = 0; // first bone of the person or thing being added
+    this.tag = 255; // see TAG in suit.js: parts whose colour or glow changes while the game runs
+    this.G = [];
   }
   get count() {
     return this.P.length / 3;
@@ -81,6 +83,7 @@ export class Clay {
     this.A.push(ao, ao, ao);
     this.SI.push(this.base + b0, this.base + b1, 0, 0);
     this.SW.push(1 - w, w, 0, 0);
+    this.G.push(this.tag);
   }
   // smooth normals over the triangles added since index i0; pairs lists vertices that are one point
   normals(i0, pairs = []) {
@@ -186,6 +189,30 @@ export class Clay {
     for (let i = 0; i < (ix ? ix.count : p.count); i++) this.I.push(v0 + (ix ? ix.array[i] : i));
     g.dispose();
   }
+  // the same body again on other bones
+  again(from, to, i0, i1, bones) {
+    const d = this.count - from;
+    for (const [k, n] of [['P', 3], ['N', 3], ['T', 2], ['T1', 2], ['K', 4], ['A', 3], ['SW', 4], ['G', 1]]) for (let i = from * n; i < to * n; i++) this[k].push(this[k][i]); // prettier-ignore
+    for (let i = from * 4; i < to * 4; i++) this.SI.push(i % 4 < 2 ? this.SI[i] + bones : 0);
+    for (let i = i0; i < i1; i++) this.I.push(this.I[i] + d);
+  }
+  // a hose: one ring per bone, bones follow each other along local Y
+  hose(first, n, r, uv, k, seg) {
+    const v0 = this.count;
+    for (let j = 0; j < n; j++)
+      for (let q = 0; q <= seg; q++) {
+        const t = (q / seg) * Math.PI * 2,
+          c = Math.cos(t),
+          s = Math.sin(t);
+        this.vert([c * r, 0, s * r], uv[0], uv[1], 0, 0, k, 1, first + j, first + j, 0);
+        this.N.splice(-3, 3, c, 0, s);
+        if (j < n - 1 && q < seg) {
+          const a = v0 + j * (seg + 1) + q,
+            b = a + seg + 1;
+          this.I.push(a, b, a + 1, a + 1, b, b + 1);
+        }
+      }
+  }
   geometry() {
     const g = new THREE.BufferGeometry(),
       n = this.count,
@@ -205,7 +232,7 @@ export class Clay {
       W[i * 4] = 255 - W[i * 4 + 1];
       for (let k = 0; k < 4; k++) K[i * 4 + k] = clamp(this.K[i * 4 + k], 0, 1) * 255;
       for (let k = 0; k < 3; k++) A[i * 4 + k] = clamp(this.A[i * 3 + k], 0, 1) * 255;
-      A[i * 4 + 3] = 255;
+      A[i * 4 + 3] = this.G[i];
     }
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.P, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(N, 4, true));
