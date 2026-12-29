@@ -101,7 +101,8 @@ export class Puffs {
           vD = vec4(aQ.z * smoothstep(uNear.x, uNear.y, z - aP.w * .35), aQ.w, z, aC.w);
           // where the puff sits in the trail: outside towards the sun is bright, the far side and the underside are not
           float side = dot(aN.xyz, uSunDir);
-          vS = vec3(mix(.45, 1.1, smoothstep(-.9, .7, side)), mix(.55, 1.08, smoothstep(-.8, .6, aN.y)), aV.w);
+          vS = vec3(mix(.45, 1.1, smoothstep(-.9, .7, side)), mix(.6, 1.08, smoothstep(-.1, 1.5, vW.y - aC.w)), aV.w);
+          vS.x *= mix(.72, 1.06, smoothstep(-.1, 1.4, vW.y - aC.w));
           // light that comes through the smoke when looking towards the sun
           vec3 e = normalize(vW - cameraPosition);
           vS.x *= .86 + .75 * pow(max(dot(e, uSunDir), 0.), 5.);
@@ -119,16 +120,19 @@ export class Puffs {
         uniform vec3 uSunCol, uSkyCol, uGndCol, uFogCol; uniform vec2 uFxRes; uniform float uTime, uFogDen, uDepthOn;
         varying vec2 vT; varying vec3 vL, vU, vW, vC; varying vec4 vD; varying vec3 vS, vE;
         // lit from direction l; part of the light is even, or every puff would stand out as its own ball
-        float six(vec3 l, vec3 a, vec3 b){ vec3 p = max(l, 0.), n = max(-l, 0.); return .3 + .64 * (dot(p * p, a) + dot(n * n, b)); }
+        float six(vec3 l, vec3 a, vec3 b){ vec3 p = max(l, 0.), n = max(-l, 0.); return .42 + .46 * (dot(p * p, a) + dot(n * n, b)); }
         void main(){
           vec4 a = texture2D(tA, vT);
           float d = a.a;
           #ifdef FINE
             // read in world space, so the torn edges run on from one puff into the next
-            float n = texture(tN, vW * .23 + vec3(0., -uTime * .06, 0.)).r * .65 + texture(tN, vW * .61 + vec3(uTime * .04, 0., 0.)).r * .35;
-            d += (n - .5) * (.5 + .45 * vD.y) * smoothstep(0., .3, d);
+            float n = texture(tN, vW * .21 + vec3(0., -uTime * .06, 0.)).r;
+            n = n * .5 + texture(tN, vW * .63 + n * .3 + vec3(uTime * .04, 0., 0.)).r * .3 + texture(tN, vW * 1.9 + n * .5).r * .2;
+            float w = .42 + .5 * vD.y;
+            d = d * (1. + w) - (1. - n) * w;
           #endif
-          float al = smoothstep(vD.y * .5, vD.y * .5 + vS.z, d) * vD.x;
+          d = max(d, 0.); d *= .45 + .55 * d; // a long thin rim instead of an outline
+          float al = smoothstep(vD.y * .3, vD.y * .3 + vS.z, d) * vD.x;
           al *= smoothstep(-.02, .3, vW.y - vD.w);
           if (al < .004) discard;
           vec4 b = texture2D(tB, vT);
@@ -211,6 +215,7 @@ export class Puffs {
       fy = -e[9],
       fz = -e[10],
       th = Math.tan((cam.fov * Math.PI) / 360),
+      wide = th * cam.aspect,
       cover = Math.PI / (4 * th * th * cam.aspect),
       hurry = this.thin < 0.7 ? 1 + (0.7 - this.thin) * 1.5 : 1;
     let m = 0,
@@ -271,7 +276,8 @@ export class Puffs {
       key[i] = q;
       cnt[q + 1]++;
       ord[m++] = i;
-      if (d > 0.5) area += Math.min(1, ((s * s) / (d * d)) * cover);
+      // only what is really in the picture counts towards the limit
+      if (d > 0.5 && Math.abs((x - cx) * e[0] + (y - cy) * e[1] + (z - cz) * e[2]) < d * wide + s) area += Math.min(1, ((s * s) / (d * d)) * cover);
     }
     for (let i = 0; i < 256; i++) cnt[i + 1] += cnt[i];
     const O = this.ib.array;
@@ -331,4 +337,4 @@ export class Puffs {
   }
 }
 // how many whole screens of puffs may lie on top of each other, by quality level
-const LIMIT = [3, 6, 10, 14];
+const LIMIT = [5, 7, 10, 14];

@@ -16,6 +16,8 @@ const CASES = {
   pop: [{ tod: 'evening' }, { v: 30, pop: 1 }, [[2.6, 1.1, -5.4], [0, 0.4, -2], 34]],
 };
 export default { page: 'studio', size: [900, 500], run: async (p, shot, o) => {
+  // the phone path draws straight to the canvas, so it needs its own page
+  if (o.level === 0) { await p.goto(p.url().split('?')[0] + '?level=0'); await p.waitForFunction(() => window.studioReady); }
   const pick = o.only ? String(o.only).split(',') : Object.keys(CASES); let last = '', n = 0;
   for (const k of pick) {
     const [w, s, v] = CASES[k], g = JSON.stringify(w) + (s.car || 'gt');

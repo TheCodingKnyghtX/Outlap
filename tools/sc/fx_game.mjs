@@ -9,4 +9,4 @@ const CASES = {
   spin: async (p, shot) => { await go(p, { car: 'gt', track: 'kestrel', tod: 'evening' }); await cam(p, 'chase'); const b = { mode: 'direct', delta: 0.35, steer: 0, throttle: 1, brake: 0 }; await hold(p, b); await put(p, [300, 0, 22, 0.55, 0.9, b]); await settle(p, 400); await quiet(p); await shot('spin_chase'); await cam(p, 'tv'); await put(p, [300, 0, 26, 0.7, 1.1, b]); await settle(p, 300); await quiet(p); await shot('spin_tv'); await hold(p, null); },
   replay: async (p, shot) => { await p.evaluate(() => { app.pause(); app.replay(); app.game.rp.t = app.game.rp.t1 - 1.6; }); await settle(p, 1300); await shot('replay'); await p.evaluate(() => { app.endReplay(); app.resume(); }); },
 };
-export default { size: [1000, 560], timeout: 400, run: async (p, shot, o) => { for (const k of o.only ? String(o.only).split(',') : Object.keys(CASES)) await CASES[k](p, shot); } };
+export default { size: [640, 360], timeout: 150, run: async (p, shot, o) => { for (const k of o.only ? String(o.only).split(',') : Object.keys(CASES)) await CASES[k](p, shot); } };

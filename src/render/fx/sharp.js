@@ -16,6 +16,7 @@ export class Streaks {
     this.V = f(4); // vx vy vz drag
     this.L = f(4); // life left, whole life, fall, height of the ground
     this.C = f(4); // r g b, kind: 0 spark (cools down), 1 water (see-through), 2 flame
+    this.T = f(3); // flame only: how far it reaches, and which way
     const ib = (this.ib = new THREE.InstancedInterleavedBuffer(new Float32Array(max * FS), FS).setUsage(THREE.DynamicDrawUsage)),
       g = (this.geo = new THREE.InstancedBufferGeometry());
     g.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0], 3));
@@ -39,16 +40,24 @@ export class Streaks {
           // never thinner than about a pixel and a half; dimmed to match, so far sparks do not flicker
           float w = aP.w, px = -v.z / (projectionMatrix[1][1] * 500.), k = max(w, px);
           v.xy += vec2(-d.y, d.x) * position.y * k - d * (position.x < .5 ? k : -k);
-          vU = vec2(position.x, position.y); vC = vec4(aC.rgb, aC.a * min(1., w / px + .25)) ; vC.rgb *= vC.a;
+          vU = vec2(position.x, position.y); if (aT.w < 0.) vU.x += 2. + floor(aP.x * 7. + aP.z * 5.) * 2.; vC = vec4(aC.rgb, aC.a * min(1., w / px + .25)) ; vC.rgb *= vC.a;
           if (aT.w > 0.) vC.rgb *= uSkyCol + uSunCol * .25; // water has no light of its own
-          vC.a = aT.w * vC.a;
+          vC.a *= max(aT.w, 0.);
           gl_Position = projectionMatrix * v;
         }`,
       fragmentShader: `
         varying vec2 vU; varying vec4 vC;
         void main(){
           float e = 1. - vU.y * vU.y, k = e * (vC.a > 0. ? smoothstep(1., .5, abs(vU.x * 2. - 1.)) : 1. - vU.x * vU.x);
-          gl_FragColor = vec4(vC.rgb * k, 1.);
+          vec3 c = vC.rgb;
+          if (vU.x > 1.5 || vU.x < -.5) {
+            // flame: thin at the pipe, fat in the middle, licking out to a ragged tip; blue at the root, then white-yellow to red
+            float u = fract(vU.x * .5) * 2., s = floor(vU.x * .5) * 2.7, y = vU.y + .22 * u * sin(u * 7. + s) + .1 * u * sin(u * 17. - s * 2.);
+            float w = (.3 + 1.5 * u) * (1. - u) * (1.1 + .25 * sin(u * 11. + s)), q = max(1. - abs(y) / max(w, .02), 0.);
+            k = q * q * (3. - 2. * q) * smoothstep(1., .55, u); float hot = q * (1.25 - u);
+            c *= mix(vec3(1., .16, .03), vec3(1., .62, .22), smoothstep(.1, .8, hot)) + vec3(.02, .1, .55) * smoothstep(.3, 0., u);
+          }
+          gl_FragColor = vec4(c * k, 1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           gl_FragColor.a = vC.a * k;
@@ -79,6 +88,14 @@ export class Streaks {
     C[p + 1] = cg;
     C[p + 2] = cb;
     C[p + 3] = kind;
+  }
+  // moves with the car (v), reaches (tx, ty, tz) metres out of the pipe
+  flame(x, y, z, vx, vy, vz, tx, ty, tz, width, life, hot) {
+    const i = this.head * 3;
+    this.T[i] = tx;
+    this.T[i + 1] = ty;
+    this.T[i + 2] = tz;
+    this.add(2, x, y, z, vx, vy, vz, width, life, hot, hot, hot, -99, 0, 0);
   }
   update(dt) {
     const { max, P, V, L, C } = this,
@@ -115,10 +132,18 @@ export class Streaks {
       O[o + 1] = P[p + 1];
       O[o + 2] = P[p + 2];
       O[o + 3] = P[p + 3];
-      O[o + 4] = V[p] * t;
-      O[o + 5] = V[p + 1] * t;
-      O[o + 6] = V[p + 2] * t;
-      O[o + 7] = kind === 1 ? 0.4 : 0; // light adds, water covers
+      if (kind === 2) {
+        const T = this.T,
+          l = -(1.25 - 0.5 * u);
+        O[o + 4] = T[i * 3] * l;
+        O[o + 5] = T[i * 3 + 1] * l;
+        O[o + 6] = T[i * 3 + 2] * l;
+      } else {
+        O[o + 4] = V[p] * t;
+        O[o + 5] = V[p + 1] * t;
+        O[o + 6] = V[p + 2] * t;
+      }
+      O[o + 7] = kind === 1 ? 0.4 : kind === 2 ? -1 : 0; // light adds, water covers
       // a spark starts yellow-white and cools through orange to a dull red
       const g = kind === 0 ? clamp(u * 1.5, 0, 1) : 1;
       O[o + 8] = C[p];

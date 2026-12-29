@@ -1,6 +1,6 @@
 // Smoke, dust, spray, sparks: what is thrown into the air, when and how much. The parts that move and draw it are in
 // fx/puffs.js (soft puffs, own scene) and fx/sharp.js (streaks and small solids, in the main scene).
-import { U, clamp, mix } from './shared.js';
+import { U, clamp } from './shared.js';
 import { Puffs } from './fx/puffs.js';
 import { Streaks, Bits } from './fx/sharp.js';
 
@@ -28,10 +28,11 @@ export const KINDS = {
     ...base,
     mix: 0.6,
     col: [0.78, 0.8, 0.84],
-    s0: [0.16, 0.34],
+    s0: [0.26, 0.5],
     s1: [0.8, 2.3],
     life: [1, 2.8],
-    a: 0.62,
+    a: 0.85,
+    soft: 0.85,
     ero: [0, 0.9],
     lift: 0.3,
     turb: 0.25,
@@ -56,11 +57,11 @@ export const KINDS = {
   grass: {
     ...base,
     row: 2,
-    col: [0.27, 0.235, 0.14],
+    col: [0.3, 0.24, 0.16],
     s0: [0.14, 0.26],
     s1: [0.6, 1.4],
-    life: [0.5, 1.3],
-    a: 0.34,
+    life: [0.6, 1.6],
+    a: 0.4,
     ero: [0.15, 0.95],
     drag: 2.2,
     lift: 0.1,
@@ -114,7 +115,7 @@ export const KINDS = {
     ...base,
     row: 0,
     col: [0.92, 0.95, 0.98],
-    s0: [0.2, 0.4],
+    s0: [0.34, 0.6],
     s1: [1.2, 2.6],
     life: [0.7, 1.6],
     a: 0.36,
@@ -124,7 +125,7 @@ export const KINDS = {
     grow: 2.4,
     stretch: 0.03,
     wake: 1.3,
-    soft: 1.05,
+    soft: 1.35,
     mix: 0.5,
     long: 1.2,
   },
@@ -164,7 +165,7 @@ export const KINDS = {
   },
   // engine: steam from a hot one, oil smoke from a broken one
   steam: { ...base, row: 1, col: [0.8, 0.82, 0.84], s0: [0.12, 0.25], s1: [0.9, 1.9], life: [0.9, 1.9], a: 0.34, ero: [0, 0.9], lift: 0.9 },
-  oil: { ...base, mix: 0.6, col: [0.055, 0.052, 0.05], s0: [0.16, 0.3], s1: [1, 2.4], life: [1.4, 3], a: 0.6, ero: [0, 0.85], lift: 0.8 },
+  oil: { ...base, mix: 0.6, col: [0.055, 0.052, 0.05], s0: [0.16, 0.3], s1: [1, 2.4], life: [1.4, 3], a: 0.8, soft: 1, ero: [0, 0.85], lift: 0.8 },
   exhaust: {
     ...base,
     row: 1,
@@ -365,11 +366,14 @@ export function emitEffects(G, dt, W, vel, c) {
     red = (brake ? 2.2 : G.lights ? 0.5 : 0) + (blink ? 1.2 : 0);
   u.uAhead.value.set(e[8], e[9], e[10]);
   u.uTailP.value.set(0, L?.tail ? L.tail[0][1] : form ? 0.35 : 0.72, rear - 0.15).applyMatrix4(R.matrixWorld);
-  u.uTailC.value.setRGB(red, red * 0.07, red * 0.04);
+  // full sun drowns the lamps; under cloud and at night they carry
+  const lit = U.uSunCol.value.g * 0.55 + U.uSkyCol.value.g * 0.5,
+    glow = red / (1 + 3 * lit * lit);
+  u.uTailC.value.setRGB(glow, glow * 0.07, glow * 0.04);
   u.uHeadP.value.set(0, L?.head ? L.head[0][1] : 0.64, G.spec.dims.front).applyMatrix4(R.matrixWorld);
   u.uHeadC.value.setRGB(1, 0.98, 0.93).multiplyScalar(G.lights ? (U.uNight.value > 0.5 ? 9 : 4) : 0);
 
-  const long = clamp((sp - 6) * 0.018, 0, 0.75) / Math.max(sp, 0.1);
+  const long = clamp((sp - 6) * 0.024, 0, 1.1) / Math.max(sp, 0.1);
   fx.puffs.ex = vel[0] * long;
   fx.puffs.ez = vel[2] * long;
 
@@ -412,7 +416,7 @@ export function emitEffects(G, dt, W, vel, c) {
           keep = over < -2 ? 0.3 : 0.2,
           vx = vel[0] * keep - w.fw[0] * back,
           vz = vel[2] * keep - w.fw[2] * back,
-          n = fx.lay(t, C, dt, 0.4 + sp * 0.006, 20 * sl),
+          n = fx.lay(t, C, dt, 0.3 + sp * 0.006, 20 * sl),
           open = 0.9 + sl * 0.8;
         for (let k = 0; k < n; k++) {
           const l = lumps(fx.q[k * 5 + 4] + i * 7);
@@ -442,7 +446,7 @@ export function emitEffects(G, dt, W, vel, c) {
         // water: the tread lifts it, the wake takes it up and leaves it hanging
         const k1 = wet * clamp((sp - 5) / 32, 0.08, 1.15),
           heavy = w.front ? 0.6 : 1,
-          n = fx.lay(t + 2, C, dt, (w.front ? 1.1 : 0.75) + sp * 0.006, 0),
+          n = fx.lay(t + 2, C, dt, (w.front ? 0.9 : 0.5) + sp * 0.006, 0),
           lift = 0.6 + sp * 0.05;
         wetAir = Math.max(wetAir, k1);
         for (let k = 0; k < n; k++) {
@@ -549,12 +553,12 @@ export function emitEffects(G, dt, W, vel, c) {
           vx = vel[0] * 0.3 - w.fw[0] * back,
           vz = vel[2] * 0.3 - w.fw[2] * back;
         if (damp < 0.75) {
-          const n = fx.lay(t + 2, C, dt, g ? 0.55 : 0.85, g ? 14 * clamp(over / 8, 0, 1) : 0);
+          const n = fx.lay(t + 2, C, dt, g ? 0.55 : 0.6, g ? 14 * clamp(over / 8, 0, 1) : 0);
           for (let k = 0; k < n; k++) {
             const l = lumps(fx.q[k * 5 + 4] * 1.2 + i * 5),
               a = Math.min(1.2, dig) * (0.45 + l) * (1 - damp);
             if (g) trailPuff(fx, gravel, k, w.lf, w.wid * 0.8, 0.3, vx, 0.9 + dig * 0.9, vz, 1.5, gy, a, 0.6 + dig * 0.35 + l * 0.35);
-            else if (l > 0.35) trailPuff(fx, grass, k, w.lf, w.wid * 0.7, 0.12, vx, 0.4 + dig * 0.5, vz, 0.9, gy, a, 0.7 + l * 0.5);
+            else trailPuff(fx, grass, k, w.lf, w.wid * 0.7, 0.12, vx, 0.4 + dig * 0.5, vz, 0.9, gy, a, 0.7 + l * 0.5);
           }
         }
         // stones in an arc behind the tyre, or turf and mud
@@ -617,7 +621,7 @@ export function emitEffects(G, dt, W, vel, c) {
     C[0] = p.x;
     C[1] = p.y;
     C[2] = p.z;
-    const n = fx.lay(20, C, dt, 0.8, 14 + bad * 10);
+    const n = fx.lay(20, C, dt, 0.5, 14 + bad * 10);
     for (let k = 0; k < n; k++) {
       const o = k * 5,
         a = 0.4 + 0.8 * Math.max(bad, clamp((c.engHeat - 118) / 15, 0, 1));
@@ -707,26 +711,22 @@ export function emitPop(G, s = 0.6, pipe = r() < 0.5 ? 0 : 1, vel) {
     p = G.v[3].set(...(e[pipe] || e[0])).applyMatrix4(m),
     k = m.elements,
     fx = G.fx;
-  for (let i = 0; i < 3 + s * 5; i++) {
-    const b = 4 + r() * 16 * (0.4 + s);
-    // blue-white at the pipe, orange further out
-    const c = r();
-    fx.streaks.add(
-      2,
+  // two or three tongues on top of each other: one long and dull, one short and hot
+  for (let i = 0; i < (fx.level ? 3 : 1); i++) {
+    const l = (0.3 + 0.95 * s) * (1 - i * 0.28) * (0.8 + r() * 0.4);
+    fx.streaks.flame(
       p.x,
       p.y,
       p.z,
-      v[0] - k[8] * b + rs(),
-      rs() * 0.8,
-      v[2] - k[10] * b + rs(),
-      (0.03 + r() * 0.045) * (0.6 + s),
-      0.035 + r() * 0.05 * (0.5 + s),
-      mix(5, 13, c),
-      mix(6, 5.5, c),
-      mix(9, 1.2, c),
-      -99,
-      0,
-      0,
+      v[0],
+      v[1] || 0,
+      v[2],
+      -k[8] * l + rs() * 0.06,
+      -k[9] * l + 0.03 + r() * 0.1 * l,
+      -k[10] * l + rs() * 0.06,
+      (0.07 + 0.09 * s) * (1 - i * 0.22),
+      0.045 + 0.05 * s + r() * 0.03,
+      5 + 6 * i * s,
     );
   }
   for (let i = 0; i < 1 + s * 2; i++)
