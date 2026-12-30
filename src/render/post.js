@@ -6,9 +6,14 @@ import './light.js';
 // One tone curve for the whole game. A filmic curve per channel, leaning towards one that keeps the hue, so brake lights stay
 // red and paint looks like its colour chip. Shared by the last pass and, at level 0, by every material.
 export const TONE_GLSL = `
+uniform vec4 uGrade;
 vec3 filmCurve(vec3 v){ return clamp((v*(v+.0245786)-.000090537)/(v*(.983729*v+.432951)+.238081),0.,1.); }
 vec3 outlapTone(vec3 c){
-  c=max(c*1.7,0.);
+  c=max(c,0.);
+  float lum=dot(c,vec3(.2126,.7152,.0722)), bright=smoothstep(.06,.72,lum);
+  c=mix(c,vec3(lum),uGrade.z);
+  c*=1.+mix(vec3(-.52,.16,1.)*uGrade.x,vec3(.55,.08,-1.)*uGrade.y,bright);
+  c*=1.7;
   float m=max(max(c.r,c.g),max(c.b,1e-4)), t=filmCurve(vec3(m)).r;
   vec3 a=filmCurve(c), b=mix(c/m*t,vec3(t),smoothstep(3.,30.,m)*.55);
   return mix(a,b,.62);
@@ -73,6 +78,25 @@ export class Post {
         float d=min(min(texelFetch(tD,min(p,e),0).r,texelFetch(tD,min(p+ivec2(1,0),e),0).r),min(texelFetch(tD,min(p+ivec2(0,1),e),0).r,texelFetch(tD,min(p+1,e),0).r));
         gl_FragColor=vec4(d>=1.?1e5:uNF.x*uNF.y/(uNF.y-d*(uNF.y-uNF.x))); }`,
       ),
+      // Isolate bright colours before blurring. Judge red lights by their red channel, not by luminance.
+      bright: pass(
+        { tC: { value: null } },
+        `varying vec2 v; uniform sampler2D tC; void main(){
+          vec3 c=texture2D(tC,v).rgb;
+          float m=max(c.r,max(c.g,c.b));
+          gl_FragColor=vec4(c*smoothstep(1.6,3.2,m)*min(1.,10./max(m,.001)),1.);
+        }`,
+      ),
+      // A centre-weighted tent at each scale spreads small lamps smoothly without a full-size blur.
+      blur: pass(
+        { tC: { value: null } },
+        `varying vec2 v; uniform sampler2D tC; void main(){
+          vec2 a=1.45/vec2(textureSize(tC,0)), b=vec2(a.x,-a.y);
+          vec3 c=texture2D(tC,v).rgb*2.;
+          c+=texture2D(tC,v+a).rgb+texture2D(tC,v-a).rgb+texture2D(tC,v+b).rgb+texture2D(tC,v-b).rgb;
+          gl_FragColor=vec4(c/6.,1.);
+        }`,
+      ),
       final: pass(
         {
           tC: { value: null },
@@ -84,8 +108,14 @@ export class Post {
           uSharp: { value: 0 },
           uFx: { value: 0 },
           uExposure: U.uExposure,
+          uGrade: U.uGrade,
+          tNear: { value: null },
+          tMid: { value: null },
+          tWide: { value: null },
+          uBloom: { value: 0 },
         },
         `varying vec2 v; uniform sampler2D tC,tD,tZ,tFx; uniform vec2 uNF,uPx; uniform float uSharp,uFx,uExposure;
+        uniform sampler2D tNear,tMid,tWide; uniform float uBloom;
         ${TONE_GLSL}
         vec3 coded(vec3 c){ return mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c)); }
         void main(){
@@ -99,7 +129,13 @@ export class Post {
             for(int k=0;k<4;k++){ ivec2 n=ivec2(k&1,k>>1), p=clamp(o+n,ivec2(0),s-1); vec2 g=mix(1.-f,f,vec2(n));
               float dz=abs(texelFetch(tZ,p,0).r-z)/z, u=(g.x*g.y+.01)/(.03+dz); sum+=texelFetch(tFx,p,0)*u; w+=u; }
             sum/=w; c=c*(1.-sum.a)+sum.rgb; }
-          c=coded(outlapTone(c*uExposure));
+          if(uBloom>0.){
+            float spread=smoothstep(.075,.17,uBloom);
+            vec3 glow=texture2D(tNear,v).rgb*mix(.65,.35,spread)+texture2D(tMid,v).rgb*.28+texture2D(tWide,v).rgb*mix(.07,.37,spread);
+            c+=glow*uBloom;
+          }
+          vec2 edge=v-.5;
+          c=coded(outlapTone(c*uExposure*(1.-.32*pow(dot(edge,edge),2.))));
           float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
           gl_FragColor=vec4(c+(n-.5)/255.,1.); }`,
       ),
@@ -128,7 +164,7 @@ export class Post {
       s = Math.min(1, Math.sqrt(L.cap / (W * H))) * (scale > 0.96 ? 1 : scale > 0.8 ? 0.85 : scale > 0.65 ? 0.7 : 0.55),
       a = Math.max(2, Math.round(W * s)),
       b = Math.max(2, Math.round(H * s)),
-      k = [a, b, L.samples, L.small].join();
+      k = [a, b, L.samples, L.small, this.level > 0].join();
     this.sharp = s < 0.97 ? 0.35 : 0;
     if (k === this.key) return;
     this.key = k;
@@ -152,6 +188,14 @@ export class Post {
     const n = a * b,
       c = L.small ? 4 : 8;
     this.mb = (n * (L.samples * (c + 4) + c + 4) + this.fw * this.fh * 12) / 1048576;
+    if (this.level > 0) {
+      this.bloom = [2, 4, 8, 16].map((d) => {
+        const w = Math.ceil(a / d),
+          h = Math.ceil(b / d);
+        this.mb += (w * h * c) / 1048576;
+        return new THREE.WebGLRenderTarget(w, h, { ...f, depthBuffer: false });
+      });
+    }
     U.uDepth.value = this.z.texture;
     U.uFxRes.value.set(this.fw, this.fh);
   }
@@ -212,6 +256,21 @@ export class Post {
       T.out('smoke');
     }
     const u = M.final.uniforms;
+    u.uBloom.value = this.bloom ? U.uGrade.value.w : 0;
+    if (u.uBloom.value > 0) {
+      T.in('bloom');
+      let source = this.scene.texture;
+      for (let i = 0; i < this.bloom.length; i++) {
+        const m = i ? M.blur : M.bright;
+        m.uniforms.tC.value = source;
+        this.full(m, this.bloom[i]);
+        source = this.bloom[i].texture;
+      }
+      T.out('bloom');
+    }
+    u.tNear.value = this.bloom?.[1].texture ?? null;
+    u.tMid.value = this.bloom?.[2].texture ?? null;
+    u.tWide.value = this.bloom?.[3].texture ?? null;
     u.tC.value = this.scene.texture;
     u.tD.value = this.scene.depthTexture;
     u.tZ.value = this.z.texture;
@@ -232,11 +291,13 @@ export class Post {
     this.scene?.dispose();
     this.z?.dispose();
     this.soft?.dispose();
+    this.bloom?.forEach((t) => t.dispose());
+    this.bloom = null;
     this.scene = this.z = this.soft = null;
   }
   // after a lost graphics context everything is uploaded again by three; only the timers must start over
   restore() {
-    this.scene = this.z = this.soft = this.key = null;
+    this.scene = this.z = this.soft = this.bloom = this.key = null;
     if (this.sz) this.size(...this.sz);
     this.time.reset();
   }
@@ -318,7 +379,9 @@ class GpuTime {
       sum = parts.reduce((a, n) => a + this.ms[n], 0);
     this.el.textContent =
       `${(1000 / this.dt).toFixed(0)} fps    ` +
-      (parts.length ? `graphics card ${sum.toFixed(1)} ms (${parts.map((n) => n + ' ' + this.ms[n].toFixed(1)).join(', ')})` : 'graphics card time not available in this browser') +
+      (parts.length
+        ? `graphics card ${sum.toFixed(1)} ms (${parts.map((n) => n + ' ' + this.ms[n].toFixed(1)).join(', ')})`
+        : 'graphics card time not available in this browser') +
       `\n${c.width} x ${c.height}${post.hdr ? `, drawn at ${post.w} x ${post.h}` : ''}, quality ${post.level}, ${i.calls} draws, ${(i.triangles / 1e6).toFixed(2)}M triangles${post.mb ? `, ${post.mb.toFixed(0)} MB of targets` : ''}`;
   }
   dispose() {
