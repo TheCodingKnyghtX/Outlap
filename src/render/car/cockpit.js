@@ -1,16 +1,17 @@
 // Everything the driver sees and touches. This file puts the pieces of each car together; the pieces are in
-//   trim.js (material and cabin light), kit.js (parts), cabin.js (pillars, roof, doors), cabin_gt.js, hands.js, dash.js.
+//   trim.js (material and cabin light), cabin_kit.js (parts), cabin.js (pillars, roof, doors), cabin_gt.js, hands.js, dash.js.
 // Units are metres in the car's own mesh space. `out` carries what the game reads:
 //   eye, steer (group that turns), dash (live screen), driver, head, cabin { pose, live, u }, redress(livery)
-import { THREE, U, merge, tint, box } from '../shared.js';
-import { tube, at } from './geo.js';
+import { THREE, U, clamp } from '../shared.js';
+import { at } from './geo.js';
 import { helmetGeo, dress, HELMET } from '../skin.js';
 import { trimMat, cabinUniforms, setWindows } from './trim.js';
-import { Kit, Atlas, shadeBaker, repaintLooks, lod, frame } from './kit.js';
+import { Kit, Atlas, shadeBaker, repaintLooks, lod, frame } from './cabin_kit.js';
 import { windowsOf, hull } from './cabin.js';
 import { gtCabin, gtWheel, GT_GRIP, L as LAMP } from './cabin_gt.js';
+import { hub, singleSeat, butterfly, roadCabin, roadWheel, stick, F_GRIP } from './cabin_sport.js';
 import { Hands } from './hands.js';
-import { drawDash, screenMesh, racePage, plainPage, shiftLights } from './dash.js';
+import { drawDash, screenMesh, racePage, roadPage, shiftLights } from './dash.js';
 export { drawDash };
 
 const helmetLook = (L) => {
@@ -54,11 +55,11 @@ function start({ out, M, closed, level }) {
     const cfg = G.cfg,
       show = !(inside && cfg.hideWheel);
     out.steer.visible = show;
-    if (out.hands) out.hands.g.visible = show;
+    if (out.hands) out.hands.g.visible = show && !(inside && cfg.hideHands);
     const rot = inside && c ? Math.max(-8, Math.min(8, c.delta * out.spec.steer.ratio * (input.mode === 'wheel' ? 1 : 0.62))) : 0;
     out.steer.rotation.z = rot;
-    out.hands?.pose(rot);
     out.cabin.move?.(G, c, inside);
+    if (out.hands?.g.visible) out.hands.pose(rot, out.cabin.reach, out.cabin.target);
     u.uCarInv.value.copy(inv.copy(out.root.matrixWorld).invert());
     if (G.sky?.dir) u.uSunW.value.copy(G.sky.dir);
   };
@@ -132,14 +133,7 @@ function gtCockpit({ out, M, D, interior, cab, level }) {
   const col = column(out, interior);
   finishKit(out, W, M, col.turn, bake, col.matrix);
   finishKit(out, F, M, col.still, bake, col.matrix);
-  // paddles sit behind the plate and click when a gear goes in
-  const paddles = pads.map(([s, P]) => {
-    const g = new THREE.Group();
-    g.position.z = -0.03;
-    col.turn.add(g);
-    finishKit(out, P, M, g, bake, col.matrix);
-    return { s, g, t: 0 };
-  });
+  fitPaddles(out, M, col, pads, bake);
   const scr = screenMesh(0.186, 0.0745, 640, 256);
   const S = scr.m;
   S.applyMatrix4(frame([eye[0], 0.866, 0.262], 0, 0.1).multiply(new THREE.Matrix4().makeTranslation(0, -0.0085, 0.0004)));
@@ -147,7 +141,6 @@ function gtCockpit({ out, M, D, interior, cab, level }) {
   M.screen = S.material;
   out.dash = { ...scr, page: (d, s) => racePage(d, s, 'CORVANE 54') };
   u.uSpill.value.set(eye[0], 0.87, 0.2, 0);
-  let last = 0;
   out.cabin.live = (s, G) => {
     const l = u.uLamp.value,
       night = U.uNight.value;
@@ -164,8 +157,21 @@ function gtCockpit({ out, M, D, interior, cab, level }) {
     u.uBack.value = night ? 0.62 : on ? 0.35 : 0;
     u.uSpill.value.w = night ? 0.05 : 0;
   };
+}
+
+function fitPaddles(out, M, col, pads, bake) {
+  // paddles sit behind the plate and click when a gear goes in
+  const paddles = pads.map(([s, P]) => {
+    const g = new THREE.Group();
+    g.position.z = -0.03;
+    col.turn.add(g);
+    finishKit(out, P, M, g, bake, col.matrix);
+    return { s, g, t: 0 };
+  });
+  let last = null;
   out.cabin.move = (G, c) => {
     const g = c?.gearTarget ?? 0;
+    if (last === null) last = g;
     if (g !== last) {
       const up = g > last;
       for (const p of paddles) if (p.s > 0 === up) p.t = 1;
@@ -177,97 +183,105 @@ function gtCockpit({ out, M, D, interior, cab, level }) {
     }
   };
 }
-// the road coupé and the formula car still wear their first interiors; their own come next
-function clubCockpit({ out, M, D, Hf, rf, interior, cab }) {
-  setWindows(out.cabin.u, windowsOf(cab));
-  const ey = D.eye,
-    dz = D.dash,
-    dy = Hf(dz) - 0.045;
-  const I = (g, m) => mesh(g, m, interior);
-  I(at(box(1.36, 0.05, 0.42), 0, dy, dz + 0.1, 0.06), M.inner);
-  I(at(box(1.36, 0.2, 0.03), 0, dy - 0.11, dz - 0.1, -0.2), M.inner);
-  I(at(box(0.52, 0.09, 0.16), ey[0], dy + 0.02, dz - 0.02, 0.05), M.inner);
-  I(at(box(0.23, 0.125, 0.02), ey[0], dy + 0.052, dz - 0.112), M.black);
-  I(at(box(0.26, 0.3, 0.8), 0, 0.45, 0.0), M.inner);
-  I(at(box(1.5, 0.04, 2.0), 0, 0.2, -0.4), M.inner);
-  const s1 = (x) => [
-    at(box(0.42, 0.12, 0.5), x, 0.36, ey[2] - 0.02),
-    at(box(0.46, 0.72, 0.12), x, 0.68, ey[2] - 0.3, -0.22),
-    at(box(0.24, 0.2, 0.1), x, 1.02, ey[2] - 0.36, -0.15),
-  ];
-  I(merge([...s1(ey[0]), ...s1(-ey[0])]), M.black);
-  const cage = [];
-  for (const s of [1, -1])
-    cage.push(
-      tube([s * 0.53, rf(-0.12) - 0.06, -0.12], [s * 0.53, rf(-0.75) - 0.06, -0.75], 0.02, 8),
-      tube([s * 0.53, rf(-0.75) - 0.06, -0.75], [s * 0.62, 0.35, -0.8], 0.02, 8),
-    );
-  cage.push(tube([-0.53, rf(-0.75) - 0.06, -0.75], [0.53, rf(-0.75) - 0.06, -0.75], 0.02, 8));
-  I(merge(cage), M.metal);
-  out.eye = ey;
-  out.wheelPos = [ey[0], dy - 0.128, dz - 0.19];
+function clubCockpit({ out, M, D, Hf, interior, cab, level }) {
+  const hi = level > 0,
+    { atlas, u } = out.cabin,
+    eye = D.eye,
+    cluster = [eye[0], Hf(D.dash) + 0.002, D.dash - 0.122],
+    base = [0.044, 0.592, 0.085],
+    Q = new Kit(atlas),
+    W = new Kit(atlas),
+    F = new Kit(atlas),
+    K = new Kit(atlas);
+  setWindows(u, windowsOf(cab));
+  out.eye = eye;
+  out.wheelPos = [eye[0], 0.728, 0.199];
   out.wheelTilt = -0.34;
-  const lv = new THREE.Group();
-  lv.position.set(0.04, 0.6, 0.02);
-  mesh(merge([tube([0, 0, 0], [0, 0.17, -0.01], 0.008), at(new THREE.SphereGeometry(0.026, 14, 10), 0, 0.185, -0.01)]), M.metal, lv);
+  roadCabin(Q, cab, eye, hi, cluster, base);
+  roadWheel(W, hi);
+  hub(F, hi);
+  stick(K, hi);
+  const bake = hi && shadeBaker([...Q.trim, ...hull(cab)]),
+    col = column(out, interior);
+  finishKit(out, Q, M, interior, bake);
+  finishKit(out, W, M, col.turn, bake, col.matrix);
+  finishKit(out, F, M, col.still, bake, col.matrix);
+  const lv = (out.lever = new THREE.Group());
+  lv.position.set(...base);
   interior.add(lv);
-  out.lever = lv;
-  oldScreen(out, M, interior, [ey[0], dy + 0.052, dz - 0.124]);
-  oldWheel(out, M, interior, 0.158, false);
+  finishKit(out, K, M, lv);
+  const scr = screenMesh(0.358, 0.114, 896, 286);
+  scr.m.applyMatrix4(frame(cluster, 0, 0.11).multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.002)));
+  interior.add(scr.m);
+  M.screen = scr.m.material;
+  out.dash = { ...scr, page: roadPage };
+  u.uSpill.value.set(...cluster, 0);
+  u.uSpillC.value.set('#ffb25d');
+  out.cabin.live = (_, G) => {
+    u.uBack.value = U.uNight.value ? 0.68 : G.lights ? 0.25 : 0;
+    u.uSpill.value.w = U.uNight.value ? 0.07 : 0;
+  };
+  // Move through neutral before crossing the gate. Replay exposes the same shift fraction.
+  const target = (out.cabin.target = new THREE.Vector3()),
+    row = (g) => (g === 0 ? 0 : g > 0 && g % 2 ? 0.21 : -0.21),
+    slot = (g) => (g === 0 ? 0 : g < 0 ? 0.35 : Math.floor((g - 1) / 2) * 0.18 - 0.18);
+  out.cabin.move = (_, c) => {
+    const from = c?.lever?.from ?? c?.gear ?? 0,
+      to = c?.lever?.to ?? from,
+      p = c?.lever?.p ?? 1,
+      v = clamp((p - 0.34) / 0.32, 0, 1);
+    lv.rotation.x = row(from) * Math.max(0, 1 - p * 3) + row(to) * Math.max(0, p * 3 - 2);
+    lv.rotation.z = slot(from) + (slot(to) - slot(from)) * v;
+    target.set(0, 0.19, 0).applyQuaternion(lv.quaternion).add(lv.position);
+    out.cabin.reach = clamp(Math.min(p, 1 - p) * 4, 0, 1);
+  };
 }
 export function formulaCockpit(o) {
-  const { out, M, interior } = o;
+  const { out, M, interior, level } = o;
   start({ ...o, closed: false });
+  const hi = level > 0,
+    { atlas, u } = out.cabin,
+    Q = new Kit(atlas),
+    W = new Kit(atlas),
+    F = new Kit(atlas),
+    pads = [];
   out.eye = [0, 0.765, -0.165];
   out.wheelPos = [0, 0.612, 0.24];
   out.wheelTilt = -0.2;
-  mesh(at(box(0.36, 0.05, 0.1), 0, 0.585, 0.34), M.inner, interior);
-  oldWheel(out, M, interior, 0.125, true);
-  oldScreen(out, M, out.steer, [0, 0.018, -0.0175], 0.105);
-}
-function oldScreen(out, M, to, p, w = 0.2) {
-  const s = screenMesh(w, w / 2, 384, 192);
-  s.m.position.set(...p);
-  s.m.rotation.y = Math.PI;
-  to.add(s.m);
-  M.screen = s.m.material;
-  out.dash = { ...s, page: plainPage };
-}
-function oldWheel(out, M, interior, R, open) {
-  const { sg } = column(out, interior),
-    pts = [];
-  for (let k = 0; k <= 40; k++) {
-    const a = (k / 40) * Math.PI * 2,
-      y = Math.sin(a) * R * (open ? 0.72 : 1);
-    pts.push(new THREE.Vector3(Math.cos(a) * R, Math.max(y, -R * (open ? 0.6 : 0.78)) * (y > 0 && open ? 0.8 : 1), 0));
-  }
-  mesh(
-    merge([
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 60, 0.0165, 8, true),
-      box(R * 1.86, 0.045, 0.016, 0, 0, 0.004),
-      box(0.135, 0.105, 0.03, 0, 0, 0.002),
-    ]),
-    M.grip,
-    out.steer,
-  );
-  const bt = [],
-    C = ['#d8291f', '#2aa35a', '#f2c417', '#2b6fd6'];
-  for (let k = 0; k < 8; k++)
-    bt.push(
-      tint(
-        at(
-          new THREE.CylinderGeometry(0.0065, 0.0065, 0.008, 10),
-          (k % 2 ? 1 : -1) * 0.052,
-          0.036 - Math.floor(k / 2) * 0.024,
-          -0.017,
-          Math.PI / 2,
-        ),
-        C[k % 4],
-      ),
-    );
-  M.keys = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 });
-  mesh(merge(bt), M.keys, out.steer);
-  return sg;
+  singleSeat(Q, hi);
+  butterfly(W, hi, (s) => {
+    const K = new Kit(atlas);
+    pads.push([s, K]);
+    return K;
+  });
+  hub(F, hi);
+  const col = column(out, interior),
+    bake = hi && shadeBaker(Q.trim);
+  finishKit(out, Q, M, interior, bake);
+  finishKit(out, W, M, col.turn, bake, col.matrix);
+  finishKit(out, F, M, col.still, bake, col.matrix);
+  fitPaddles(out, M, col, pads, bake);
+  const scr = screenMesh(0.125, 0.05, 640, 256);
+  scr.m.position.set(0, 0.013, 0.02);
+  col.turn.add(scr.m);
+  M.screen = scr.m.material;
+  // A second mounting position for drivers with a physical wheel. Only one screen draws.
+  const fixed = scr.m.clone();
+  fixed.position.set(0, 0.039, -0.019);
+  fixed.visible = false;
+  col.still.add(fixed);
+  out.dash = { ...scr, page: (d, s) => racePage(d, s, 'AUREL V10') };
+  const click = out.cabin.move;
+  out.cabin.move = (G, c) => {
+    click(G, c);
+    fixed.visible = !out.steer.visible;
+  };
+  u.uSpill.value.set(0, 0.63, 0.193, 0);
+  out.cabin.live = (s) => {
+    shiftLights(u.uLamp.value, s.f);
+    u.uBack.value = U.uNight.value ? 0.4 : 0;
+    u.uSpill.value.w = U.uNight.value ? 0.08 : 0;
+  };
 }
 
 export function driverAndWheel({ out, M, body, interior, open, level = 2 }) {
@@ -281,7 +295,7 @@ export function driverAndWheel({ out, M, body, interior, open, level = 2 }) {
     tilt: out.wheelTilt,
     eye: out.eye,
     grip: gt ? [0.1475, 0.022] : open ? [0.125, 0.006] : [0.158, 0.012],
-    path: gt ? GT_GRIP : null,
+    path: gt ? GT_GRIP : open ? F_GRIP : null,
     round: !gt && !open,
   });
   interior.add(out.hands.g);

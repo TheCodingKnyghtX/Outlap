@@ -7,7 +7,7 @@ import { KIND } from './trim.js';
 // gloves are the same for every car and livery, so their shape is worked out once
 const GLOVES = {};
 export const glove = (pose, r, level) =>
-  (GLOVES[pose + r + level] ||= gloveGeo({ pose, r, cell: level > 1 ? 0.0044 : level > 0 ? 0.0056 : 0.013, seams: level > 0 }));
+  (GLOVES[pose + r + level] ||= gloveGeo({ pose, r, cell: level > 1 ? 0.0044 : level > 0 ? 0.0056 : 0.017, seams: level > 0 }));
 export const gloveLook = (L) => {
   const o = [];
   o[GLOVE.fabric] = [L.glove || '#2b3842', 0.92, 0, KIND.cloth];
@@ -140,9 +140,7 @@ export class Hands {
       d.copy(k.arm).transformDirection(M);
       const S = k.sleeve;
       S.position.copy(w).addScaledVector(d, 0.05);
-      S.up.set(0, 1, 0);
-      S.lookAt(e.x, e.y, e.z);
-      // lookAt works in world space; the group sits in the car, so do it in car space instead
+      // Both endpoints are in the car frame, including while the car is turning.
       S.quaternion.setFromUnitVectors(b.set(0, 0, 1), a.copy(e).sub(S.position).normalize());
       k.hand.matrixWorldNeedsUpdate = true;
     }

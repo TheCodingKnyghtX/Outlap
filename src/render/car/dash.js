@@ -31,7 +31,7 @@ export function screenMesh(w, h, px, py) {
 // what the car is doing, gathered in one reused object. c is null in a menu, a stand-in during replays
 const S = { gear: 0, v: 0, f: 0, rpm: 0, warn: '', col: '' };
 function read(G, gear, v, rpm, T) {
-  const c = G.state === 'replay' ? G.rcar || null : G.car,
+  const c = G.shown || G.car,
     s = G.spec;
   S.gear = gear;
   S.v = Math.max(0, Math.round(v * (G.cfg.mph ? 2.237 : 3.6)));
@@ -42,7 +42,7 @@ function read(G, gear, v, rpm, T) {
   S.fuel = c?.fuel ?? null;
   S.laps = c && c.fuel != null && G.track ? c.fuel / Math.max(0.2, G.fuelLap || (s.burn * G.track.length) / 1550) : null;
   S.W = c?.wheels;
-  S.abs = !!(c?.wheels && (c.input?.brake ?? 0) > 0.1 && c.wheels.some((w) => w.absF < 0.92));
+  S.abs = !!c?.absOn || !!(c?.wheels && (c.input?.brake ?? 0) > 0.1 && c.wheels.some((w) => w.absF < 0.92));
   S.tc = !!c?.tcOn;
   S.pit = !!c?.pitLimiter;
   S.temp = c?.engHeat ?? 88;
@@ -56,6 +56,8 @@ function read(G, gear, v, rpm, T) {
   else if (S.pit) ((S.warn = 'PIT LIMITER'), (S.col = BLUE));
   else if (S.punct) ((S.warn = 'PUNCTURE'), (S.col = RED));
   else if (S.temp > 122) ((S.warn = 'ENGINE HOT'), (S.col = RED));
+  else if (S.eng) ((S.warn = 'ENGINE DAMAGE'), (S.col = AMBER));
+  else if (S.wing) ((S.warn = 'WING DAMAGE'), (S.col = AMBER));
   else if (S.low) ((S.warn = 'LOW FUEL'), (S.col = AMBER));
   return S;
 }
@@ -132,11 +134,11 @@ export function racePage(D, S, name) {
       const w = S.W[i],
         t = Math.round(w.Ts * 0.6 + w.Tc * 0.4),
         x = W * (0.055 + i * 0.105);
-      g.fillStyle = w.off ? '#555' : tempCol(t);
+      g.fillStyle = w.off || !Number.isFinite(t) ? '#555' : tempCol(t);
       g.fillRect(x - 24 * u, y0 + 9 * u, 48 * u, 7 * u);
       g.fillStyle = WHITE;
       g.font = F(700, 30 * u);
-      g.fillText(w.off ? '-' : t, x, y0 + 40 * u);
+      g.fillText(w.off || !Number.isFinite(t) ? '-' : t, x, y0 + 40 * u);
     }
   if (S.fuel !== null) {
     g.textAlign = 'right';
@@ -144,45 +146,99 @@ export function racePage(D, S, name) {
     g.font = F(700, 32 * u);
     g.fillText(S.fuel.toFixed(1) + ' L', W * 0.79, y0 + 34 * u);
     g.fillStyle = DIM;
-    g.fillText(S.laps > 99 ? '' : S.laps.toFixed(1) + ' laps', W * 0.975, y0 + 34 * u);
+    g.fillText(S.laps == null || S.laps > 99 ? '' : S.laps.toFixed(1) + ' laps', W * 0.975, y0 + 34 * u);
   }
 }
-// the small square one used until each car has its own
-export function plainPage(D, S, G) {
+// Tarn instruments. Five dials use a single canvas upload. The small centre dial reads
+// remaining engine health, since the simulation does not supply an oil pressure.
+export function roadPage(D, S, G) {
   const g = D.g,
-    f = S.f;
-  g.fillStyle = '#05080a';
-  g.fillRect(0, 0, 384, 192);
-  for (let i = 0; i < 14; i++) {
-    const on = f > 0.62 + (i / 14) * 0.37,
-      fl = f > 0.985 && (U.uTime.value * 16) % 1 < 0.5;
-    g.fillStyle = fl ? '#3a7bff' : on ? (i < 6 ? GREEN : i < 11 ? RED : '#3a7bff') : '#1a2024';
-    g.fillRect(10 + i * 26.3, 8, 20, 16);
-  }
-  g.fillStyle = WHITE;
-  g.textAlign = 'center';
+    ink = U.uNight.value ? '#ffbd70' : '#f3f1ec',
+    mph = G.cfg.mph;
+  g.fillStyle = '#0d1013';
+  g.fillRect(0, 0, 896, 286);
   g.textBaseline = 'middle';
-  g.font = F(800, 118);
-  g.fillText(S.gear === 0 ? 'N' : S.gear < 0 ? 'R' : S.gear, 192, 108);
-  g.font = F(700, 46);
-  g.fillText(S.v, 64, 70);
-  g.fillStyle = DIM;
-  g.font = F(600, 20);
-  g.fillText(S.unit, 64, 102);
-  if (S.T) {
-    g.fillStyle = WHITE;
-    g.font = F(700, 30);
-    g.fillText(clock(S.T.t), 320, 64);
-    if (S.T.delta != null) {
-      g.fillStyle = S.T.delta < 0 ? GREEN : RED;
-      g.font = F(700, 34);
-      g.fillText((S.T.delta < 0 ? '−' : '+') + Math.abs(S.T.delta).toFixed(2), 320, 104);
+  g.textAlign = 'center';
+  function dial(x, y, r, label, value, max, step, red = Infinity) {
+    const large = r > 85,
+      start = 2.37,
+      span = 4.68;
+    g.save();
+    g.translate(x, y);
+    g.scale(r / 100, r / 100);
+    const arc = (rad, a, b, c, w) => {
+      g.strokeStyle = c;
+      g.lineWidth = w;
+      g.beginPath();
+      g.arc(0, 0, rad, a, b);
+      g.stroke();
+    };
+    arc(97, 0, Math.PI * 2, '#686e72', 4);
+    arc(92, 0, Math.PI * 2, '#252a2e', 5);
+    if (red < max) arc(84, start + (red / max) * span, start + span, RED, 10);
+    for (let i = 0; i <= (max / step) * 4; i++) {
+      const a = start + (span * i * step) / (max * 4),
+        b = i % 4 === 0,
+        c = Math.cos(a),
+        s = Math.sin(a);
+      g.strokeStyle = ink;
+      g.lineWidth = b ? 2.7 : 1.2;
+      g.beginPath();
+      g.moveTo(c * 88, s * 88);
+      g.lineTo(c * (b ? 77 : 84), s * (b ? 77 : 84));
+      g.stroke();
+      if (b && large) {
+        g.fillStyle = ink;
+        g.font = F(700, 16);
+        g.fillText((i * step) / 4, c * 64, s * 64);
+      }
     }
+    g.fillStyle = ink;
+    g.font = F(700, large ? 11 : 20);
+    g.fillText(label, 0, -31);
+    const a = start + span * clamp(value / max, 0, 1);
+    g.save();
+    g.rotate(a);
+    g.fillStyle = '#ff4732';
+    g.beginPath();
+    g.moveTo(-18, -4);
+    g.lineTo(86, -1);
+    g.lineTo(86, 1);
+    g.lineTo(-18, 4);
+    g.fill();
+    g.restore();
+    arc(6, 0, Math.PI * 2, '#8b9399', 7);
+    g.fillStyle = ink;
+    g.font = F(700, large ? 26 : 29);
+    g.fillText(large && max === 9 ? Math.round(value * 100) * 10 : Math.round(value), 0, 45);
+    g.restore();
   }
-  g.fillStyle = DIM;
-  g.font = F(600, 20);
-  if (S.fuel !== null) g.fillText(S.fuel.toFixed(1) + ' L', 64, 160);
-  g.fillText(S.pit ? 'LIMITER' : Math.round(S.rpm / 10) * 10, 320, 160);
+  dial(61, 137, 57, 'L', S.fuel ?? 0, G.spec.fuelMax, G.spec.fuelMax / 4);
+  dial(244, 134, 119, 'rpm × 1000', S.rpm / 1000, 9, 1, G.spec.engine.red / 1000);
+  dial(448, 65, 57, 'ENG %', (G.shown || G.car)?.engHealth * 100 || 0, 100, 25);
+  dial(652, 134, 119, S.unit, S.v, mph ? 180 : 280, mph ? 20 : 40);
+  dial(835, 137, 57, '°C', S.temp, 150, 30, 118);
+  g.fillStyle = S.f > 0.985 ? RED : ink;
+  g.font = F(800, 78);
+  g.fillText(S.gear === 0 ? 'N' : S.gear < 0 ? 'R' : S.gear, 448, 169);
+  g.fillStyle = '#202824';
+  g.fillRect(324, 217, 248, 66);
+  g.font = F(700, 30);
+  g.fillStyle = S.warn ? S.col : ink;
+  if (S.warn) g.fillText(S.warn, 448, 251, 240);
+  else if (S.T) {
+    g.fillText(clock(S.T.t), 389, 251);
+    const d = S.T.delta;
+    if (d != null) {
+      g.fillStyle = d < 0 ? GREEN : RED;
+      g.fillText((d < 0 ? '−' : '+') + Math.abs(d).toFixed(2), 507, 251, 112);
+    }
+  } else g.fillText('TARN 32', 448, 251);
+  if (S.abs || S.tc) {
+    g.fillStyle = AMBER;
+    g.font = F(700, 26);
+    g.fillText(S.abs ? 'ABS' : 'TC', 60, 221);
+  }
 }
 
 // G is the Game; T is the lap timer or null in a replay

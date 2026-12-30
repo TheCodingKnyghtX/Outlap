@@ -74,7 +74,7 @@ float kn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(kh
 #endif
 `,
   GLOW = `
-if(vSurf.w<-.5){ totalEmissiveRadiance+=diffuseColor.rgb*uLamp[int(-vSurf.w-.5)]; diffuseColor.rgb*=.22; } // a lamp that is off is dark glass
+if(vSurf.w<-.5){ totalEmissiveRadiance+=diffuseColor.rgb*max(0.,uLamp[int(-vSurf.w-.5)]-.08); diffuseColor.rgb=vec3(.002)+diffuseColor.rgb*.014; roughnessFactor=.68; } // a lamp that is off is dark glass
 else totalEmissiveRadiance+=diffuseColor.rgb*(vSurf.w*uBack);
 if(uSpill.w>0.){ vec3 l=uSpill.xyz-vCar; float d=dot(l,l); totalEmissiveRadiance+=diffuseColor.rgb*uSpillC*(uSpill.w*max(0.,dot(normalize(vCarN),l*inversesqrt(d))*.8+.2)/(d*60.+1.)); }
 `;

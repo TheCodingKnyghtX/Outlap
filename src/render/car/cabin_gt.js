@@ -2,7 +2,7 @@
 import { THREE, clamp, mix, smooth } from '../shared.js';
 import { mirrorX } from './geo.js';
 import { KIND } from './trim.js';
-import { rbox, pipe, turned, plate, circle, rrect, stitches, surface, frame, text, cut } from './kit.js';
+import { rbox, pipe, turned, plate, circle, rrect, stitches, surface, frame, text, cut } from './cabin_kit.js';
 import { greenhouse, onShell, door } from './cabin.js';
 
 const K = KIND,
@@ -208,6 +208,7 @@ export function gtCabin({ Q, shape, eye, hi, number }) {
       0.0185,
       20,
     );
+    if (!hi) continue;
     tubeAt([S(-0.06, 7.7, 0.034, s), S(-0.4, 7.5, 0.036, s), S(-0.82, 7.4, 0.036, s)], 0.0195, 10);
     tubeAt([S(-0.82, 7.4, 0.036, s), [s * 0.66, 0.75, -0.9], [s * 0.68, 0.3, -0.92]], 0.021, 8);
     tubeAt(
@@ -358,6 +359,7 @@ export function gtCabin({ Q, shape, eye, hi, number }) {
     W.forEach(([k, c, n], i) => {
       const x = (i < 3 ? -1 : 1) * 0.0985,
         y = 0.018 - (i % 3) * 0.0265;
+      if (!hi) return Q.add(rbox(0.006, 0.006, 0.002), lamp(L[k], c), x, y, 0.005);
       Q.add(
         turned(
           [
@@ -411,6 +413,20 @@ export function gtCabin({ Q, shape, eye, hi, number }) {
       DARK,
     );
   });
+
+  // Keep the screen, open sightline and cage on low. A solid switch box and a
+  // single bottle replace the machined controls and passenger-side plumbing.
+  if (!hi) {
+    Q.in(frame([0.052, 0.762, 0.292], -0.42, 0.2), () => {
+      Q.add(rbox(0.266, 0.172, 0.07), CARBON, 0, 0, -0.034);
+      for (let i = 0; i < 5; i++) Q.add(rbox(0.033, 0.028, 0.008), i === 4 ? RED : STEEL, -0.099 + i * 0.048, 0.042, 0.004);
+    });
+    Q.add(turned([[0.065, -0.15], [0.065, 0.15], [0, 0.15]], 24), RED, -0.38, 0.719, 0.31, 0, Math.PI / 2);
+    for (const s of [-1, 1]) Q.add(rbox(0.065, 0.51, 1.36), CARBON, s * 0.69, 0.57, -0.23);
+    Q.add(rbox(1.38, 0.04, 1.87), DARK, 0, 0.24, -0.33);
+    Q.add(rbox(0.42, 0.76, 0.12), FLOCK, ex, 0.68, eye[2] - 0.29, -0.22);
+    return;
+  }
 
   // ---- switch panel, turned to the driver --------------------------------------------------------
   Q.in(frame([0.052, 0.762, 0.292], -0.42, 0.2), () => {
@@ -849,6 +865,14 @@ export function gtWheel({ W, F, paddle, hi }) {
         ),
         ['@trim', 0.7],
       );
+  if (!hi) {
+    W.add(rbox(0.256, 0.042, 0.016), CARBON, 0, -0.057, -0.002);
+    W.add(rbox(0.186, 0.105, 0.025), PLAST, 0, -0.012);
+    for (const s of [-1, 1]) W.add(rbox(0.035, 0.023, 0.008), s > 0 ? RED : STEEL, s * 0.061, 0.016, 0.014);
+    F.add(turned([[0.034, -0.24], [0.034, -0.042], [0, -0.042]], 24), PLAST);
+    F.add(turned([[0.026, -0.042], [0.026, -0.026], [0, -0.026]], 24), ['#c79a1e', 0.32, 0.85]);
+    return;
+  }
   // carbon face plate with hand holes
   const o = [
       [0, 0.046],

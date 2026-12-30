@@ -2,7 +2,7 @@
 // the window openings the sun comes through, and the solids that shade the cabin.
 import { THREE, mix, smooth } from '../shared.js';
 import { grid, mirrorX } from './geo.js';
-import { surface, rbox, cut } from './kit.js';
+import { surface, rbox, cut, lod } from './cabin_kit.js';
 
 // a point on the cabin section at z, k from 0 (roof middle) over 7 (glass edge) to 14 (belt line), pulled inwards by `off`
 export function onShell(shape, z, k, off = 0) {
@@ -64,12 +64,12 @@ export function greenhouse(shape, { slim = 0.012, header = 0.05 } = {}) {
   }
   out.push([surface(lin), 'roof']);
   // the painted band along the top of the windscreen
-  const hd = [];
+  const hd = [], step = lod.k < 0.5 ? 2 : 1;
   for (let i = -1; i <= 3; i++) {
     // starts a little behind the lining's edge and below it, so no light shows between the two
     const z = i < 0 ? C.wsTop - 0.02 : C.wsTop + 0.012 + (header * i) / 3,
       row = [];
-    for (let k = -13; k <= 13; k++) {
+    for (let k = -13; k <= 13; k += step) {
       const p = P(z, Math.abs(k) * 0.52, i < 1 ? 0.016 : 0.004);
       row.push([k < 0 ? -p[0] : p[0], p[1], p[2]]);
     }
