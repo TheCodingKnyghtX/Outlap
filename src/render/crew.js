@@ -73,6 +73,7 @@ export class PitCrew {
       this.fuel = m;
       this.men.push(m);
     }
+    g.userData.live = true; // people move: sky.js draws their shadows every frame
     world.root.add(g);
     this.k = 0;
     this.update(0, null);
