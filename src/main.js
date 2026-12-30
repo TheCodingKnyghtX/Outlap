@@ -8,7 +8,7 @@ import { CARS } from './sim/cars.js';
 import { TRACKS } from './sim/trackdata.js';
 import { fmt, fmtDelta } from './sim/timing.js';
 import { Progress } from './progress.js';
-import { PaintNews, paintLine } from './ui/paint.js';
+import { PaintNews, paintLine, turnCar } from './ui/paint.js';
 import { LIVERIES } from './render/car/liveries.js';
 import { driver } from './render/car/lapdata.js';
 const $ = (id) => document.getElementById(id);
@@ -272,6 +272,7 @@ sound.onPop = (s, pipe) => game.pop(s, pipe);
 const hud = (app.hud = new Hud(cfg)),
   menu = (app.menu = new Menu(app)),
   news = (app.news = new PaintNews(app));
+turnCar(game, game.r.domElement);
 let fuel0 = 0,
   last = 0,
   slowT = 0;

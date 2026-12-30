@@ -84,6 +84,7 @@ export function paintRow(menu, number) {
 export function openPaint(menu) {
   menu.tab = 'paint';
   menu.painting = true;
+  menu.app.game.garage.on = true;
   menu.draw();
   document.getElementById('mboard').hidden = true; // the times would cover the car
   menu.root.querySelector('.pcard[aria-pressed=true]')?.focus({ preventScroll: true });
@@ -100,6 +101,7 @@ export function closePaint(menu) {
 export function leavePaint(menu) {
   clearTimeout(menu.paintT);
   menu.painting = false;
+  menu.app.game.garage.on = false;
   document.getElementById('mboard').hidden = menu.paused;
   menu.app.prog.see(menu.app.prog.fresh());
   if (menu.shown && menu.shown !== menu.cfg.livery) menu.app.game.tryPaint(menu.cfg.livery);
@@ -213,13 +215,29 @@ export function paintFoot(menu) {
         choosePaint(c, id);
         prog.see([id]);
         menu.save();
-        menu.app.game.tryPaint(id, true);
+        menu.app.game.tryPaint(id, true); // unveiled
         menu.draw(true);
       },
     },
     picture(id, c, true),
     el('span', {}, el('b', {}, `New paint: ${paintName(id)}`), el('span', {}, more ? `and ${more} more. See them all` : 'Put it on')),
   );
+}
+
+// a drag on the picture turns the car, by mouse or finger
+export function turnCar(game, canvas) {
+  let x = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    if (game.state === 'menu') x = e.clientX;
+  });
+  addEventListener('pointermove', (e) => {
+    if (x === null) return;
+    const g = game.garage;
+    g.turn = Math.max(-1.35, Math.min(1.35, g.turn + (e.clientX - x) * 0.006 * -game.track.pit.side));
+    g.hold = 5; // then it moves on by itself
+    x = e.clientX;
+  });
+  for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => (x = null));
 }
 
 // Arrow keys and Escape work on the picker page; everywhere else the browser's own Tab order is enough.

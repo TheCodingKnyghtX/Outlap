@@ -57,6 +57,7 @@ export class Game {
     this.v = [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector3());
     this.q1 = new THREE.Quaternion();
     this.menuT = 0;
+    this.garage = { wide: 0, on: false, turn: null, hold: 0 }; // where the camera stands round the car
     this.shake = 0;
     this.h = 0.001;
     this.rec = new Recorder();
@@ -114,6 +115,7 @@ export class Game {
       this.lights = null;
       this.paintK = paintK;
     }
+    this.model.glow?.end();
     if (paintK !== this.paintK) this.dress(sel.livery, sel.number, paintK);
     this.sel = { ...sel };
     this.setLights(sel);
@@ -127,8 +129,11 @@ export class Game {
     this.crew.dress?.(liveryOf(id), this.spec, number);
   }
   // show a design in the garage without choosing it; the next load puts the chosen one back
-  tryPaint(id) {
-    if (this.model && this.state === 'menu') this.dress(id, this.cfg.number);
+  tryPaint(id, reveal) {
+    if (!this.model || this.state !== 'menu') return;
+    const put = () => this.dress(id, this.cfg.number);
+    if (reveal && this.model.glow && !matchMedia('(prefers-reduced-motion:reduce)').matches) this.model.glow.reveal(put);
+    else put();
   }
   dropScene() {
     if (!this.scene) return;
@@ -149,6 +154,7 @@ export class Game {
     const want = this.spec.id !== 'formula' && (sel.tod === 'night' || sel.weather === 'heavy' || sel.weather === 'light');
     const M = this.model.M;
     M.head.emissiveIntensity = want ? 5 : 0.25;
+    this.model.glow?.dark(sel.tod === 'night' ? 1 : sel.tod === 'evening' ? 0.45 : 0);
     if (want && !this.lights) {
       this.lights = [];
       for (const s of [1, -1]) {
@@ -425,7 +431,14 @@ export class Game {
     if (this.ribbon) this.ribbon.mesh.visible = false;
     for (const w of m.wheels) w.visible = true;
     for (const k in m.parts) m.parts[k].visible = true;
-    const a = yaw - p.side * (Math.PI * 0.5 - Math.sin(this.menuT * 0.12 + 0.6) * 0.8),
+    // while paint is chosen the camera goes further round, so that nose and tail are both seen; a drag turns it by hand
+    m.glow?.tick(dt);
+    const g = this.garage;
+    g.wide += ((g.on ? 1 : 0) - g.wide) * Math.min(1, dt * 1.5);
+    g.hold -= dt;
+    const swing = Math.sin(this.menuT * 0.12 + 0.6) * (0.8 + 0.4 * g.wide);
+    if (g.turn === null || g.hold < 0) g.turn = g.turn === null ? swing : g.turn + (swing - g.turn) * Math.min(1, dt * 0.8);
+    const a = yaw - p.side * (Math.PI * 0.5 - g.turn),
       W = innerWidth,
       H = innerHeight,
       tall = W < 760 && H > W,

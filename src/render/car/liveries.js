@@ -45,6 +45,7 @@ export function paintCar(g, L, id, num, map) {
 // the lit parts alone, on black
 export function paintGlow(g, L, id, num, map) {
   g.save();
-  DRAW[L.id](new Painter(g, L, id, num, map, lapData(id)), true);
+  const D = liveryOf(L.id, id);
+  DRAW[D.draw || D.id](new Painter(g, D, id, num, map, lapData(id)), true);
   g.restore();
 }
