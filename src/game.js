@@ -126,6 +126,7 @@ export class Game {
       this.ghostM.dispose();
       this.ghostM = null;
     }
+    this.debris.dispose();
     this.world.dispose();
     this.sky.dispose();
     this.scene = null;
@@ -326,7 +327,7 @@ export class Game {
   resetModel() {
     const m = this.model;
     for (const k in m.parts) m.parts[k].visible = true;
-    for (const w of m.wheels) w.visible = true;
+    for (let i = 0; i < 4; i++) m.showWheel(i, true);
     deformCar(this.car, m);
     this.defAt = 0;
     m.M.band.color.set(COMPOUNDS[this.car.compound].color);
@@ -409,7 +410,7 @@ export class Game {
     m.blob.visible = true;
     if (this.ghostM) this.ghostM.root.visible = false;
     if (this.ribbon) this.ribbon.mesh.visible = false;
-    for (const w of m.wheels) w.visible = true;
+    for (let i = 0; i < 4; i++) m.showWheel(i, true);
     for (const k in m.parts) m.parts[k].visible = true;
     const a = yaw - p.side * (Math.PI * 0.5 - Math.sin(this.menuT * 0.12 + 0.6) * 0.8),
       W = innerWidth,
@@ -657,7 +658,7 @@ export class Game {
   // parts that go back on
   refit(e) {
     const m = this.model;
-    for (const w of m.wheels) w.visible = true;
+    for (let i = 0; i < 4; i++) m.showWheel(i, true);
     if (e.compound) m.M.band.color.set(COMPOUNDS[e.compound].color);
     if (e.type === 'repaired') {
       for (const k in m.parts) m.parts[k].visible = true;
@@ -668,15 +669,16 @@ export class Game {
     const m = this.model,
       v = [vel[0] * 0.75 + (Math.random() - 0.5) * 4, 2.5 + Math.random() * 3, vel[2] * 0.75 + (Math.random() - 0.5) * 4];
     if (e.part === 'wheel') {
-      const w = m.wheels[e.wheel];
-      if (!w.visible) return;
+      const w = m.wheels[e.wheel],
+        spin = w.userData.spin;
+      if (!spin.visible) return;
       w.updateMatrixWorld(true);
-      const o = w.userData.spin.clone();
+      const o = spin.clone();
       o.applyMatrix4(w.matrixWorld);
       this.scene.add(o);
       this.debris.add(o, v, [6 + Math.random() * 14, Math.random() * 6 - 3, Math.random() * 8 - 4], 0.32);
       this.debris.list[this.debris.list.length - 1].wheel = true;
-      w.visible = false;
+      m.showWheel(e.wheel, false); // hub, disc and caliper stay
     } else {
       const p = m.parts[e.part];
       if (!p || !p.visible) return;
@@ -694,7 +696,7 @@ export class Game {
         o.add(n);
       }
       this.scene.add(o);
-      this.debris.add(o, v, [Math.random() * 12 - 6, Math.random() * 8 - 4, Math.random() * 12 - 6], 0.08);
+      this.debris.add(o, v, [Math.random() * 12 - 6, Math.random() * 8 - 4, Math.random() * 12 - 6], 0.08, true);
       p.visible = false;
     }
   }
@@ -741,6 +743,9 @@ export class Game {
     m.ext.forEach((x) => (x.visible = !inside));
     m.interior.visible = true;
     m.steer.visible = !(inside && cfg.hideWheel);
+    this.inside = inside;
+    // a dash that can be read makes the big gear and speed panel unnecessary; the open car's sits on the wheel, which may be hidden
+    this.dashSeen = inside && (m.steer.visible || !s.dims.open || !!m.dash?.fixed);
     this.shake = Math.max(0, this.shake - dt * 2.6);
     const v = Math.hypot(vel[0], vel[1], vel[2]),
       look = input.look,
@@ -906,8 +911,8 @@ export class Game {
       s = this.rp.start;
     this.refit({ type: 'repaired', compound: s.compound });
     for (const k of s.lost) {
-      const o = m.parts[k] || m.wheels[k]; // not every car has every part
-      if (o) o.visible = false;
+      if (typeof k === 'number') m.showWheel(k, false);
+      else if (m.parts[k]) m.parts[k].visible = false; // not every car has every part
     }
     if (s.hull) deformCar({ spec: this.spec, hull: s.hull }, m);
     this.debris.clear();
@@ -927,9 +932,10 @@ export class Game {
     this.debris.clear();
     this.fx.clear();
     this.skids.last = [null, null, null, null];
+    this.rl = c.loc; // the shadow under the car asks for the ground here again
     m.parts.frontWing.visible = !c.dmg.wingF;
     m.parts.rearWing.visible = !c.dmg.wingR;
-    m.wheels.forEach((w, i) => (w.visible = !c.wheels[i].off));
+    c.wheels.forEach((w, i) => m.showWheel(i, !w.off));
     m.M.band.color.set(COMPOUNDS[c.compound].color);
     deformCar(c, m);
     const q = c.q;
@@ -969,7 +975,7 @@ export class Game {
       if (e.type === 'dent') deformCar({ spec: this.spec, hull: e.hull }, m);
       else if (e.type === 'pop') {
         this.sound.pop?.(e.s, e.pipe);
-        emitPop(this, e.s, e.pipe);
+        emitPop(this, e.s, e.pipe, c.vel);
       } else this.onEvent(e, e.v, false);
     }
     emitEffects(this, ds, c.wheels, c.vel, c);
