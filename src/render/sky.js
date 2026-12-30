@@ -3,9 +3,9 @@ import { bakeMap, lampGrid } from './light.js';
 import { TIMES } from '../sim/weather.js';
 const D2R = Math.PI / 180;
 const PAL = {
-  midday: { zen: '#2f6fb8', hor: '#b9d3e4', sun: '#fff3df', gnd: '#7a786c', int: 3.7, amb: 1.0 },
-  morning: { zen: '#4a7fb5', hor: '#e9d6bf', sun: '#ffdcae', gnd: '#75715f', int: 3.0, amb: 0.85 },
-  evening: { zen: '#4f789f', hor: '#edc29a', sun: '#ffcb94', gnd: '#7a6f5a', int: 4.4, amb: 1.15 },
+  midday: { zen: '#2f6fb8', hor: '#b9d3e4', sun: '#fff3df', gnd: '#7a786c', int: 3.7, amb: 1.35 },
+  morning: { zen: '#4a7fb5', hor: '#e9d6bf', sun: '#ffdcae', gnd: '#75715f', int: 3.0, amb: 1.6 },
+  evening: { zen: '#4f789f', hor: '#edc29a', sun: '#ffcb94', gnd: '#7a6f5a', int: 4.4, amb: 2.7 },
   night: { zen: '#050913', hor: '#18212f', sun: '#b9cdf5', gnd: '#2b2f33', int: 3.4, amb: 2.6 },
 };
 export class Sky {
@@ -204,9 +204,10 @@ export class Sky {
     this.sun.intensity = P.int * lit * mix(1, night ? 0.35 : 0.07, g);
     // by night the eye reads blue-grey shade, not black
     if (night) this.hemi.color.set('#46608f');
-    else this.hemi.color.copy(this.u.uZen.value).lerp(this.u.uHor.value, 0.55);
+    // shade is lit by the blue overhead, so it stays cool against a warm sun
+    else this.hemi.color.copy(this.u.uZen.value).lerp(this.u.uHor.value, mix(0.38, 0.55, g));
     this.hemi.groundColor.set(night ? '#1c2433' : P.gnd);
-    this.hemi.intensity = night ? 0.75 : P.amb * (1 + g * 0.6);
+    this.hemi.intensity = night ? 0.75 : P.amb * (1 + g * 0.7) * (1 + 0.45 * w.rain);
     this.amb = this.hemi.intensity;
     this.u.uGnd.value.set(P.gnd).multiplyScalar(0.6);
     this.fog.color.copy(this.u.uHor.value).multiplyScalar(night ? 1 : mix(0.97, 0.62, g));

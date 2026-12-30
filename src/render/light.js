@@ -5,7 +5,7 @@
 //   own onBeforeCompile          start it with Object.assign(s.uniforms, U). Whatever is missing reads as 0 and switches itself off.
 //   own ShaderMaterial           uniforms: { ...U, yours }, put LIGHT_GLSL on top, then use sunVisible, lampLight and airFog
 //   material.userData.sky = .35  this part sees only 35 % of the sky (cabins, inside a garage)
-//   per pixel, before the lights cabinVis scales sun and lamps, skyVis scales sky light and reflections
+//   per pixel, before the lights cabinVis scales sun and lamps, lampVis lamps alone, skyVis scales sky light and reflections
 import { THREE, U } from './shared.js';
 
 const V = (x = 0, y = 0, z = 0) => ({ value: new THREE.Vector3(x, y, z) }),
@@ -108,7 +108,7 @@ S.fog_fragment = '';
 S.lights_pars_begin =
   `
 #define SKY_VIS
-float cabinVis=1., skyVis=1.; uniform float uSkyLess;
+float cabinVis=1., skyVis=1., lampVis=1.; uniform float uSkyLess;
 #if NUM_DIR_LIGHTS == 3 // levels 1 to 3
 ${SHADE.replace('uniform vec3 uSunDir;', '#ifndef USE_FOG\nuniform vec3 uSunDir;\n#endif\n')}
 uniform sampler2D uSmokeMap; uniform mat4 uSmokeMat; uniform float uSmokeOn;
@@ -166,7 +166,7 @@ must(
   RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
   #if NUM_DIR_LIGHTS == 3
     ivec4 lampN=lampsNear(airWp); directLight.visible=true;
-    for(int k=0;k<4&&lampN[k]>0;k++){ vec3 to; directLight.color=oneLamp(lampN[k],airWp,to)*cabinVis; if(directLight.color.r+directLight.color.b<.002) continue;
+    for(int k=0;k<4&&lampN[k]>0;k++){ vec3 to; directLight.color=oneLamp(lampN[k],airWp,to)*cabinVis*lampVis; if(directLight.color.r+directLight.color.b<.002) continue;
       directLight.direction=normalize((viewMatrix*vec4(to,0.)).xyz); RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }
     skyVis*=skyOpen(airWp);
   #endif
@@ -239,7 +239,7 @@ export function bakeMap(r, root, hide, box, n) {
     depthTest: false,
     fragmentShader: `uniform sampler2D a,g; uniform float m; void main(){ ivec2 p=ivec2(gl_FragCoord.xy), e=textureSize(a,0)-1; float y=texelFetch(g,p,0).r, o=0., u=0.;
         for(int i=0;i<12;i++){ float t=(float(i)+.5)*.5236; vec2 d=vec2(cos(t),sin(t)); float h=0., k=0.; for(int j=0;j<4;j++){ float r=j==0?3.:j==1?7.:j==2?15.:32.; float z=texelFetch(a,clamp(p+ivec2(round(d*r/m)),ivec2(0),e),0).r-y; h=max(h,(z-.5)/r); k=max(k,(z-10.)/r); } o+=1./(1.+h*h); u+=1./(1.+k*k); }
-        o/=12.; u/=12.; float roof=texelFetch(a,p,0).r-y; if(roof>2.2) o*=.45; if(roof>12.) u*=.6; gl_FragColor=vec4(pow(o,1.3),y,pow(u,1.3),1.); }`,
+        o/=12.; u/=12.; float roof=texelFetch(a,p,0).r-y; if(roof>2.2) o*=.45; if(roof>12.) u*=.6; gl_FragColor=vec4(.22+.78*o,y,.22+.78*u,1.); }`,
   });
   r.setRenderTarget(map);
   r.render(q, flat);
