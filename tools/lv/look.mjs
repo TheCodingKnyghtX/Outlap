@@ -22,7 +22,7 @@ for (const car of (o.car || 'gt').split(',')) {
   for (const id of o.ids ? o.ids.split(',') : LIVERIES.map((l) => l.id)) {
     const L = liveryOf(id, car), g = svgCanvas(map.w, map.h); paintCar(g, L, car, o.num || '27', map); inkPanels(g, car);
     const T = { d: pixels(g.svg(), map.w, map.h), w: map.w, h: map.h }; if (o.flat) { const f = `${tmp}/flat_${car}_${id}.png`; execFileSync('convert', [tmp + '/a.png', '-resize', '1120x', f]); imgs.push(f); continue; }
-    m.M.solid.color.set(L.base); m.M.acc.color.set(L.a); m.M.helmet?.color.set(L.b);
+    m.M.solid.color.set(L.sill || L.base); m.M.acc.color.set(L.a); m.M.helmet?.color.set(L.b);
     for (const v of (o.view || 'chase').split(',')) { const f = `${tmp}/${car}_${id}_${v}.png`; draw(m, T, f, ...(V[car] || V.gt)[v]); imgs.push(f); }
   }
 }

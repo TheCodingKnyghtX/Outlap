@@ -21,8 +21,13 @@ const PLATES = ['plateL', 'plateR'],
   SMALL = ['noseL', 'noseR', 'flapL', 'flapR'];
 // plain colours for the parts that stand alone
 const trim = (p, c) => {
-  for (const n in c) p.panels({ plates: PLATES, mirrors: MIRRORS, noses: ['noseL', 'noseR'], flaps: ['flapL', 'flapR'] }[n] || [n], (g, w, h) => box(g, -w, -h, 2 * w, 2 * h, c[n]));
+  for (const n in c)
+    p.panels({ plates: PLATES, mirrors: MIRRORS, noses: ['noseL', 'noseR'], flaps: ['flapL', 'flapR'] }[n] || [n], (g, w, h) =>
+      box(g, -w, -h, 2 * w, 2 * h, c[n]),
+    );
 };
+// words on the tail go where neither lamps nor openings are, whatever the car
+const tailWord = (p, txt, c, o) => p.tail((g, w, h) => p.fit(g, String(txt), h * 0.86, w * 0.94, c, o));
 const tailY = (p) => p.map.panels.tail?.at[1] || 0;
 
 // 0. The five originals: a sash that climbs from the front arch over the tail, with a stripe along the top
@@ -277,12 +282,18 @@ function signals(p) {
     });
     p.deck((g, w, h) => {
       box(g, -w / 2, -h / 2, w, h, base);
-      row(g, w, h, 0.025, [['steps', yellow, sea], ['half', base, yellow]]);
+      row(g, w, h, 0.025, [
+        ['steps', yellow, sea],
+        ['half', base, yellow],
+      ]);
     });
     p.plan('roof', (g) => put(g, 'notch', -0.9, -0.52, 0.93, 1.04, sea, chalk, true));
     p.panel('tail', (g, w, h) => {
       box(g, -w, -h, 2 * w, 2 * h, base);
-      row(g, w * 0.36, h, 0.025, [['comb', yellow, base], ['steps', chalk, sea]]);
+      row(g, w * 0.36, h, 0.025, [
+        ['comb', yellow, base],
+        ['steps', chalk, sea],
+      ]);
     });
     p.number({ h: 0.3, fill: base, at: [0.3, p.at.num[1]] });
     p.words([
@@ -622,11 +633,8 @@ function workshop(p) {
       box(g, w * 0.2, -h, w, 2 * h, oxide);
       tape(g, -w * 0.14, -h / 2, -w * 0.14, h / 2);
       tape(g, w * 0.2, -h / 2, w * 0.2, h / 2);
-      g.save();
-      g.translate(w * 0.03, -h * 0.02);
-      stencil(g, p.num, h * 0.5, chalk, base, {});
-      g.restore();
     });
+    p.tail((g, w, h) => stencil(g, p.num, h * 0.86, chalk, base, {}));
   } else {
     p.strip('body', (g, s) => {
       box(g, 1.5, 0, 1, 2, oxide);
@@ -713,7 +721,15 @@ function contour(p) {
     // the tail panel shows the same hills cut across: the ridge line from behind
     p.panel('tail', (g, w, h) => {
       box(g, -w, -h, 2 * w, 2 * h, base);
-      const F = sampleField((x, y) => 1.25 * Math.exp(-(((Math.abs(x) - 0.62) / 0.42) ** 2) - ((y - 0.02) / 0.3) ** 2) + 0.06 * Math.sin(x * 9) + 0.1, -w / 2, w / 2, 90, -h / 2, h / 2, 24);
+      const F = sampleField(
+        (x, y) => 1.25 * Math.exp(-(((Math.abs(x) - 0.62) / 0.42) ** 2) - ((y - 0.02) / 0.3) ** 2) + 0.06 * Math.sin(x * 9) + 0.1,
+        -w / 2,
+        w / 2,
+        90,
+        -h / 2,
+        h / 2,
+        24,
+      );
       tint.forEach((c, i) => {
         g.beginPath();
         traceField(g, F, stepH * (3 + i * 4));
@@ -727,8 +743,8 @@ function contour(p) {
         g.lineWidth = major ? 0.024 : 0.012;
         g.stroke();
       }
-      p.raw(g, p.num, h * 0.5, b);
     });
+    tailWord(p, p.num, b);
   } else {
     p.strip('body', (g) => map(g, p.z0, p.z1, -0.01, 0.94, 0.02));
     p.strip('pod', (g) => map(g, -1.6, 0.45, -0.01, 1.02, 0.024));
@@ -756,7 +772,11 @@ function contour(p) {
 // 7. Rope Walk: one laid rope over the bonnet, round the number and tied off at the tail
 export function drawRope(g, P, w, c, dark, light) {
   g.lineCap = 'round';
-  for (const [k, col] of [[1.28, dark], [1, c]]) { // prettier-ignore
+  for (const [k, col] of [
+    [1.28, dark],
+    [1, c],
+  ]) {
+    // prettier-ignore
     g.beginPath();
     P.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])));
     g.strokeStyle = col;
@@ -767,7 +787,11 @@ export function drawRope(g, P, w, c, dark, light) {
   let d = 0,
     next = 0;
   g.lineCap = 'butt';
-  for (const [col, lw, off] of [[dark, w * 0.13, 0], [light, w * 0.1, w * 0.24]]) { // prettier-ignore
+  for (const [col, lw, off] of [
+    [dark, w * 0.13, 0],
+    [light, w * 0.1, w * 0.24],
+  ]) {
+    // prettier-ignore
     d = 0;
     next = off;
     g.beginPath();
@@ -799,16 +823,19 @@ function rope(p) {
     dark = '#2a0f13',
     light = '#e2c791',
     R = (g, P, w) => drawRope(g, P, w, a, dark, light),
-    ring = (z, y, r, from, to, n = 40) => Array.from({ length: n + 1 }, (_, i) => [z + r * Math.cos(lerp(from, to, i / n)), y + r * Math.sin(lerp(from, to, i / n))]);
-  // two bights through each other: a reef knot, drawn under, over, under
+    ring = (z, y, r, from, to, n = 40) =>
+      Array.from({ length: n + 1 }, (_, i) => [z + r * Math.cos(lerp(from, to, i / n)), y + r * Math.sin(lerp(from, to, i / n))]);
+  // two bights through each other: a reef knot. Each has a long leg to the side and a short whipped end
   const knot = (g, w, k) => {
-    const L = smoothLine([[-w, -0.045 * k], [-0.3 * k, -0.045 * k], [-0.02 * k, -0.075 * k], [0.13 * k, -0.06 * k], [0.17 * k, 0], [0.13 * k, 0.06 * k], [-0.02 * k, 0.075 * k], [-0.3 * k, 0.045 * k], [-w, 0.045 * k]], 12), // prettier-ignore
+    const q = 0.062 * k,
+      L = smoothLine([[-w, -0.085 * k], [-0.3 * k, -0.045 * k], [-0.13 * k, -0.04 * k], [-0.03 * k, -0.112 * k], [0.1 * k, -0.106 * k], [0.155 * k, 0], [0.1 * k, 0.106 * k], [-0.03 * k, 0.112 * k], [-0.13 * k, 0.04 * k], [-0.29 * k, 0.05 * k]], 12), // prettier-ignore
       M = L.map(([x, y]) => [-x, y]),
       n = L.length;
-    R(g, L, 0.062 * k);
-    R(g, M, 0.062 * k);
-    R(g, L.slice(Math.floor(n * 0.1), Math.floor(n * 0.47)), 0.062 * k);
-    R(g, M.slice(Math.floor(n * 0.53), Math.floor(n * 0.9)), 0.062 * k);
+    R(g, L, q);
+    R(g, M, q);
+    R(g, L.slice(Math.floor(n * 0.12), Math.floor(n * 0.5)), q);
+    R(g, M.slice(Math.floor(n * 0.55), n), q);
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) box(g, s * (0.29 - i * 0.014) * k - 0.005, 0.018 * k, 0.01, 0.064 * k, i % 2 ? '#b9ab8f' : b);
   };
   if (!p.open) {
     const [f0, f1] = p.at.fa,
@@ -819,15 +846,19 @@ function rope(p) {
     p.strip('shell', (g, s) => {
       box(g, -3, p.at.sill - 0.13, 6, 1, dark);
       const inn = smoothLine([[p.z1 - 0.12, -0.12], [p.z1 - 0.22, 0.1], [f1 - 0.02, 0.46], [f0 + 0.32, 0.63], [f0 - 0.02, 0.86], [zn + r + 0.16, an - 0.13], [zn + r, an]], 12), // prettier-ignore
-        out = smoothLine([[zn - r, an], [zn - r - 0.2, an - 0.16], [p.at.ra[1] + 0.02, sh + 0.02], [p.at.axR, sh - 0.12], [p.at.ra[0] - 0.02, sh - 0.22], [p.at.deck[0] + 0.02, 0.48], [p.at.deck[0], 0.3]], 12); // prettier-ignore
+        out = smoothLine([[zn - r, an], [zn - r - 0.2, an - 0.16], [p.at.ra[1] + 0.02, sh + 0.02], [p.at.axR, sh - 0.12], [p.at.ra[0] - 0.02, sh - 0.22], [p.at.deck[0] - 0.05, 0.62], [p.at.deck[0] - 0.09, 0.46]], 12); // prettier-ignore
       R(g, ring(zn, an, r, 0, Math.PI), 0.085);
       R(g, [...inn, ...ring(zn, an, r, 0, -Math.PI * 1.02).slice(1)], 0.085);
       R(g, [...ring(zn, an, r, Math.PI * 0.8, Math.PI).slice(0, -1), ...out], 0.085);
       p.side(g, s, 'Pell & Rowe', zn - 0.62, p.a(zn - 0.62, 0.3), 0.05, b, { w: 750, wide: 1.1 });
       p.side(g, s, 'Halden Oil', f0 - 0.24, p.a(f0 - 0.24, 0.3), 0.045, b, { w: 750, wide: 1.1 });
     });
-    p.deck((g) => knot(g, 0.42, 1.5));
+    p.deck((g, w, h) => {
+      g.translate(0, h * 0.13);
+      knot(g, 0.54, 1.35);
+    });
     p.panel('tail', (g, w, h) => box(g, -w, -h, 2 * w, 2 * h, base));
+    tailWord(p, p.num, b);
     p.plan('roof', (g) => p.over(g, p.num, -0.42, 0, 0.44, b, { wide: 1.1 }));
     p.number({ h: 0.25, fill: b });
   } else {
@@ -842,7 +873,8 @@ function rope(p) {
   }
   p.wing((g, w, h) => {
     R(g, [[-w, 0], [w, 0]], h * 0.52); // prettier-ignore
-    for (const x of [-0.36, 0.36]) for (let k = 0; k < 7; k++) box(g, x * w + (k - 3) * 0.017 - 0.006, -h * 0.36, 0.012, h * 0.72, k % 2 ? b : '#b9ab8f'); // whipping
+    for (const x of [-0.36, 0.36])
+      for (let k = 0; k < 7; k++) box(g, x * w + (k - 3) * 0.017 - 0.006, -h * 0.36, 0.012, h * 0.72, k % 2 ? b : '#b9ab8f'); // whipping
   });
   p.panels(PLATES, (g, w, h) => {
     const r = Math.min(h, w) * 0.42;
@@ -959,14 +991,12 @@ function drawing(p) {
       squares(g, -w, w, -h, h, 0.1);
       line(g, 0, -h, 0, h, fat, CL);
       dim(g, -w / 2 + 0.05, w / 2 - 0.05, h * 0.3, Math.round(S.wid * 1000), false, 0.085);
-      g.save();
-      g.translate(-w * 0.24, -h * 0.17);
-      pencil(g, S.name, 0.09, b, 0.015);
-      g.restore();
-      g.save();
-      g.translate(w * 0.27, -h * 0.17);
-      pencil(g, `sheet ${p.num}`, 0.09, b, 0.015);
-      g.restore();
+    });
+    p.tail((g, w, h) => {
+      const u = h * 0.62;
+      box(g, -w / 2, -h / 2, w, h, base);
+      g.translate(0, h * 0.02);
+      pencil(g, S.name, Math.min(u, (w * 6) / (S.name.length * 5.6)), b, 0.015);
     });
     p.strip('shell', (g, s) => {
       const [z, y] = p.at.num,
@@ -1057,8 +1087,8 @@ function downpour(p) {
       const r = dice(5);
       for (let k = 0; k < 26; k++) disc(g, (r() - 0.5) * w, (r() - 0.5) * h, 0.012 + r() * 0.02, base);
       box(g, -0.37, -h, 0.74, 2 * h, a);
-      p.raw(g, p.num, h * 0.62, base, { wide: 1.1 });
     });
+    tailWord(p, p.num, base, { wide: 1.1 });
     const plate = (g, h) => {
       g.fillStyle = base;
       g.beginPath();
@@ -1083,80 +1113,126 @@ function downpour(p) {
   }
   trim(p, { wingBack: red, wingTop: red, plates: red, mirrors: red, flaps: red, noses: base });
   p.wing((g, w, h) => p.raw(g, 'Lumen', h * 0.55, '#ded9cd', { wide: 1.5 }));
+  p.panels(PLATES, (g, w, h) => p.fit(g, p.num, h * 0.5, w * 0.62, '#ded9cd'));
 }
 
-// 10. Harbour Lights: the waterfront after dark along the sills, and its reflection
-const skyline = (x0, x1, seed) => {
-  // houses as [x, width, height, roof]; the same town every time
+// 10. Harbour Lights: the waterfront of Marrow Bay after dark, and its reflection
+// Landmarks as outlines, [x, height] from the left foot to the right one, and their lit windows [x, height, w, h].
+const ARCH = (x0, x1, y0, y1, n = 6) =>
+  Array.from({ length: n + 1 }, (_, i) => [lerp(x0, x1, i / n), y0 + (y1 - y0) * Math.sin((i / n) * Math.PI)]);
+const MARKS = {
+  // Customs House: a long front with the clock tower and its dome
+  customs: { w: 0.42, out: [[0, 0.17], [0.15, 0.17], [0.15, 0.33], [0.165, 0.33], ...ARCH(0.165, 0.255, 0.34, 0.41), [0.255, 0.33], [0.27, 0.33], [0.27, 0.17], [0.42, 0.17]], win: [[0.21, 0.285, 0.044, 0.044], ...[0.035, 0.085, 0.335, 0.385].flatMap((x) => [[x, 0.05, 0.02, 0.034], [x, 0.115, 0.02, 0.034]])] },
+  // the church with its spire
+  church: { w: 0.24, out: [[0, 0.1], [0.07, 0.17], [0.14, 0.1], [0.14, 0.24], [0.19, 0.44], [0.24, 0.24]], win: [[0.07, 0.07, 0.022, 0.05], [0.19, 0.18, 0.022, 0.044]] },
+  // Fish Market: three glass gables
+  market: { w: 0.44, out: [[0, 0.09], [0.06, 0.13], [0.12, 0.09], [0.12, 0.14], [0.22, 0.235], [0.32, 0.14], [0.32, 0.09], [0.38, 0.13], [0.44, 0.09]], win: [0.06, 0.16, 0.2, 0.24, 0.28, 0.38].map((x) => [x, 0.045, 0.028, 0.062]).concat([[0.19, 0.145, 0.02, 0.03], [0.22, 0.155, 0.02, 0.05], [0.25, 0.145, 0.02, 0.03]]) },
+  // the town gate: two round towers under pointed roofs
+  gate: { w: 0.34, out: [[0, 0.21], [-0.01, 0.21], [0.05, 0.34], [0.11, 0.21], [0.1, 0.21], [0.1, 0.17], [0.24, 0.17], [0.24, 0.21], [0.23, 0.21], [0.29, 0.34], [0.35, 0.21], [0.34, 0.21]], win: [[0.05, 0.15, 0.016, 0.036], [0.29, 0.15, 0.016, 0.036], [0.17, 0.06, 0.075, 0.1]] },
+  // the ropewalk's water tower
+  tank: { w: 0.16, out: [[0.02, 0], [0.045, 0.2], [0, 0.2], [0, 0.31], [0.08, 0.35], [0.16, 0.31], [0.16, 0.2], [0.115, 0.2], [0.14, 0]], win: [] },
+  // the foundry and its chimney
+  stack: { w: 0.26, out: [[0, 0.1], [0.05, 0.14], [0.05, 0.1], [0.1, 0.14], [0.1, 0.1], [0.15, 0.14], [0.15, 0.1], [0.195, 0.1], [0.205, 0.42], [0.235, 0.42], [0.245, 0], [0.26, 0]], win: [[0.03, 0.05, 0.026, 0.034], [0.08, 0.05, 0.026, 0.034], [0.13, 0.05, 0.026, 0.034]] },
+  // the crane on the slipway
+  crane: { w: 0.3, out: [[0.1, 0], [0.12, 0.2], [0, 0.315], [0.01, 0.327], [0.125, 0.235], [0.13, 0.29], [0.15, 0.29], [0.155, 0.225], [0.2, 0.22], [0.2, 0.17], [0.16, 0.17], [0.18, 0]], win: [[0.142, 0.198, 0.02, 0.026]] },
+}; // prettier-ignore
+const ORDER = ['stack', 'customs', 'crane', 'church', 'market', 'tank', 'gate'];
+// houses as [x, width, height, roof, dice], with a landmark after every few; the same town every time.
+// low: a stretch [x0, x1] where the number stands, so nothing tall goes there
+const skyline = (x0, x1, seed, low = [9, 9], first = 0) => {
   const r = dice(seed),
     o = [];
-  let x = x0;
+  let x = x0,
+    n = 2,
+    m = first;
   while (x < x1) {
-    const w = 0.1 + r() * 0.13;
-    o.push([x, w, 0.13 + r() * 0.17, r() < 0.62 ? 'gable' : r() < 0.5 ? 'flat' : 'hip', r()]);
+    const k = ORDER[m % ORDER.length],
+      mw = MARKS[k].w,
+      free = x > low[1] || x + mw < low[0];
+    if (n <= 0 && free) {
+      o.push([x, mw, 0, k, r()]);
+      x += mw;
+      m++;
+      n = 1 + Math.floor(r() * 2.6);
+      continue;
+    }
+    const w = 0.1 + r() * 0.1;
+    o.push([x, w, 0.09 + r() * (free ? 0.11 : 0.05), r() < 0.7 ? 'gable' : r() < 0.5 ? 'flat' : 'hip', r()]);
     x += w;
+    n--;
   }
   return o;
 };
-function town(g, list, y, up, wall, lamp, water, glow) {
-  const k = up ? -1 : 1;
+// up: the town itself, else its reflection. Y(x) is the waterline
+function town(g, list, Y, up, wall, lamp, glow) {
+  const k = up ? -1 : 0.6;
   for (const [x, w, h, roof, q] of list) {
-    const H = h * (up ? 1 : 0.62);
-    g.fillStyle = up ? mixHex(wall, '#000000', q * 0.25) : water;
+    const y = Y(x + w / 2),
+      M = MARKS[roof],
+      r = dice(1 + Math.floor(q * 1e6)),
+      top = M ? M.out : [[0, h], ...(roof === 'gable' ? [[w / 2, h + w * 0.42]] : roof === 'hip' ? [[w * 0.22, h + w * 0.24], [w * 0.78, h + w * 0.24]] : []), [w, h]]; // prettier-ignore
+    g.fillStyle = up ? mixHex(wall, '#000000', q * 0.3) : wall;
     g.beginPath();
-    g.moveTo(x, y);
-    g.lineTo(x, y + k * H);
-    if (roof === 'gable') g.lineTo(x + w / 2, y + k * (H + w * 0.42));
-    if (roof === 'hip') {
-      g.lineTo(x + w * 0.22, y + k * (H + w * 0.24));
-      g.lineTo(x + w * 0.78, y + k * (H + w * 0.24));
-    }
-    g.lineTo(x + w, y + k * H);
-    g.lineTo(x + w, y);
+    g.moveTo(x, y + 0.012);
+    for (const [a, b] of top) g.lineTo(x + a, y + k * b);
+    g.lineTo(x + w, y + 0.012);
     g.fill();
-    const n = Math.max(1, Math.round(w / 0.055)),
-      m = Math.floor(h / 0.062);
-    const r = dice(1 + Math.floor(q * 1e6));
-    for (let i = 0; i < n; i++)
-      for (let j = 0; j < m; j++) {
-        const lit = r() < 0.52,
-          wx = x + ((i + 0.5) / n) * w,
-          wy = y + k * (0.036 + j * 0.06);
-        if (!lit) continue;
-        if (up) box(g, wx - 0.0095, wy - 0.014, 0.019, 0.028, lamp);
-        else if (!glow) box(g, wx - 0.0095, y + 0.02 + j * 0.05, 0.019, 0.034 + r() * 0.03, 'rgba(240,180,90,.4)');
-      }
+    let win = M?.win;
+    if (!win) {
+      win = [];
+      const n = Math.max(1, Math.round(w / 0.055));
+      for (let i = 0; i < n; i++)
+        for (let j = 0; j < Math.floor(h / 0.05); j++) if (r() < 0.62) win.push([((i + 0.5) / n) * w, 0.036 + j * 0.052, 0.02, 0.027]);
+    }
+    for (const [a, b, ww, hh] of win)
+      if (up) box(g, x + a - ww / 2, y - b - hh / 2, ww, hh, lamp);
+      else if (!glow) box(g, x + a - ww / 2, y + 0.02 + b * 0.6, ww, hh * 1.1, 'rgba(240,180,90,.42)');
   }
 }
 function lights(p, glow) {
   const { base, a, b } = p.L,
-    wall = '#2f3866',
-    water = '#161a33',
-    lamp = a;
+    wall = '#0f1330',
+    water = '#141833',
+    mirror = '#0f1229',
+    lamp = a,
+    // the last light behind the roofs, so that the town stands out against it
+    sky = (g, y0, y1) => {
+      const q = g.createLinearGradient(0, y0, 0, y1);
+      q.addColorStop(0, base);
+      q.addColorStop(0.5, '#343a78');
+      q.addColorStop(0.82, '#6b5f9c');
+      q.addColorStop(1, '#a97b93');
+      return q;
+    };
   if (glow) p.fill('#000');
-  const quay = (part, y, seed, z0, z1, k = 1) =>
+  // y: height of the waterline above the ground; k: size of the town
+  const quay = (part, y, seed, z0, z1, k, low, first) =>
     p.strip(part, (g, s) => {
-      const u = p.a(p.at.num[0], y, part),
-        T = skyline(z0 / k, z1 / k, seed);
+      const T = skyline(z0 / k, z1 / k, seed, [low[0] / k, low[1] / k], first),
+        Y = (x) => p.a(clamp(x * k, p.F[part].z0 + 0.12, p.F[part].z1 - 0.12), y, part) / k,
+        u = p.a(p.at.num[0], y, part);
       if (!glow) {
-        const q = g.createLinearGradient(0, u - 0.75 * k, 0, u);
-        q.addColorStop(0, base);
-        q.addColorStop(1, '#3a3f78');
-        box(g, z0, u - 0.75 * k, z1 - z0, 0.75 * k, q);
-        box(g, z0, u, z1 - z0, 2, water);
+        box(g, z0, u - 0.62 * k, z1 - z0, 0.62 * k, sky(g, u - 0.62 * k, u));
+        const line = [];
+        for (let z = z0; z <= z1; z += 0.05) line.push([z, Y(z / k) * k]);
+        p.below(g, line, water);
       }
       g.save();
-      g.translate(0, u);
       g.scale(k, k);
-      town(g, T, 0, true, glow ? '#000000' : wall, lamp, water, glow);
+      town(g, T, Y, true, glow ? '#000000' : wall, lamp, glow);
       if (!glow) {
-        town(g, T, 0, false, wall, lamp, '#20264a', glow);
-        box(g, z0 / k, -0.012, (z1 - z0) / k, 0.018, b);
-        for (let i = 0; i < 26; i++) box(g, lerp(z0, z1, ((i * 0.381) % 1)) / k, 0.06 + ((i * 0.17) % 0.2), 0.14, 0.0085, 'rgba(120,190,180,.45)'); // ripples
+        town(g, T, Y, false, mirror, lamp, glow);
+        for (let i = 0; i < 26; i++) {
+          const x = lerp(z0, z1, (i * 0.381) % 1) / k;
+          box(g, x, Y(x) + 0.05 + ((i * 0.17) % 0.24), 0.14, 0.0095, 'rgba(120,190,180,.5)'); // ripples
+        }
+        const quayside = [];
+        for (let z = z0; z <= z1; z += 0.05) quayside.push([z / k, Y(z / k)]);
+        p.poly(g, quayside, null, b, 0.02 / k);
       }
       g.restore();
     });
-  // the lighthouse and its beam, seen from behind on the deck and roof
+  // the light sweeps both ways from the tower
   const beam = (g, x, y, x1, w, k) => {
     const q = g.createLinearGradient(x, 0, x1, 0);
     q.addColorStop(0, `rgba(247,205,120,${k})`);
@@ -1164,53 +1240,54 @@ function lights(p, glow) {
     p.poly(g, [[x, y - 0.012], [x1, y - w], [x1, y + w], [x, y + 0.012]], q); // prettier-ignore
   };
   if (!p.open) {
-    quay('shell', p.id === 'gt' ? 0.37 : 0.38, 7, p.z0 - 0.1, p.z1 + 0.1);
+    quay('shell', 0.4, 7, p.z0 - 0.1, p.z1 + 0.1, 1, [-0.3, 0.4], 0);
     p.plan('roof', (g) => {
       const r = dice(3);
       if (glow) box(g, -3, -2, 6, 4, '#000');
       for (let i = 0; i < 46; i++) disc(g, -0.9 + r() * 0.95, (r() - 0.5) * 1.1, 0.006 + r() * 0.007, '#cfd4ea');
     });
     p.panel('tail', (g, w, h) => {
-      const y = h * 0.2;
+      const [, y0, , y1] = p.free(), // between the lamps
+        y = -y0 - 0.006,
+        top = y - Math.max(0.15, y1 - y0); // lantern height
       if (glow) box(g, -w, -h, 2 * w, 2 * h, '#000');
       else {
-        const q = g.createLinearGradient(0, -h / 2, 0, y);
-        q.addColorStop(0, base);
-        q.addColorStop(1, '#454a86');
-        box(g, -w, -h, 2 * w, h + y, q);
+        box(g, -w, -h, 2 * w, h + y, sky(g, y - 0.42, y));
         box(g, -w, y, 2 * w, h, water);
+        beam(g, 0, top, -w * 0.62, h * 0.2, 0.9);
+        beam(g, 0, top, w * 0.62, h * 0.2, 0.9);
       }
-      const T = skyline(-w / 2, w / 2, 19).filter((q) => q[0] + q[1] < w * 0.24 || q[0] > w * 0.36);
-      const X = w * 0.3,
-        Y = -h * 0.3;
+      const T = skyline(-w / 2, w / 2, 19, [-w, w]).filter((q) => q[0] + q[1] < -0.09 || q[0] > 0.09);
+      town(g, T, () => y, true, glow ? '#000000' : wall, lamp, glow);
       if (!glow) {
-        beam(g, X, Y, -w * 0.62, h * 0.24, 0.85);
-        beam(g, X, Y, w * 0.6, h * 0.1, 0.5);
+        town(g, T, () => y, false, mirror, lamp, glow);
+        const t = (k) => lerp(y, top + 0.02, k), // the tower on its rock, a red band round the middle
+          half = (k) => lerp(0.042, 0.022, k);
+        p.poly(g, [[-0.11, y + 0.01], [-0.06, y - 0.03], [0.06, y - 0.03], [0.11, y + 0.01]], wall); // prettier-ignore
+        for (const [k0, k1, c] of [[0, 1, '#d2d0c4'], [0.38, 0.66, '#a83a2c']]) p.poly(g, [[-half(k0), t(k0)], [-half(k1), t(k1)], [half(k1), t(k1)], [half(k0), t(k0)]], c); // prettier-ignore
+        box(g, -0.034, top + 0.012, 0.068, 0.012, '#d2d0c4');
+        p.poly(g, [[-0.026, top - 0.016], [0, top - 0.04], [0.026, top - 0.016]], '#d2d0c4'); // prettier-ignore
+        box(g, -w, y - 0.008, 2 * w, 0.016, b);
       }
-      g.save();
-      g.translate(0, y);
-      g.scale(1, 0.8);
-      town(g, T, 0, true, glow ? '#000000' : '#232a52', lamp, water, glow);
-      if (!glow) town(g, T, 0, false, wall, lamp, '#1c2142', glow);
-      g.restore();
-      if (!glow) {
-        p.poly(g, [[X - 0.042, y], [X - 0.024, Y + 0.02], [X + 0.024, Y + 0.02], [X + 0.042, y]], '#c9c7bd'); // prettier-ignore
-        p.poly(g, [[X - 0.036, y - 0.075], [X - 0.03, y - 0.13], [X + 0.03, y - 0.13], [X + 0.036, y - 0.075]], '#a83a2c'); // prettier-ignore
-        box(g, X - 0.034, Y + 0.012, 0.068, 0.012, '#c9c7bd');
-      }
-      box(g, X - 0.02, Y - 0.018, 0.04, 0.03, lamp);
-      if (!glow) box(g, -w, y - 0.008, 2 * w, 0.016, b);
+      box(g, -0.02, top - 0.016, 0.04, 0.03, lamp);
     });
-    // the beam runs on over the deck
-    if (!glow) p.plan('shell', (g) => p.poly(g, [[p.z0, -0.5], [p.z0 + 0.72, 0.9], [p.z0 + 0.42, 1.2], [p.z0, -0.36]], 'rgba(247,205,120,.4)')); // prettier-ignore
+    // the beams run on over the deck, forward and outward
+    if (!glow)
+      p.plan('shell', (g) => {
+        for (const s of [-1, 1]) {
+          const q = g.createLinearGradient(p.z0, 0, p.z0 + 0.85, s * 0.9);
+          q.addColorStop(0, 'rgba(247,205,120,.75)');
+          q.addColorStop(1, 'rgba(247,205,120,0)');
+          p.poly(g, [[p.z0 - 0.05, s * 0.01], [p.z0 + 0.95, s * 0.42], [p.z0 + 0.62, s * 1.0], [p.z0 - 0.05, s * 0.09]], q); // prettier-ignore
+        }
+      });
   } else {
-    quay('pod', 0.17, 7, -1.65, 0.5, 0.8);
-    quay('body', 0.36, 13, p.z0, p.z1, 0.5);
+    quay('pod', 0.2, 7, -1.65, 0.5, 0.8, [9, 9], 1);
+    quay('body', 0.36, 13, 0.2, p.z1, 0.45, [9, 9], 4);
     if (glow) p.strip('body', (g) => box(g, -3, 0, 6, 0.12, '#000'));
   }
   if (!glow) {
-    p.number(p.open ? { fill: p.L.num } : { at: [0.04, 0.68], h: 0.2, fill: p.L.num });
-    if (!p.open) p.words([['Lumen', -0.55, 0.71, 0.06, a]]);
+    p.number(p.open ? { fill: p.L.num } : { at: [0.06, 0.67], h: 0.2, fill: p.L.num });
   }
   p.panel('wingBack', (g, w, h) => {
     box(g, -w, -h, 2 * w, 2 * h, glow ? '#000' : base);
@@ -1235,7 +1312,7 @@ function lights(p, glow) {
   });
   p.panels(PLATES, (g, w, h) => {
     box(g, -w, -h, 2 * w, 2 * h, glow ? '#000' : b);
-    if (!glow) p.raw(g, p.num, h * 0.5, base);
+    if (!glow) p.fit(g, p.num, h * 0.5, w * 0.62, base);
   });
   if (glow) trim(p, { mirrors: '#000', flaps: '#000', noses: '#000', wingTop: '#000', nose: '#000' });
   else trim(p, { mirrors: a, flaps: b, noses: base, wingTop: base });
@@ -1267,7 +1344,6 @@ function cadence(p) {
   if (!p.open) {
     p.panel('tail', (g, w, h) => {
       box(g, -w, -h, 2 * w, 2 * h, a);
-      p.raw(g, p.num, h * 0.66, base, { wide: 1.25 });
       // the same beat, sideways
       let x = w / 2;
       for (let k = 7; k > 0; k--) {
@@ -1276,6 +1352,7 @@ function cadence(p) {
         for (const s of [-1, 1]) box(g, s > 0 ? x : -x - q, -h, q, 2 * h, base);
       }
     });
+    tailWord(p, p.num, base, { wide: 1.25 });
     const plate = (g, h) => {
       box(g, -h * 0.92, -h * 0.78, h * 1.84, h * 1.56, b);
     };
@@ -1289,6 +1366,7 @@ function cadence(p) {
     });
   }
   trim(p, { wingBack: a, wingTop: a, plates: b, mirrors: a, flaps: a, noses: base });
+  p.panels(PLATES, (g, w, h) => p.fit(g, p.num, h * 0.5, w * 0.62, base));
   p.wing((g, w, h) => {
     let x = w / 2;
     for (let k = 9; k > 0; k--) {
@@ -1300,47 +1378,44 @@ function cadence(p) {
 }
 
 // 12. Barred Wing: layers of long feathers fan back from the front arch
-function feather(g, L, w, c, bar, tip, n = 4) {
-  // along +x, from the quill to the tip
-  g.beginPath();
-  g.moveTo(0, -w * 0.28);
-  g.bezierCurveTo(L * 0.3, -w * 0.62, L * 0.8, -w * 0.6, L, 0);
-  g.bezierCurveTo(L * 0.86, w * 0.56, L * 0.3, w * 0.52, 0, w * 0.28);
-  g.closePath();
+function feather(g, L, w, c, bar, tip, n = 2) {
+  // along +x, from the quill to a round tip; the pale rim and the slanted bars make it read as a feather from far away
+  const shape = (k) => {
+    const e = L - w * 0.5 * (1 - k);
+    g.beginPath();
+    g.moveTo(-0.02, -w * 0.4 * k);
+    g.bezierCurveTo(L * 0.4, -w * 0.56 * k, e - w * 0.75, -w * 0.56 * k, e - w * 0.34, -w * 0.4 * k);
+    g.quadraticCurveTo(e, -w * 0.2 * k, e, 0);
+    g.quadraticCurveTo(e, w * 0.2 * k, e - w * 0.34, w * 0.4 * k);
+    g.bezierCurveTo(e - w * 0.75, w * 0.56 * k, L * 0.4, w * 0.56 * k, -0.02, w * 0.4 * k);
+    g.closePath();
+  };
+  shape(1.16);
+  g.fillStyle = 'rgba(38,20,14,.55)';
+  g.fill();
+  shape(1);
+  g.fillStyle = tip;
+  g.fill();
   g.save();
+  shape(0.82);
   g.fillStyle = c;
   g.fill();
   g.clip();
   g.strokeStyle = bar;
+  g.lineWidth = w * 0.2;
   for (let k = 0; k < n; k++) {
-    const x = L * (0.32 + (0.5 * k) / Math.max(1, n - 1));
-    g.lineWidth = L * 0.036;
+    const x = L - w * (0.95 + k * 0.62);
     g.beginPath();
-    g.moveTo(x - w * 0.22, -w);
-    g.quadraticCurveTo(x + w * 0.2, 0, x - w * 0.22, w);
+    g.moveTo(x - w * 0.34, -w * 0.6);
+    g.lineTo(x, 0);
+    g.lineTo(x - w * 0.34, w * 0.6);
     g.stroke();
   }
-  // pale tip
-  g.strokeStyle = tip;
-  g.lineWidth = w * 0.3;
-  g.beginPath();
-  g.moveTo(L * 0.86, -w);
-  g.quadraticCurveTo(L * 1.03, 0, L * 0.86, w);
-  g.stroke();
-  g.strokeStyle = bar;
-  g.lineWidth = 0.011;
-  g.beginPath();
-  g.moveTo(0, 0);
-  g.lineTo(L * 0.94, 0);
-  g.stroke();
   g.restore();
-  g.strokeStyle = 'rgba(40,20,14,.5)';
-  g.lineWidth = 0.01;
-  g.stroke();
 }
 function wing(p) {
   const { base, a, b } = p.L,
-    bar = b,
+    bar = mixHex(base, b, 0.72),
     warm = mixHex(base, '#7c3c1f', 0.45);
   // feathers from an edge curve [z, a, angle, length, width], laid tip first so that the front ones lie on top
   const lay = (g, rows) => {
@@ -1358,30 +1433,49 @@ function wing(p) {
       z = p.at.fa[0],
       R = (n, f) => Array.from({ length: n }, (_, i) => f(i / (n - 1), i));
     p.strip('shell', (g) => {
+      // each row fans out from the front arch: long flight feathers behind, short ones in front
+      const deep = mixHex(base, b, 0.45),
+        pale = mixHex(base, a, 0.35),
+        fan = (n, z0, z1, L, w, c, bars) => {
+          const f = (t) => [
+            lerp(z0, z1, Math.sin(t * Math.PI) * 0.5 + t * 0.5),
+            lerp(sill + 0.02, sh - 0.5, t),
+            Math.PI + lerp(-0.1, 0.24, t),
+            L,
+            w,
+          ];
+          return [R(n, f), c, bars];
+        };
+      box(g, -3, 0, 6, 3, deep);
       lay(g, [
-        [R(8, (t) => [lerp(-0.5, -0.15, t), lerp(sill - 0.02, sh - 0.42, t), Math.PI + lerp(0.02, 0.2, t), lerp(1.75, 2.0, t), 0.25]), base, 6],
-        [R(8, (t) => [lerp(0.35, 0.5, t), lerp(sill - 0.02, sh - 0.3, t), Math.PI + lerp(0.02, 0.16, t), lerp(1.15, 1.25, t), 0.22]), warm, 4],
-        [R(9, (t) => [lerp(0.86, 0.98, t), lerp(sill, sh - 0.2, t), Math.PI + lerp(-0.02, 0.14, t), lerp(0.74, 0.84, t), 0.18]), base, 3],
-        [R(10, (t) => [lerp(z + 0.32, z + 0.4, t), lerp(sill, sh - 0.24, t), Math.PI + 0.06, 0.56, 0.15]), warm, 2],
+        fan(6, -0.62, -0.42, 1.75, 0.31, deep, 3),
+        fan(7, 0.02, 0.12, 1.12, 0.27, base, 2),
+        fan(8, 0.5, 0.6, 0.86, 0.24, pale, 1),
+        fan(9, 0.98, 1.1, 0.78, 0.2, base, 1),
+        fan(11, z + 0.62, z + 0.7, 0.62, 0.165, deep, 0),
       ]);
       box(g, p.at.fa[1] - 0.06, 0, 2, 2, b); // dark face
-      const q = R(11, (t) => [p.at.fa[1] + 0.02, lerp(0.02, sill, t), Math.PI, 0.4, 0.17]);
-      lay(g, [[q, a, 1]]);
-      box(g, p.at.fa[1] + 0.02, 0, 2, 2, b);
+      lay(g, [[R(11, (t) => [p.at.fa[1] + 0.06, lerp(0.02, sill, t), Math.PI, 0.32, 0.17]), b, 0]]);
+      box(g, p.at.fa[1] - 0.02, 0, 2, 2, b);
     });
     // bonnet feathers run back from the dark nose
     p.plan('roof', (g) => {
       const fan = (z, n, L, w, c, k) => [R(n, (t) => [z, lerp(-0.62, 0.62, t), Math.PI + lerp(-0.12, 0.12, t), L, w]), c, k];
-      lay(g, [fan(-0.36, 7, 0.62, 0.21, base, 3), fan(-0.02, 7, 0.52, 0.2, warm, 2)]);
+      box(g, -3, -2, 6, 4, base);
+      lay(g, [fan(-0.42, 6, 0.62, 0.23, base, 2), fan(-0.02, 7, 0.52, 0.2, warm, 1)]);
     });
     // tail feathers, spread as you see them from behind
     p.plan('shell', (g) => {
       box(g, p.z0 - 0.1, -0.62, 0.78, 1.24, warm);
-      lay(g, [[[-1, 1, -0.66, 0.66, -0.33, 0.33, 0].map((t) => [p.z0 + 0.74, t * 0.3, Math.PI - t * 0.42, 0.78, 0.25]), base, 3]]);
+      lay(g, [[[-1, 1, -0.66, 0.66, -0.33, 0.33, 0].map((t) => [p.z0 + 0.84, t * 0.32, Math.PI - t * 0.5, 0.84, 0.27]), base, 3]]);
     });
     p.panel('tail', (g, w, h) => {
       box(g, -w, -h, 2 * w, 2 * h, b);
-      for (const [y, n, c, L] of [[-h * 0.28, 9, warm, 0.36], [-h * 0.62, 8, base, 0.32]]) // prettier-ignore
+      for (const [y, n, c, L] of [
+        [-h * 0.28, 9, warm, 0.36],
+        [-h * 0.62, 8, base, 0.32],
+      ])
+        // prettier-ignore
         for (let i = 0; i < n; i++) {
           const x = lerp(-w * 0.5, w * 0.5, i / (n - 1));
           g.save();
@@ -1397,19 +1491,19 @@ function wing(p) {
     const R = (n, f) => Array.from({ length: n }, (_, i) => f(i / (n - 1), i));
     p.strip('body', (g) => {
       lay(g, [
-        [R(6, (t) => [-1.05, lerp(0.9, 0.0, t), Math.PI, 1.0, 0.21]), base, 4],
-        [R(6, (t) => [-0.62, lerp(0.9, 0.0, t), Math.PI, 0.7, 0.2]), warm, 3],
-        [R(6, (t) => [0.1, lerp(0.8, 0.0, t), Math.PI, 0.85, 0.17]), base, 3],
-        [R(6, (t) => [0.6, lerp(0.7, 0.0, t), Math.PI, 0.7, 0.15]), warm, 3],
-        [R(6, (t) => [1.1, lerp(0.6, 0.0, t), Math.PI, 0.62, 0.13]), base, 3],
+        [R(5, (t) => [-1.02, lerp(0.86, 0.04, t), Math.PI + lerp(-0.08, 0.05, t), 1.0, 0.24]), warm, 2],
+        [R(6, (t) => [-0.55, lerp(0.86, 0.0, t), Math.PI, 0.72, 0.2]), base, 1],
+        [R(6, (t) => [0.1, lerp(0.8, 0.0, t), Math.PI, 0.85, 0.18]), warm, 1],
+        [R(6, (t) => [0.6, lerp(0.7, 0.0, t), Math.PI, 0.7, 0.16]), base, 1],
+        [R(6, (t) => [1.16, lerp(0.6, 0.0, t), Math.PI, 0.68, 0.14]), warm, 0],
       ]);
       box(g, 1.08, 0, 2, 2, b);
     });
     p.strip('pod', (g) =>
       lay(g, [
-        [R(6, (t) => [-0.62, lerp(0.98, 0.02, t), Math.PI, 1.05, 0.22]), base, 5],
-        [R(6, (t) => [-0.12, lerp(0.98, 0.02, t), Math.PI, 0.72, 0.21]), warm, 3],
-        [R(7, (t) => [0.45, lerp(0.98, 0.02, t), Math.PI, 0.7, 0.18]), base, 3],
+        [R(5, (t) => [-0.62, lerp(0.98, 0.06, t), Math.PI + lerp(-0.08, 0.06, t), 1.05, 0.27]), warm, 3],
+        [R(6, (t) => [-0.12, lerp(0.98, 0.04, t), Math.PI, 0.76, 0.23]), base, 2],
+        [R(7, (t) => [0.45, lerp(0.98, 0.02, t), Math.PI, 0.74, 0.19]), mixHex(base, a, 0.35), 1],
       ]),
     );
     p.number({ h: 0.13, fill: a, plate: (g, h) => disc(g, 0, 0, h * 0.95, b) });
@@ -1425,9 +1519,9 @@ function wing(p) {
   });
   p.panels(PLATES, (g, w, h) => {
     box(g, -w, -h, 2 * w, 2 * h, base);
-    for (let k = 0; k < 4; k++) box(g, -w / 2 + (k + 0.4) * (w / 4), -h, w * 0.08, 2 * h, b);
+    p.fit(g, p.num, h * 0.5, w * 0.62, b);
   });
-  trim(p, { mirrors: a, flaps: base, noses: b, wingTop: b });
+  trim(p, { mirrors: a, flaps: base, noses: b, wingTop: b, nose: b });
 }
 
 // 13. Launch: planked and varnished like a small wooden boat
@@ -1440,7 +1534,7 @@ function launch(p) {
   const planks = (g, z0, z1, u1, n, taper, seed) => {
     const r = dice(seed),
       m = 40,
-      at = (k, z) => ((k / n) * u1) * (1 - taper * Math.pow(Math.abs((z - (z0 + z1) / 2) / ((z1 - z0) / 2)), 2.2));
+      at = (k, z) => (k / n) * u1 * (1 - taper * Math.pow(Math.abs((z - (z0 + z1) / 2) / ((z1 - z0) / 2)), 2.2));
     for (let k = 0; k < n + 6; k++) {
       const P = [];
       for (let i = 0; i <= m; i++) P.push([lerp(z0, z1, i / m), at(k, lerp(z0, z1, i / m))]);
@@ -1504,13 +1598,13 @@ function launch(p) {
       const Y = tailY(p) - y;
       box(g, -w, Y - 0.05, 2 * w, 1, a);
       box(g, -w, Y, 2 * w, 1, b);
-      g.save();
-      g.translate(0, -h * 0.13);
-      p.raw(g, p.lap.spec.name, h * 0.27, seam, { w: 750, wide: 1.25, line: seam, lw: 0.026 });
-      p.raw(g, p.lap.spec.name, h * 0.27, '#e0bf73', { w: 750, wide: 1.25 });
-      g.translate(0, h * 0.27);
-      p.raw(g, 'Marrow Bay', h * 0.12, '#e0bf73', { w: 650, wide: 1.3 });
-      g.restore();
+    });
+    // the name on the transom, and her port
+    p.tail((g, w, h) => {
+      g.translate(0, -h * 0.16);
+      p.fit(g, p.lap.spec.name, h * 0.52, w * 0.92, '#e0bf73', { w: 750, wide: 1.25 });
+      g.translate(0, h * 0.5);
+      p.fit(g, 'Marrow Bay', h * 0.26, w * 0.7, '#e0bf73', { w: 650, wide: 1.3 });
     });
     p.number({ h: 0.23, fill: seam, plate: (g, h) => (disc(g, 0, 0, h * 0.98, seam, h * 0.84), disc(g, 0, 0, h * 0.93, a, h * 0.79)) });
     p.words([['Pell & Rowe', -0.62, 0.62, 0.05, '#e0bf73']]);
@@ -1536,25 +1630,44 @@ function launch(p) {
     g.restore();
   });
   trim(p, { plates: b, mirrors: '#c9a45a', flaps: a, noses: b });
+  p.panels(PLATES, (g, w, h) => p.fit(g, p.num, h * 0.5, w * 0.62, a));
 }
 
 // 14. Engraver: rosettes and wave borders, as on a trophy or a banknote, in bare metal
 function engraver(p) {
   const { base, a, b } = p.L;
+  // turned like a watch case: petals in two close tones laid over each other, smaller and smaller, between fine rules.
+  // Areas, not thin lines, so that it still shines through from far away.
   const rosette = (g, x, y, R, c, o = {}) => {
-    const { n = 14, k = 0.22, lw = 0.0085, m = 5, r0 = 0.45 } = o;
-    g.strokeStyle = c;
-    g.lineWidth = lw;
-    g.beginPath();
-    for (let j = 0; j < m; j++)
-      for (let i = 0; i <= 420; i++) {
-        const t = (i / 420) * TAU,
-          r = R * lerp(r0, 1, (Math.sin(t * n + (j * TAU) / m) * k + 0.5 + k) / (1 + 2 * k)),
-          X = x + r * Math.cos(t + j * 0.02),
-          Y = y + r * Math.sin(t + j * 0.02);
-        i ? g.lineTo(X, Y) : g.moveTo(X, Y);
+    const { n = 16, r0 = 0.45, m = 5, ground = a } = o,
+      lo = mixHex(ground, b, 0.36),
+      hi = mixHex(ground, '#d6d8cf', 0.5),
+      ring = (r, w, c) => {
+        g.beginPath();
+        g.arc(x, y, r, 0, TAU);
+        g.strokeStyle = c;
+        g.lineWidth = w;
+        g.stroke();
+      };
+    disc(g, x, y, R, lo);
+    for (let j = 0; j < m; j++) {
+      const r = R * lerp(0.97, r0, j / m),
+        q = (R * (0.97 - r0)) / m;
+      g.fillStyle = j % 2 ? lo : hi;
+      for (const f of [1, 0.62]) {
+        g.beginPath();
+        for (let i = 0; i <= n * 10; i++) {
+          const t = (i / (n * 10)) * TAU,
+            k = r - q * 1.5 * f * (1 - Math.abs(Math.sin((t * n) / 2 + (j * Math.PI) / 2)));
+          i ? g.lineTo(x + k * Math.cos(t), y + k * Math.sin(t)) : g.moveTo(x + k * Math.cos(t), y + k * Math.sin(t));
+        }
+        g.fill();
+        g.fillStyle = j % 2 ? hi : lo;
       }
-    g.stroke();
+    }
+    disc(g, x, y, R * r0, ground);
+    ring(R * r0, 0.013, c);
+    ring(R, 0.016, c);
   };
   // interlaced waves between two rules
   const border = (g, x0, x1, y, h, c, per = 0.16) => {
@@ -1580,45 +1693,35 @@ function engraver(p) {
       p.poly(g, smoothLine([[3, sill - 0.3], [1.2, sill - 0.36], [0.2, sh + 0.12], [-0.9, sh - 0.16], [-3, sh - 0.3]], 14), null, b, 0.014); // prettier-ignore
       border(g, -3, 3, sill - 0.12, 0.13, b);
       border(g, -3, 3, 0.0, 0.2, b, 0.2);
-      rosette(g, p.at.axR + 0.05, sh + 0.02, 0.62, b, { n: 22, r0: 0.6, m: 6 });
-      rosette(g, p.at.axF + 0.05, sh + 0.02, 0.56, b, { n: 20, r0: 0.62, m: 5 });
-      disc(g, z, c, 0.3, base);
-      rosette(g, z, c, 0.33, b, { n: 18, r0: 0.62, m: 6, lw: 0.0075 });
+      rosette(g, p.at.axR - 0.02, sh - 0.06, 0.64, b, { n: 26, r0: 0.4, m: 5 });
+      rosette(g, p.at.axF + 0.02, sh + 0.02, 0.56, b, { n: 24, r0: 0.4, m: 4, ground: base });
+      rosette(g, z, c, 0.34, b, { n: 20, r0: 0.68, m: 2, ground: base });
       p.side(g, s, p.num, z, c, 0.2, b, { wide: 1.05 });
     });
     p.plan('roof', (g) => {
-      disc(g, -0.43, 0, 0.44, a);
-      rosette(g, -0.43, 0, 0.45, b, { n: 24, r0: 0.5, m: 8 });
+      rosette(g, -0.43, 0, 0.45, b, { n: 26, r0: 0.62, m: 3 });
       p.over(g, p.num, -0.43, 0, 0.26, b);
     });
     p.plan('shell', (g) => {
-      disc(g, p.z0 + 0.28, 0, 0.46, a, 0.6);
-      g.save();
-      g.translate(p.z0 + 0.28, 0);
-      g.scale(0.72, 1.12);
-      rosette(g, 0, 0, 0.5, b, { n: 20, r0: 0.3, m: 8, lw: 0.01 });
-      g.restore();
-      disc(g, 1.32, 0, 0.4, a);
-      rosette(g, 1.32, 0, 0.42, b, { n: 20, r0: 0.4, m: 7 });
+      rosette(g, p.z0 + 0.36, 0, 0.42, b, { n: 26, r0: 0.5, m: 3 });
+      p.over(g, p.num, p.z0 + 0.36, 0, 0.24, b, { wide: 1.1 });
+      rosette(g, 1.32, 0, 0.42, b, { n: 24, r0: 0.2, m: 6 });
     });
     p.panel('tail', (g, w, h) => {
       box(g, -w, -h, 2 * w, 2 * h, a);
       border(g, -w / 2, w / 2, -h * 0.34, h * 0.2, b, 0.12);
       border(g, -w / 2, w / 2, h * 0.36, h * 0.2, b, 0.12);
-      g.save();
-      g.translate(0, h * 0.01);
-      p.raw(g, p.lap.spec.name, h * 0.25, b, { w: 700, wide: 1.3 });
-      g.restore();
     });
+    tailWord(p, p.lap.spec.name, b, { w: 700, wide: 1.3 });
   } else {
     p.strip('body', (g) => {
       border(g, -3, 3, 0, 0.13, b, 0.14);
-      for (const [z, u, r] of [[-1.3, 0.42, 0.4], [0.62, 0.4, 0.3], [1.35, 0.3, 0.24]]) rosette(g, z, u, r, b, { n: 18, r0: 0.4, m: 5 }); // prettier-ignore
+      for (const [z, u, r] of [[-1.3, 0.42, 0.4], [0.62, 0.4, 0.3], [1.35, 0.3, 0.24]]) rosette(g, z, u, r, b, { n: 20, r0: 0.3, m: 4, ground: base }); // prettier-ignore
     });
     p.strip('pod', (g) => {
       box(g, -3, 0.3, 6, 2, a);
       border(g, -3, 3, 0.86, 0.12, b, 0.13);
-      rosette(g, -0.35, 0.44, 0.38, b, { n: 20, r0: 0.35, m: 7 });
+      rosette(g, -0.3, 0.46, 0.34, b, { n: 22, r0: 0.3, m: 4 });
       border(g, -3, 3, 0.1, 0.1, b, 0.13);
     });
     p.number({ h: 0.13, fill: b, plate: (g, h) => disc(g, 0, 0, h * 0.95, a) });
@@ -1629,9 +1732,26 @@ function engraver(p) {
   });
   p.panels(PLATES, (g, w, h) => {
     box(g, -w, -h, 2 * w, 2 * h, base);
-    rosette(g, 0, 0, h * 0.56, b, { n: 12, r0: 0.3, m: 4 });
+    rosette(g, 0, 0, Math.min(w, h) * 0.46, b, { n: 14, r0: 0.62, m: 2, ground: base });
+    p.fit(g, p.num, h * 0.3, Math.min(w, h) * 0.42, b);
   });
   trim(p, { mirrors: a, flaps: a, noses: base });
 }
 
-export const DRAW = { sash, waterline, signals, figure, lap, workshop, contour, rope, drawing, downpour, lights, cadence, wing, launch, engraver };
+export const DRAW = {
+  sash,
+  waterline,
+  signals,
+  figure,
+  lap,
+  workshop,
+  contour,
+  rope,
+  drawing,
+  downpour,
+  lights,
+  cadence,
+  wing,
+  launch,
+  engraver,
+};

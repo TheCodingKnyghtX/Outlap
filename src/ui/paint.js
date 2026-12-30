@@ -75,12 +75,7 @@ export function paintRow(menu, number) {
       'button',
       { class: 'pbtn', onclick: () => openPaint(menu) },
       picture(c.livery, c, true),
-      el(
-        'span',
-        {},
-        el('b', {}, paintName(c.livery)),
-        el('span', {}, `Choose paint, ${mine} of ${LIVERIES.length} yours`),
-      ),
+      el('span', {}, el('b', {}, paintName(c.livery)), el('span', {}, `Choose paint, ${mine} of ${LIVERIES.length} yours`)),
       fresh.length > 0 && el('i', { class: 'pnew' }, 'New'),
     ),
     el('label', {}, 'Number', number),
@@ -119,7 +114,11 @@ export function paintPage(menu) {
       own = prog.has(id);
     box.replaceChildren(
       el('b', {}, paintName(id)),
-      el('span', {}, own ? (id === c.livery ? 'On your car. ' : '') + liveryOf(id).about : `${s.text}${s.count ? `. ${s.count} so far` : ''}.`),
+      el(
+        'span',
+        {},
+        own ? (id === c.livery ? 'On your car. ' : '') + liveryOf(id).about : `${s.text}${s.count ? `. ${s.count} so far` : ''}.`,
+      ),
     );
   };
   // show a design on the car in the garage, after a moment so that sweeping across the cards stays smooth
@@ -169,7 +168,12 @@ export function paintPage(menu) {
     cards.set(l.id, b);
     return b;
   };
-  const back = () => show(menu.root.contains(document.activeElement) && document.activeElement.classList.contains('pcard') ? idOf(document.activeElement) : c.livery),
+  const back = () =>
+      show(
+        menu.root.contains(document.activeElement) && document.activeElement.classList.contains('pcard')
+          ? idOf(document.activeElement)
+          : c.livery,
+      ),
     idOf = (b) => [...cards].find(([, v]) => v === b)?.[0] || c.livery,
     grid = (list) => el('div', { class: 'pgrid', onpointerleave: (e) => e.pointerType === 'mouse' && back() }, list.map(card)),
     own = LIVERIES.filter((l) => prog.has(l.id)),

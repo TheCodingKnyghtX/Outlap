@@ -3,8 +3,30 @@
 
 // where things are on each car, in metres
 export const SPOT = {
-  gt: { fa: [1.0, 1.84], ra: [-1.71, -0.86], sh: 0.89, sill: 1.68, axF: 1.42, axR: -1.28, r: 0.395, num: [0.04, 0.5], level: 0.58, deck: [-1.93, 1.5, 0.66] },
-  club: { fa: [0.88, 1.66], ra: [-1.71, -0.92], sh: 0.81, sill: 1.58, axF: 1.27, axR: -1.31, r: 0.37, num: [-0.02, 0.52], level: 0.6, deck: [-1.95, 1.3, 0.42] },
+  gt: {
+    fa: [1.0, 1.84],
+    ra: [-1.71, -0.86],
+    sh: 0.89,
+    sill: 1.68,
+    axF: 1.42,
+    axR: -1.28,
+    r: 0.395,
+    num: [0.04, 0.5],
+    level: 0.58,
+    deck: [-1.93, 1.5, 0.66],
+  },
+  club: {
+    fa: [0.88, 1.66],
+    ra: [-1.71, -0.92],
+    sh: 0.81,
+    sill: 1.58,
+    axF: 1.27,
+    axR: -1.31,
+    r: 0.37,
+    num: [-0.02, 0.52],
+    level: 0.6,
+    deck: [-1.95, 1.3, 0.42],
+  },
   formula: { fa: [1.2, 2.0], ra: [-1.8, -1.0], sh: 0.3, sill: 0.6, num: [-1, 0.2], numH: 0.13, level: 0.34 },
 };
 // the wrapped surfaces of a sheet as straight frames: px = x0 + z * kx, py = y0 + s * a * ka, for z0 < z < z1 and 0 < a < a1
@@ -143,10 +165,13 @@ export class Painter {
       f(g, w, h);
     });
   }
+  // [x0, y0, x1, y1] on the tail panel, y up, with neither lamps nor openings
+  free() {
+    return this.map.panels.tail?.free || [-0.8, -0.13, 0.8, -0.03];
+  }
   // the free middle of the tail between lamps and outlet, same axes. f(g, w, h)
   tail(f) {
-    const P = this.map.panels.tail,
-      q = P?.free || [-0.8, -0.13, 0.8, -0.03];
+    const q = this.free();
     this.panel('tail', (g) => {
       g.translate((q[0] + q[2]) / 2, -(q[1] + q[3]) / 2);
       f(g, q[2] - q[0], q[3] - q[1]);
@@ -255,7 +280,16 @@ export const dice = (seed) => () => {
 };
 export const mixHex = (a, b, t) => {
   const p = (h, i) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
-  return '#' + [0, 1, 2].map((i) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * t).toString(16).padStart(2, '0')).join('');
+  return (
+    '#' +
+    [0, 1, 2]
+      .map((i) =>
+        Math.round(p(a, i) + (p(b, i) - p(a, i)) * t)
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('')
+  );
 };
 // smooth curve through points
 export const smoothLine = (P, n = 10) => {
@@ -271,7 +305,10 @@ export const smoothLine = (P, n = 10) => {
         [0, 1].map(
           (q) =>
             0.5 *
-            (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t * t * t),
+            (2 * b[q] +
+              (c[q] - a[q]) * t +
+              (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t +
+              (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t * t * t),
         ),
       );
     }

@@ -72,7 +72,17 @@ const words = (t, mph) => (typeof t === 'function' ? t(mph) : t);
 const num = (v) => (Number.isFinite(v) && v > 0 ? v : 0),
   clean = (o) => {
     // whatever was stored, hand back something the rest can trust
-    const p = { v: 1, laps: {}, dist: {}, stops: num(o.stops), stop: num(o.stop), run: Math.min(RUN.laps, num(o.run)), best: {}, got: {}, seen: [] };
+    const p = {
+      v: 1,
+      laps: {},
+      dist: {},
+      stops: num(o.stops),
+      stop: num(o.stop),
+      run: Math.min(RUN.laps, num(o.run)),
+      best: {},
+      got: {},
+      seen: [],
+    };
     for (const t in TRACKS) {
       p.dist[t] = num(o.dist?.[t]);
       for (const c in CARS) {

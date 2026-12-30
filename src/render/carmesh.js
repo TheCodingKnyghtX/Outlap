@@ -184,7 +184,7 @@ export function buildCar(spec, opt = {}) {
       m.metalness = f.metal ?? (hi ? 0.12 : 0.1);
       if (hi) m.clearcoat = f.coat ?? 1;
     }
-    M.solid.color.set(l.base);
+    M.solid.color.set(l.sill || l.base);
     M.acc.color.set(l.a);
     M.cal.color.set(l.cal || l.a);
     M.rim.color.set(l.rim || (spec.id === 'club' ? '#c7ccd0' : '#3a3f44'));
