@@ -24,6 +24,8 @@ Object.assign(U, {
   uSunCol: C(),
   uSkyCol: C(),
   uGndCol: C(),
+  // sunlight coming back from the ground, for places the sky cannot reach
+  uBounce: C(),
   // air: fog colour and density, glow towards the sun, low mist (density, height it starts at, fade per metre)
   uFogCol: C(),
   uFogDen: { value: 0 },
@@ -108,7 +110,7 @@ S.fog_fragment = '';
 S.lights_pars_begin =
   `
 #define SKY_VIS
-float cabinVis=1., skyVis=1., lampVis=1.; uniform float uSkyLess;
+float cabinVis=1., skyVis=1., lampVis=1.; uniform float uSkyLess; uniform vec3 uBounce;
 #if NUM_DIR_LIGHTS == 3 // levels 1 to 3
 ${SHADE.replace('uniform vec3 uSunDir;', '#ifndef USE_FOG\nuniform vec3 uSunDir;\n#endif\n')}
 uniform sampler2D uSmokeMap; uniform mat4 uSmokeMat; uniform float uSmokeOn;
@@ -179,6 +181,9 @@ skyVis*=1.-uSkyLess;
 S.aomap_fragment += `
 #ifdef SKY_VIS
 reflectedLight.indirectDiffuse*=skyVis;
+#if NUM_DIR_LIGHTS == 3
+  reflectedLight.indirectDiffuse+=uBounce*(1.-skyVis)*(1.-uSkyLess)*BRDF_Lambert(diffuseColor.rgb);
+#endif
 #ifdef STANDARD
   reflectedLight.indirectSpecular*=mix(skyVis,1.,.35*(1.-material.roughness));
 #endif
@@ -239,7 +244,7 @@ export function bakeMap(r, root, hide, box, n) {
     depthTest: false,
     fragmentShader: `uniform sampler2D a,g; uniform float m; void main(){ ivec2 p=ivec2(gl_FragCoord.xy), e=textureSize(a,0)-1; float y=texelFetch(g,p,0).r, o=0., u=0.;
         for(int i=0;i<12;i++){ float t=(float(i)+.5)*.5236; vec2 d=vec2(cos(t),sin(t)); float h=0., k=0.; for(int j=0;j<4;j++){ float r=j==0?3.:j==1?7.:j==2?15.:32.; float z=texelFetch(a,clamp(p+ivec2(round(d*r/m)),ivec2(0),e),0).r-y; h=max(h,(z-.5)/r); k=max(k,(z-10.)/r); } o+=1./(1.+h*h); u+=1./(1.+k*k); }
-        o/=12.; u/=12.; float roof=texelFetch(a,p,0).r-y; if(roof>2.2) o*=.45; if(roof>12.) u*=.6; gl_FragColor=vec4(.22+.78*o,y,.22+.78*u,1.); }`,
+        o/=12.; u/=12.; float roof=texelFetch(a,p,0).r-y; if(roof>2.2) o*=.45; if(roof>12.) u*=.6; gl_FragColor=vec4(.3+.7*o,y,.3+.7*u,1.); }`,
   });
   r.setRenderTarget(map);
   r.render(q, flat);

@@ -180,6 +180,12 @@ export class Sky {
       c = w.cloud,
       night = w.tod === 'night' ? 1 : 0;
     U.uNight.value = night;
+    // another time of day: the sun stands elsewhere, so the still shadow maps are out of date
+    if (this.w && this.night !== undefined && this.lastTod !== w.tod) {
+      this.farDone = false;
+      this.at = null;
+    }
+    this.lastTod = w.tod;
     const el = (night ? 58 : T.elev) * D2R,
       az = T.azim * D2R;
     this.dir = new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
@@ -207,7 +213,7 @@ export class Sky {
     // shade is lit by the blue overhead, so it stays cool against a warm sun
     else this.hemi.color.copy(this.u.uZen.value).lerp(this.u.uHor.value, mix(0.38, 0.55, g));
     this.hemi.groundColor.set(night ? '#1c2433' : P.gnd);
-    this.hemi.intensity = night ? 0.75 : P.amb * (1 + g * 0.7) * (1 + 0.45 * w.rain);
+    this.hemi.intensity = night ? 1.05 : P.amb * (1 + g * 0.7) * (1 + 0.45 * w.rain);
     this.amb = this.hemi.intensity;
     this.u.uGnd.value.set(P.gnd).multiplyScalar(0.6);
     this.fog.color.copy(this.u.uHor.value).multiplyScalar(night ? 1 : mix(0.97, 0.62, g));
@@ -236,6 +242,11 @@ export class Sky {
     U.uSkyCol.value.copy(this.hemi.color).multiplyScalar(this.hemi.intensity);
     for (const k of ['r', 'g', 'b']) U.uSkyCol.value[k] += (z[k] * 0.6 + h[k] * 0.4) * env;
     U.uGndCol.value.copy(this.hemi.groundColor).multiplyScalar(this.hemi.intensity * 0.8 + env * 0.25);
+    // sunlight thrown back by the ground: what lights a stand or a garage from the front
+    U.uBounce.value
+      .set(P.gnd)
+      .multiply(this.sun.color)
+      .multiplyScalar(this.sun.intensity * this.dir.y * (n ? 0.5 : 1) * 0.55 + env * 0.1);
     U.uFogCol.value.copy(this.fog.color);
     U.uFogDen.value = this.fog.density;
     U.uFogGlow.value.copy(this.u.uSunC.value).multiplyScalar(n ? 0 : 0.16 * (1 - w.cloud * 0.85));
