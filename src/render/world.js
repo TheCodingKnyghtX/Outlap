@@ -671,16 +671,13 @@ export function buildWorld(track, scene, q, renderer) {
       cm = paint.clone();
     cm.map = chk;
     cm.color.set('#fff');
+    const marks = new Map(); // one mesh per colour for all of them
     const flat = (s, lat, w, d, mat, yaw = 0) => {
       const g = new THREE.PlaneGeometry(w, d);
       g.rotateX(-Math.PI / 2);
-      const i = at(s);
-      place(i, lat, 0.012, yaw);
-      const m = new THREE.Mesh(g, mat);
-      m.applyMatrix4(M4);
-      m.receiveShadow = true;
-      root.add(m);
-      return m;
+      place(at(s), lat, 0.012, yaw);
+      g.applyMatrix4(M4);
+      marks.has(mat) ? marks.get(mat).push(g) : marks.set(mat, [g]);
     };
     flat(0, 0, t.hwL[0] * 2, 1.2, cm);
     for (let k = 0; k < 12; k++) {
@@ -714,6 +711,11 @@ export function buildWorld(track, scene, q, renderer) {
     }
     for (const s of [p.limitS0, p.limitS1]) {
       flat(s, p.side * p.laneD, 5.2, 0.35, yel);
+    }
+    for (const [mat, list] of marks) {
+      const m = new THREE.Mesh(merge(list), mat);
+      m.receiveShadow = true;
+      root.add(m);
     }
     const sg = canvasTex(256, 256, (g) => {
       g.fillStyle = '#fff';

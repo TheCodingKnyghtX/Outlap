@@ -9,7 +9,7 @@ import { ForceFeedback } from '../ffb.js';
 import { fmt } from '../sim/timing.js';
 import { boardLine } from './hud.js';
 import { REFS } from '../refs.js';
-import { buildTrack } from '../sim/track.js';
+import { circuit } from '../sim/track.js';
 const $ = (id) => document.getElementById(id);
 export const el = (tag, at = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -110,7 +110,7 @@ export class Menu {
   }
   track(id) {
     if (!this.outline[id]) {
-      const t = buildTrack(TRACKS[id]);
+      const t = circuit(TRACKS[id]);
       let x0 = 1e9,
         x1 = -1e9,
         z0 = 1e9,

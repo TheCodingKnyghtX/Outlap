@@ -4,11 +4,12 @@ import { Sky } from './render/sky.js';
 import { Post, makeRenderer } from './render/post.js';
 import { buildWorld } from './render/world.js';
 import { buildCar, deformCar, LIVERIES } from './render/carmesh.js';
+import { buildGhost } from './render/ghost.js';
 import { Skids, Rain, Debris, LineRibbon } from './render/effects.js';
 import { Particles, emitEffects, emitSparks, emitPop } from './render/particles.js';
 import { PitCrew } from './render/crew.js';
 import { drawDash } from './render/car/cockpit.js';
-import { buildTrack, groundHeight, SURF } from './sim/track.js';
+import { circuit, groundHeight, SURF } from './sim/track.js';
 import { TRACKS } from './sim/trackdata.js';
 import { CARS, COMPOUNDS } from './sim/cars.js';
 import { Session } from './sim/session.js';
@@ -84,8 +85,7 @@ export class Game {
       this.wk = wk;
       this.dropScene();
       const q = { ...this.q, night, msaa: true };
-      this.track = this.tk === sel.track ? this.track : buildTrack(TRACKS[sel.track]);
-      this.tk = sel.track;
+      this.track = circuit(TRACKS[sel.track]);
       const s = (this.scene = new THREE.Scene());
       this.sky = new Sky(s, this.r, q);
       this.sky.onThunder = (d) => this.sound.thunder?.(d);
@@ -301,26 +301,9 @@ export class Game {
         this.scene.remove(this.ghostM.root);
         this.ghostM.dispose();
       }
-      const M = (this.ghostM = buildCar(this.spec, { level: 0, ghost: true }));
+      this.ghostM = buildGhost(this.spec);
       this.ghostK = this.spec.id;
-      const gm = (this.ghostMat = new THREE.MeshLambertMaterial({
-        color: '#cfe6f5',
-        emissive: '#5f87a0',
-        emissiveIntensity: 0.5,
-        transparent: true,
-        opacity: 0.32,
-        depthWrite: false,
-      }));
-      M.interior.visible = false;
-      M.root.traverse((o) => {
-        if (o.isMesh) {
-          o.material = gm;
-          o.castShadow = false;
-          o.receiveShadow = false;
-          o.renderOrder = 4;
-        }
-      });
-      this.scene.add(M.root);
+      this.scene.add(this.ghostM.root);
     }
     this.ghostM.root.visible = false;
   }
@@ -500,8 +483,7 @@ export class Game {
         const o = sampleGhost(this.ghost, T.t, this.go || (this.go = {}));
         this.pose(G, o.x, o.y, o.z, o.qx, o.qy, o.qz, o.qw, o.steer, null, this.spec);
         const d = Math.hypot(o.x - c.pos[0], o.z - c.pos[2]);
-        this.ghostMat.opacity = 0.34 * smooth(2.5, 9, d);
-        G.root.visible = d > 2.6;
+        G.fade(0.42 * smooth(2.5, 9, d));
         this.ghostP = o;
       } else {
         G.root.visible = false;
