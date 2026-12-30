@@ -52,7 +52,7 @@ signature. `board to <name> <who> "..."` for a direct question. Short, concrete 
 ## Budgets (whole game, High quality on his PC; Low is for phones)
 - 60 fps at 3440x1440 with lots to spare. Script time per frame under 2 ms on this machine (now about 0.4).
 - Draw calls in view under about 550 (now 270 to 330); merge or instance static things. Triangles under about 1.5 million.
-- File size: under 2.2 MB in total (now 1.25). Loading under about 3 s on a PC.
+- File size: final self-contained HTML strictly under 150 MB (150,000,000 bytes). This is a hard ceiling, not a target; minimize unnecessary growth. Loading under about 3 s on a PC.
 - Respect the quality level everywhere (`q.level` 0 to 3, `opt.level` for cars). Level 0 must stay as light as it is today.
 - Everything you create must be disposed when the scene is dropped. No per-frame allocation in hot paths.
 
@@ -121,3 +121,6 @@ your ideas file, `board all` (at least everything to or from you and from sup), 
   engine, gearbox and gearing; clouds, bloom, shadows, lighting), then extras. Extras are cut before the named things are polished less.
 - Land in steps. A landing every hour or so per person is right. Merge main often.
 - No git stash. No killing shared services. Use /tmp/<your name>/ for scratch files.
+
+## Owner decision — December 30, 2026
+The final HTML must be strictly under 150,000,000 bytes. This supersedes the old 2.2 MB limit across all branches. Keep one self-contained file, fully offline gameplay, no external runtime downloads, scalable graphics and good desktop/mobile performance. Existing frame-time, geometry, loading and physics requirements remain. Do not commit large generated builds; distribute through artifacts or release assets. Do not weaken CI or tests without explicit owner approval. Use pull requests for all main changes, including handoff documentation; coordinate active holds in PR threads until the status update lands. Never bypass branch protection.
