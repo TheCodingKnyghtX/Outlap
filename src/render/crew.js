@@ -180,8 +180,8 @@ export class PitCrew {
   // ---- every frame ----------------------------------------------------------------------------
   // P is the pit state of session.js (or the one recorded for a replay), model the car as it was posed this frame
   update(dt, P, car, model) {
-    if (!this.cast) return;
     this.cues.length = 0; // game.js hands them to sound and smoke after every update
+    if (!this.cast) return;
     if (model) {
       this.model = model;
       this.at = model.pit;
@@ -1092,6 +1092,16 @@ export class PitCrew {
     if (r.job === 'chief') this.pole(p, 0, 0, dt);
     else p.free(-1);
     if (r.job === 'ext') this.bottle(p);
+    // Check the socket with the free hand between stops. Follow the
+    // mechanic's heading so it also works on the opposite pit wall.
+    if ((r.job === 'gun' || r.job === 'both') && p.far < 0.3 && p.down === 0 && p.next < 3) {
+      const f = Math.sin(p.yaw), z = Math.cos(p.yaw), y = 1.08 * p.s + 0.04 * Math.sin(p.next * 4);
+      p.goal = POSE.wait;
+      p.hold(1, p.x + f * 0.28 - z * 0.16, y, p.z + z * 0.28 + f * 0.16, 0, 1, 0, z, 0, -f);
+      p.hold(0, p.x + f * 0.28 + z * 0.07, y + 0.05, p.z + z * 0.28 - f * 0.07, z, 0, -f, -f, 0.3, -z);
+      p.lookAt(p.x + f * 0.42, y, p.z + z * 0.42, 0.8);
+      return;
+    }
     if (c.ok && Math.hypot(c.x, c.z) < 90) p.lookAt(c.x, 0.9, c.z, 0.9);
     else p.lookAt(p.x - this.sd * 6, 1.4, p.z + (p.idleLook || 0) * 1.5, 0.7);
   }

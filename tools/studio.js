@@ -94,7 +94,7 @@ S.driverView = (m, on = true) => {
   m.ext.forEach((e) => (e.visible = !on));
 };
 // the crew at the box on a circuit already built with studio.world; P is a pit state like the game's
-S.crew = (livery = 'petrol') => (S.pc = new PitCrew(S.w, S.track, LIVERIES.find((l) => l.id === livery)));
+S.crew = (livery = 'petrol') => (S.pc = new PitCrew(S.w, S.track, LIVERIES.find((l) => l.id === livery) || LIVERIES[0], { spec: CARS.gt, level: S.q.level }));
 // a whole pit stop on the circuit built with studio.world, without the game. S.stop.to('in' | 'svc' | 'out', n) moves it on
 S.pitStop = (o = {}) => {
   if (S.stop) {

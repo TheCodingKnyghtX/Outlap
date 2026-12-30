@@ -739,7 +739,8 @@ export class Game {
       m = this.model,
       [a, b, d, e] = this.v,
       cfg = this.cfg;
-    this.q1.set(q[0], q[1], q[2], q[3]);
+    // Pose includes jack pitch and roll, which are absent from the simulation quaternion.
+    this.q1.copy(m.root.quaternion);
     const f = a.set(0, 0, 1).applyQuaternion(this.q1),
       up = b.set(0, 1, 0).applyQuaternion(this.q1),
       inside = name === 'cockpit';
