@@ -61,7 +61,7 @@ function sash(p) {
     for (const s of [-1, 1]) box(g, s * 0.183 - 0.015, -h, 0.03, 2 * h, b);
   });
   const l = p.L.num === base ? a : base;
-  p.number({ h: 0.27, fill: l, plate: (g) => disc(g, 0, 0, 0.2, p.L.num) });
+  p.number({ h: 0.22, fill: l, plate: (g) => disc(g, 0, 0, 0.235, p.L.num) });
   p.words([
     ['Norbrook', 0.72, 0.655, 0.055, b],
     ['Halden Oil', 0.04, 0.215, 0.055, base],
@@ -102,22 +102,21 @@ function sashSlate(p) {
 // slate car with tangerine sidepods
 function sashPods(p) {
   const { a, b, base } = p.L;
-  p.fill(a);
   p.strip('body', (g) => {
-    box(g, -3, 0, 6, 0.022, b);
+    box(g, -3, 0, 6, 0.022, a);
   });
   p.strip('pod', (g) => {
-    p.poly(g, [[-2, -0.1], [-1.12, -0.1], [-0.88, 1.2], [-2, 1.2]], a); // prettier-ignore
-    p.poly(g, [[-1.12, -0.1], [0.6, -0.1], [0.6, 1.2], [-0.88, 1.2]], base); // prettier-ignore
+    p.poly(g, [[-1.12, -0.1], [0.6, -0.1], [0.6, 1.2], [-0.88, 1.2]], a); // prettier-ignore
     p.poly(g, [[-1.15, -0.1], [-0.91, 1.2]], null, b, 0.025); // prettier-ignore
   });
-  trim(p, { wingBack: a, wingTop: a, plates: a, flaps: base, mirrors: base, noses: a });
-  p.panels(PLATES, (g, w, h) => box(g, -w / 2, -h / 2, w, 0.06, base));
-  openWords(p, { wing: b, body: b, pod: a, num: b });
+  trim(p, { wingBack: base, wingTop: base, plates: base, flaps: a, mirrors: a, noses: base });
+  p.panels(PLATES, (g, w, h) => box(g, -w / 2, -h / 2, w, 0.06, a));
+  openWords(p, { wing: a, body: b, pod: base, num: b });
 }
 const openWords = (p, c) => {
-  p.number({ h: 0.15, fill: c.num, at: [-0.7, 0.62] });
+  p.number({ fill: c.num });
   p.wing((g) => p.raw(g, 'Outlap', 0.075, c.wing, { wide: 1.3 }));
+  p.panels(PLATES, (g, w, h) => p.fit(g, p.num, h * 0.36, w * 0.62, c.wing));
   p.strip('pod', (g, s) => p.side(g, s, 'Halden Oil', -0.2, 0.55, 0.075, c.pod, { w: 750, wide: 1.1 }));
   p.strip('body', (g, s) => p.side(g, s, 'Norbrook', 0.95, 0.2, 0.05, c.body, { w: 750, wide: 1.1 }));
 };
@@ -176,7 +175,7 @@ function waterline(p) {
       p.side(g, s, 'Kite Aero', 0.72, p.a(0.72, 0.46), 0.055, b, { w: 750, wide: 1.1 });
     });
     p.strip('pod', (g, s) => p.side(g, s, 'Pell & Rowe', -0.15, 0.4, 0.07, b, { w: 750, wide: 1.1 }));
-    p.number({ at: [-0.72, 0.6], h: 0.16, fill: b });
+    p.number({ h: 0.16, fill: b });
   }
   // the wing is a little hull of its own
   p.wing((g, w, h) => {
@@ -274,16 +273,16 @@ function signals(p) {
       put(g, 'steps', r1 + 0.03, sh + 0.01, f0 - r1 - 0.06, 1, chalk, blue, true);
       put(g, 'comb', f0 + 0.03, 0.66, p.z1 - f0, 1.2, yellow, base, false);
       put(g, 'rings', p.z0, 0.66, r1 - p.z0 - 0.03, 1.2, sea, yellow, false);
-      put(g, 'half', 0.8, -0.63, p.z1 - 1.05, 1.26, red, yellow, false);
+      put(g, 'half', 0.8, -0.63, p.z1 - 1.05, 1.26, base, yellow, false);
     });
     p.deck((g, w, h) => {
       box(g, -w / 2, -h / 2, w, h, base);
-      row(g, w, h, 0.025, [['steps', yellow, blue], ['glass', chalk, red]]);
+      row(g, w, h, 0.025, [['steps', yellow, sea], ['half', base, yellow]]);
     });
     p.plan('roof', (g) => put(g, 'notch', -0.9, -0.52, 0.93, 1.04, sea, chalk, true));
     p.panel('tail', (g, w, h) => {
       box(g, -w, -h, 2 * w, 2 * h, base);
-      row(g, w - 0.04, h, 0.025, [['steps', chalk, sea], ['notch', yellow, red], ['half', blue, chalk], ['comb', sea, yellow]]); // prettier-ignore
+      row(g, w * 0.36, h, 0.025, [['comb', yellow, base], ['steps', chalk, sea]]);
     });
     p.number({ h: 0.3, fill: base, at: [0.3, p.at.num[1]] });
     p.words([
@@ -292,20 +291,20 @@ function signals(p) {
     ]);
   } else {
     p.strip('body', (g) => {
-      const c = [['half', blue, yellow], ['steps', chalk, sea], ['glass', yellow, red], ['comb', sea, chalk], ['steps', yellow, red]]; // prettier-ignore
+      const c = [['half', blue, yellow], ['steps', chalk, sea], ['glass', base, red], ['comb', yellow, base], ['steps', chalk, sea]]; // prettier-ignore
       c.forEach(([f, x, y], i) => put(g, f, 2.3 - (i + 1) * 0.42 + 0.02, 0.02, 0.38, 0.6, x, y, false));
       put(g, 'rings', -1.95, 0.03, 0.68, 1, sea, yellow, false);
       box(g, -1.25, 0.03, 0.72, 1, chalk);
     });
     p.strip('pod', (g) => {
       put(g, 'steps', -0.62, 0.03, 1, 0.94, yellow, blue, true);
-      put(g, 'notch', -1.55, 0.03, 0.9, 0.94, chalk, red, false);
+      put(g, 'glass', -1.55, 0.03, 0.9, 0.94, base, red, false);
     });
-    p.number({ at: [-0.82, 0.58], h: 0.17, fill: base });
+    p.number({ fill: base });
   }
   p.wing((g, w, h) => {
     box(g, -w, -h, 2 * w, 2 * h, base);
-    row(g, w, h, 0.018, [['half', blue, yellow], ['comb', chalk, sea], ['glass', red, yellow], ['steps', sea, chalk], ['rings', yellow, red], ['notch', chalk, blue]]); // prettier-ignore
+    row(g, w, h, 0.018, [['half', blue, yellow], ['comb', chalk, sea], ['glass', base, red], ['steps', yellow, blue], ['rings', base, yellow], ['notch', sea, chalk]]); // prettier-ignore
   });
   p.panels(PLATES, (g, w, h) => put(g, 'steps', -w / 2, -h / 2, w, h, blue, chalk));
   trim(p, { mirrors: yellow });
@@ -339,7 +338,10 @@ function figure(p) {
       g.restore();
       p.side(g, s, 'Norbrook', p.at.fa[1] + 0.16, p.a(p.at.fa[1] + 0.16, 0.4), 0.045, a, { w: 750 });
     });
-    p.deck((g, w, h) => huge(g, h * 0.86, w * 0.98, a));
+    p.deck((g, w, h) => {
+      g.translate(0, h * 0.06);
+      p.raw(g, p.num, h * 0.8, a, { w: 850, wide: 1.35 });
+    });
     p.plan('shell', (g) => {
       box(g, 0.74, -0.62, 3, 1.24, base);
       g.save();
@@ -353,13 +355,13 @@ function figure(p) {
       huge(g, 0.82, 1.02, b);
       g.restore();
     });
-    p.panel('tail', (g, w, h) => huge(g, h * 1.12, w * 0.98, a));
+    p.panel('tail', (g, w, h) => box(g, -w, -h, 2 * w, 2 * h, shade));
   } else {
     p.strip('body', (g, s) => {
       g.save();
-      g.translate(-1.02, 0.42);
+      g.translate(-1.04, 0.24);
       g.scale(s > 0 ? -1 : 1, 1);
-      huge(g, 0.66, 1.15, a);
+      p.raw(g, p.num, 0.24, a, { w: 850, wide: 1.25 });
       g.restore();
     });
     p.plan('body', (g) => {
@@ -370,19 +372,17 @@ function figure(p) {
     });
     p.strip('pod', (g, s) => {
       g.save();
-      g.translate(-0.52, 0.52);
+      g.translate(-0.24, 0.5);
       g.scale(s > 0 ? -1 : 1, 1);
-      huge(g, 0.94, 1.75, b);
+      huge(g, 0.52, 0.86, a);
       g.restore();
     });
   }
   p.wing((g, w, h) => {
-    const u = p.wide(p.num, h * 0.86, { w: 850 }) + 0.05,
-      n = Math.max(3, Math.floor(w / u) | 1);
-    for (let i = 0; i < n; i++) {
+    for (const i of [-1, 0, 1]) {
       g.save();
-      g.translate((i - (n - 1) / 2) * (w / n), 0);
-      p.raw(g, p.num, h * 0.86, i === (n - 1) / 2 ? b : a, { w: 850 });
+      g.translate((i * w) / 3, 0);
+      p.fit(g, p.num, h * 0.84, w / 3.6, i ? b : a, { w: 850, wide: 1.2 });
       g.restore();
     }
   });
@@ -468,8 +468,10 @@ function lap(p) {
     });
     p.deck((g, w, h) => {
       box(g, -w / 2 - 0.2, -h * 0.62, w + 0.4, h * 1.3, base);
-      sky(g, w + 0.3, h * 0.92, h * 0.5);
-      p.raw(g, D.text, h * 0.24, num, { wide: 1.2, line: base, lw: 0.045 });
+      sky(g, w + 0.3, h * 0.42, -h * 0.02);
+      box(g, -w, -h * 0.03, 2 * w, h, b);
+      g.translate(0, h * 0.2);
+      p.fit(g, D.text, h * 0.36, w * 0.74, num, { wide: 1.25 });
     });
     p.panel('tail', (g, w, h) => {
       box(g, -w, -h, 2 * w, 2 * h, b);
@@ -486,7 +488,7 @@ function lap(p) {
   } else {
     graph('body', 0.12, 0.86, p.z0, 2.35);
     graph('pod', 0.02, 0.5, -1.55, 0.42);
-    p.number({ at: [-0.72, 0.6], h: 0.15, fill: num });
+    p.number({ h: 0.15, fill: num });
     p.strip('pod', (g, s) => p.side(g, s, D.text, -0.18, 0.66, 0.09, num));
   }
   p.wing((g, w, h) => {
@@ -495,7 +497,7 @@ function lap(p) {
   });
   p.panels(PLATES, (g, w, h) => {
     box(g, -w, -h, 2 * w, 2 * h, base);
-    p.raw(g, p.num, h * 0.55, num);
+    p.fit(g, p.num, h * 0.55, w * 0.66, num);
   });
   trim(p, { mirrors: a, flaps: a, noses: base });
 }
@@ -639,9 +641,9 @@ function workshop(p) {
       pencil(g, 'nose ok', 0.07, lead, 0.011, { wobble: 0.7 });
       g.restore();
       g.save();
-      g.translate(-0.72, p.a(-0.72, 0.6));
+      g.translate(-1, 0.2);
       g.scale(s > 0 ? -1 : 1, 1);
-      stencil(g, p.num, 0.18, chalk, base, {});
+      stencil(g, p.num, 0.14, chalk, base, {});
       g.restore();
     });
     p.strip('pod', (g, s) => {
@@ -691,13 +693,13 @@ function contour(p) {
     const F = sampleField(f, z0, z1, Math.round((z1 - z0) / cell), u0, u1, Math.round((u1 - u0) / cell));
     tint.forEach((c, i) => {
       g.beginPath();
-      traceField(g, F, stepH * (4 + i * 4), true);
+      traceField(g, F, stepH * (4 + i * 4));
       g.fillStyle = c;
       g.fill();
     });
     for (const major of [false, true]) {
       g.beginPath();
-      for (let k = 0; k < 20; k++) if ((k % 4 === 0) === major) traceField(g, F, k * stepH, false);
+      traceField(g, F, stepH, (k) => (k % 4 === 0) === major);
       g.strokeStyle = major ? b : a;
       g.lineWidth = major ? 0.024 : 0.012;
       g.lineCap = 'round';
@@ -714,15 +716,15 @@ function contour(p) {
       const F = sampleField((x, y) => 1.25 * Math.exp(-(((Math.abs(x) - 0.62) / 0.42) ** 2) - ((y - 0.02) / 0.3) ** 2) + 0.06 * Math.sin(x * 9) + 0.1, -w / 2, w / 2, 90, -h / 2, h / 2, 24);
       tint.forEach((c, i) => {
         g.beginPath();
-        traceField(g, F, stepH * (3 + i * 4), true);
+        traceField(g, F, stepH * (3 + i * 4));
         g.fillStyle = c;
         g.fill();
       });
-      for (let k = 1; k < 16; k++) {
+      for (const major of [false, true]) {
         g.beginPath();
-        traceField(g, F, k * stepH, false);
-        g.strokeStyle = k % 4 ? a : b;
-        g.lineWidth = k % 4 ? 0.012 : 0.024;
+        traceField(g, F, stepH, (k) => k > 0 && (k % 4 === 0) === major);
+        g.strokeStyle = major ? b : a;
+        g.lineWidth = major ? 0.024 : 0.012;
         g.stroke();
       }
       p.raw(g, p.num, h * 0.5, b);
@@ -739,14 +741,14 @@ function contour(p) {
     g.arc(0, 0, h * 0.95, 0, TAU);
     g.stroke();
   };
-  p.number(p.open ? { at: [-0.72, 0.6], h: 0.13, fill: p.L.num, plate: spot } : { h: 0.22, fill: p.L.num, plate: spot });
+  p.number(p.open ? { h: 0.11, fill: p.L.num, plate: spot } : { h: 0.22, fill: p.L.num, plate: spot });
   p.wing((g, w, h) => {
     box(g, -w, -h, 2 * w, 2 * h, mixHex(base, a, 0.8));
     p.raw(g, 'Kestrel Ridge', h * 0.46, base, { w: 700, wide: 1.35 });
   });
   p.panels(PLATES, (g, w, h) => {
     box(g, -w, -h, 2 * w, 2 * h, b);
-    p.raw(g, p.num, h * 0.5, base);
+    p.fit(g, p.num, h * 0.5, w * 0.62, base);
   });
   trim(p, { mirrors: b, flaps: mixHex(base, a, 0.8), noses: base });
 }
@@ -830,21 +832,22 @@ function rope(p) {
     p.number({ h: 0.25, fill: b });
   } else {
     p.strip('body', (g) => {
-      R(g, smoothLine([[2.36, -0.05], [2.1, 0.06], [1.5, 0.12], [0.9, 0.3], [0.45, 0.42], [0.1, 0.5], [-0.3, 0.42], [-0.5, 0.36], [-0.72, 0.2], [-1.0, 0.3], [-1.4, 0.42], [-1.9, 0.3]], 12), 0.055); // prettier-ignore
+      R(g, smoothLine([[2.36, -0.05], [2.1, 0.06], [1.5, 0.12], [0.9, 0.3], [0.45, 0.42], [0.1, 0.5], [-0.3, 0.46], [-0.6, 0.42], [-1.0, 0.36], [-1.4, 0.42], [-1.9, 0.3]], 12), 0.055); // prettier-ignore
     });
     p.strip('pod', (g, s) => {
       R(g, smoothLine([[0.45, 0.55], [0.2, 0.5], [-0.05, 0.62], [-0.4, 0.42], [-0.85, 0.6], [-1.6, 0.4]], 12), 0.07); // prettier-ignore
       p.side(g, s, 'Pell & Rowe', -0.3, 0.22, 0.06, b, { w: 750 });
     });
-    p.number({ at: [-0.86, 0.46], h: 0.14, fill: b });
+    p.number({ fill: b });
   }
   p.wing((g, w, h) => {
     R(g, [[-w, 0], [w, 0]], h * 0.52); // prettier-ignore
     for (const x of [-0.36, 0.36]) for (let k = 0; k < 7; k++) box(g, x * w + (k - 3) * 0.017 - 0.006, -h * 0.36, 0.012, h * 0.72, k % 2 ? b : '#b9ab8f'); // whipping
   });
   p.panels(PLATES, (g, w, h) => {
-    disc(g, 0, 0, h * 0.42, b);
-    p.raw(g, p.num, h * 0.42, base);
+    const r = Math.min(h, w) * 0.42;
+    disc(g, 0, 0, r, b);
+    p.fit(g, p.num, r, r * 1.45, base);
   });
   trim(p, { mirrors: a, flaps: a, noses: base });
 }
@@ -983,7 +986,7 @@ function drawing(p) {
         g.restore();
       });
       dim(g, -1.8, -0.55, 0.72, Math.round(S.wb * 1000), s > 0, 0.055);
-      p.side(g, s, p.num, -0.74, p.a(-0.74, 0.6), 0.17, null, { line: b, lw: 0.016 });
+      p.side(g, s, p.num, -1, 0.2, 0.14, null, { line: b, lw: 0.016 });
     });
     p.strip('pod', (g, s) => {
       g.beginPath();
@@ -1068,8 +1071,7 @@ function downpour(p) {
     p.strip('body', (g) => rain(g, -2.2, 2.35, 0.02, 0.92, 11, 0.62));
     p.strip('pod', (g) => rain(g, -1.7, 0.9, 0.02, 1, 31, 0.72));
     p.number({
-      at: [-0.7, 0.6],
-      h: 0.15,
+      h: 0.12,
       fill: p.L.num,
       plate: (g, h) => {
         g.fillStyle = base;
@@ -1207,7 +1209,7 @@ function lights(p, glow) {
     if (glow) p.strip('body', (g) => box(g, -3, 0, 6, 0.12, '#000'));
   }
   if (!glow) {
-    p.number(p.open ? { at: [-0.72, 0.64], h: 0.15, fill: p.L.num } : { at: [0.04, 0.68], h: 0.2, fill: p.L.num });
+    p.number(p.open ? { fill: p.L.num } : { at: [0.04, 0.68], h: 0.2, fill: p.L.num });
     if (!p.open) p.words([['Lumen', -0.55, 0.71, 0.06, a]]);
   }
   p.panel('wingBack', (g, w, h) => {
@@ -1280,7 +1282,7 @@ function cadence(p) {
     p.number({ h: 0.24, fill: base, plate });
     p.words([['Tessel', p.at.ra[0] - 0.24, 0.66, 0.07, base]]);
   } else {
-    p.number({ at: [last[0] + last[1] * 0.5 + 0.12, 0.42], h: 0.13, fill: base });
+    p.number({ fill: base, plate: (g, h) => box(g, -h * 0.98, -h * 0.75, h * 1.96, h * 1.5, b) });
     p.strip('pod', (g, s) => {
       box(g, -0.42, 0.3, 0.52, 0.34, b);
       p.side(g, s, p.num, -0.16, 0.47, 0.19, base);
@@ -1410,7 +1412,7 @@ function wing(p) {
         [R(7, (t) => [0.45, lerp(0.98, 0.02, t), Math.PI, 0.7, 0.18]), base, 3],
       ]),
     );
-    p.number({ at: [-0.72, 0.6], h: 0.13, fill: a, plate: (g, h) => disc(g, 0, 0, h * 0.95, b) });
+    p.number({ h: 0.13, fill: a, plate: (g, h) => disc(g, 0, 0, h * 0.95, b) });
   }
   p.panel('wingBack', (g, w, h) => {
     box(g, -w, -h, 2 * w, 2 * h, a);
@@ -1523,7 +1525,7 @@ function launch(p) {
       p.below(g, p.level(0.16, 'pod'), b);
       p.side(g, s, 'Pell & Rowe', -0.2, 0.4, 0.07, '#e0bf73', { w: 750, wide: 1.1 });
     });
-    p.number({ at: [-0.72, 0.6], h: 0.14, fill: seam, plate: (g, h) => disc(g, 0, 0, h * 1.02, a, h * 0.86) });
+    p.number({ h: 0.14, fill: seam, plate: (g, h) => disc(g, 0, 0, h * 1.02, a, h * 0.86) });
   }
   p.wing((g, w, h) => {
     box(g, -w, -h, 2 * w, 2 * h, a);
@@ -1619,7 +1621,7 @@ function engraver(p) {
       rosette(g, -0.35, 0.44, 0.38, b, { n: 20, r0: 0.35, m: 7 });
       border(g, -3, 3, 0.1, 0.1, b, 0.13);
     });
-    p.number({ at: [-0.72, 0.62], h: 0.13, fill: b, plate: (g, h) => disc(g, 0, 0, h * 0.95, a) });
+    p.number({ h: 0.13, fill: b, plate: (g, h) => disc(g, 0, 0, h * 0.95, a) });
   }
   p.wing((g, w, h) => {
     box(g, -w, -h, 2 * w, 2 * h, a);

@@ -253,7 +253,7 @@ export class Menu {
           {
             'aria-pressed': String(id === c.car),
             onclick: () => {
-              swapCar(c, id);
+              swapCar(c, id, this.app.prog);
               if (!s.compounds.includes(c.compound)) c.compound = s.compounds[0];
               c.fuel = null;
               this.save(true);

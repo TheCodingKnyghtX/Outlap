@@ -5,7 +5,7 @@
 export const SPOT = {
   gt: { fa: [1.0, 1.84], ra: [-1.71, -0.86], sh: 0.89, sill: 1.68, axF: 1.42, axR: -1.28, r: 0.395, num: [0.04, 0.5], level: 0.58, deck: [-1.93, 1.5, 0.66] },
   club: { fa: [0.88, 1.66], ra: [-1.71, -0.92], sh: 0.81, sill: 1.58, axF: 1.27, axR: -1.31, r: 0.37, num: [-0.02, 0.52], level: 0.6, deck: [-1.95, 1.3, 0.42] },
-  formula: { fa: [1.2, 2.0], ra: [-1.8, -1.0], sh: 0.3, sill: 0.6, num: [-0.62, 0.5], level: 0.34 },
+  formula: { fa: [1.2, 2.0], ra: [-1.8, -1.0], sh: 0.3, sill: 0.6, num: [-1, 0.2], numH: 0.13, level: 0.34 },
 };
 // the wrapped surfaces of a sheet as straight frames: px = x0 + z * kx, py = y0 + s * a * ka, for z0 < z < z1 and 0 < a < a1
 const strips = {};
@@ -219,12 +219,16 @@ export class Painter {
     this.g.restore();
     return w;
   }
-  // the race number on both doors (or the engine cover)
+  // the same, made smaller if it would be wider than w
+  fit(g, txt, h, w, fill, o = {}) {
+    this.raw(g, txt, h * Math.min(1, w / this.wide(txt, h, o)), fill, o);
+  }
+  // the race number on both doors, or high on the open car's engine cover, behind the stretch that the cover shares with the tub
   number(o = {}) {
     const [z, y] = o.at || this.at.num,
-      h = o.h || (this.open ? 0.17 : 0.24);
+      h = o.h || this.at.numH || 0.24;
     this.strip(this.main, (g, s) => {
-      const a = this.a(z, y) + (o.da || 0);
+      const a = this.open && !o.at ? y : this.a(z, y);
       if (o.plate) {
         g.save();
         g.translate(z, a);
@@ -318,31 +322,52 @@ export function sampleField(f, x0, x1, nx, y0, y1, ny) {
 }
 const CX = [0, 1, 1, 0],
   CY = [0, 0, 1, 1];
-export function traceField(g, F, L, area) {
+// draws the area above height L, or, given pick, the lines at every multiple k * L for which pick(k) is true
+export function traceField(g, F, L, pick) {
   const { v, nx, ny, x0, y0, dx, dy } = F,
     q = [0, 0, 0, 0];
-  for (let j = 0; j < ny; j++)
-    for (let i = 0; i < nx; i++) {
-      const o = j * (nx + 1) + i;
-      q[0] = v[o];
-      q[1] = v[o + 1];
-      q[2] = v[o + nx + 2];
-      q[3] = v[o + nx + 1];
-      let pen = 0;
-      for (let e = 0; e < 4; e++) {
-        const a = q[e],
-          n = (e + 1) & 3,
-          b = q[n],
-          X = x0 + (i + CX[e]) * dx,
-          Y = y0 + (j + CY[e]) * dy;
-        if (area && a >= L) pen++ ? g.lineTo(X, Y) : g.moveTo(X, Y);
-        if (a < L !== b < L) {
-          const t = (L - a) / (b - a),
-            x = X + (CX[n] - CX[e]) * dx * t,
-            y = Y + (CY[n] - CY[e]) * dy * t;
-          (area ? pen++ : pen++ & 1) ? g.lineTo(x, y) : g.moveTo(x, y);
-        }
+  for (let j = 0; j < ny; j++) {
+    let run = -1; // whole cells side by side become one rectangle
+    for (let i = 0; i <= nx; i++) {
+      const o = j * (nx + 1) + i,
+        end = i === nx;
+      if (!end) {
+        q[0] = v[o];
+        q[1] = v[o + 1];
+        q[2] = v[o + nx + 2];
+        q[3] = v[o + nx + 1];
       }
-      if (area && pen) g.closePath();
+      const lo = Math.min(q[0], q[1], q[2], q[3]),
+        hi = Math.max(q[0], q[1], q[2], q[3]);
+      if (pick) {
+        if (!end) for (let k = Math.ceil(lo / L); k * L <= hi; k++) if (pick(k)) cell(g, q, k * L, x0 + i * dx, y0 + j * dy, dx, dy, false);
+        continue;
+      }
+      if (!end && lo >= L) {
+        if (run < 0) run = i;
+        continue;
+      }
+      if (run >= 0) g.rect(x0 + run * dx, y0 + j * dy, (i - run) * dx, dy);
+      run = -1;
+      if (!end && hi >= L) cell(g, q, L, x0 + i * dx, y0 + j * dy, dx, dy, true);
     }
+  }
+}
+function cell(g, q, L, x, y, dx, dy, area) {
+  let pen = 0;
+  for (let e = 0; e < 4; e++) {
+    const a = q[e],
+      n = (e + 1) & 3,
+      b = q[n],
+      X = x + CX[e] * dx,
+      Y = y + CY[e] * dy;
+    if (area && a >= L) pen++ ? g.lineTo(X, Y) : g.moveTo(X, Y);
+    if (a < L !== b < L) {
+      const t = (L - a) / (b - a),
+        u = X + (CX[n] - CX[e]) * dx * t,
+        w = Y + (CY[n] - CY[e]) * dy * t;
+      (area ? pen++ : pen++ & 1) ? g.lineTo(u, w) : g.moveTo(u, w);
+    }
+  }
+  if (area && pen) g.closePath();
 }

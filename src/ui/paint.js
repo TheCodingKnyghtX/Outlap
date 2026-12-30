@@ -7,10 +7,11 @@ const LOCK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 7V5a3.5 
 export const paintName = (id) => liveryOf(id).name;
 
 // each car keeps its own paint; a car that never had one takes the paint you were driving
-export function swapCar(c, id) {
+export function swapCar(c, id, prog) {
   (c.paint ||= {})[c.car] = c.livery;
   c.car = id;
-  c.livery = c.paint[id] || c.livery;
+  const l = c.paint[id];
+  if (l && LIVERIES.some((x) => x.id === l) && prog.has(l)) c.livery = l;
 }
 export function choosePaint(c, id) {
   c.livery = id;

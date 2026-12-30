@@ -39,13 +39,13 @@ export function formula(out, add, M, spec, map) {
   const painted = (span, chord, th, ang, x, y, z, up, back, top, to) => {
     for (const side of ['back', 'top']) {
       const g = foil(span, chord, th, ang, x, y, z, up, 9, side),
-        n = side === 'back' ? back : top,
+        n = side === 'top' ? back : top, // the upper face is the one the chase camera sees
         p = map.panels[n],
         uv = g.attributes.uv;
       for (let i = 0; i < uv.count; i++) {
         const u = (uv.getX(i) - 0.5) * p.mw,
           t = (uv.getY(i) - 0.5) * p.mh;
-        uv.setXY(i, ...map.uvOn(n, side === 'back' ? -u : u, side === 'back' ? -t : t));
+        uv.setXY(i, ...map.uvOn(n, side === 'top' ? -u : u, side === 'top' ? -t : t));
       }
       add(g, M.paint, { to });
     }
@@ -146,11 +146,13 @@ export function formula(out, add, M, spec, map) {
       0.014,
       'yz',
     );
-    add(
-      lay(at(g, s * 0.497, 0, 0), s > 0 ? 'plateL' : 'plateR', (x, y, z) => [-s * (z + 1.73), y - 0.655]),
-      M.paint,
-      { to: rw },
-    );
+    // the inside carries the other side's drawing, so numbers are never mirrored
+    const q = lay(at(g, s * 0.497, 0, 0), s > 0 ? 'plateL' : 'plateR', (x, y, z) => [-s * (z + 1.73), y - 0.655]),
+      uv = q.attributes.uv;
+    for (let i = 0; i < uv.count; i++)
+      if (q.attributes.normal.getX(i) * s < -0.5)
+        uv.setXY(i, ...map.uvOn(s > 0 ? 'plateR' : 'plateL', s * (q.attributes.position.getZ(i) + 1.73), q.attributes.position.getY(i) - 0.655));
+    add(q, M.paint, { to: rw });
   }
   add(at(box(0.016, 0.46, 0.16), 0, 0.6, -1.72), M.carbon, { to: rw });
   add(at(box(0.1, 0.09, 0.03), 0, 0.32, -1.93), M.rainL, { cast: false });

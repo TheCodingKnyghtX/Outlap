@@ -212,7 +212,7 @@ export function coupe(out, add, M, spec, map) {
       for (let i = 0; i < uv.count; i++) {
         const u = uv.getX(i) - 0.5,
           t = 0.5 - uv.getY(i);
-        uv.setXY(i, ...(side === 'back' ? map.uvOn('wingBack', -u * w, t * hb) : map.uvOn('wingTop', u * w, -t * ht)));
+        uv.setXY(i, ...(side === 'top' ? map.uvOn('wingBack', -u * w, t * hb) : map.uvOn('wingTop', u * w, -t * ht)));
       }
       add(g, M.paint, { to: rw });
     }

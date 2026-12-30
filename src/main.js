@@ -9,6 +9,7 @@ import { TRACKS } from './sim/trackdata.js';
 import { fmt, fmtDelta } from './sim/timing.js';
 import { Progress } from './progress.js';
 import { PaintNews, paintLine } from './ui/paint.js';
+import { LIVERIES } from './render/car/liveries.js';
 import { driver } from './render/car/lapdata.js';
 const $ = (id) => document.getElementById(id);
 // browser storage can be missing or refuse: fall back to memory
@@ -106,7 +107,8 @@ Object.defineProperty(cfg, 'store', {
   },
 });
 const prog = new Progress(LS, (k) => cfg.store.ghost(k)); // what has been driven, and the paint it earned
-if (!prog.has(cfg.livery)) cfg.livery = 'petrol';
+if (typeof cfg.paint !== 'object') cfg.paint = null;
+if (!prog.has(cfg.livery) || !LIVERIES.some((l) => l.id === cfg.livery)) cfg.livery = 'petrol';
 Object.assign(driver, { record: (k) => cfg.store.ghost(k), track: () => cfg.track, stop: () => prog.p.stop });
 Object.defineProperty(cfg, 'save', { enumerable: false, value: () => app.save() });
 const app = (window.app = {
