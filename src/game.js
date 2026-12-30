@@ -50,6 +50,7 @@ export class Game {
     this.cam = new THREE.PerspectiveCamera(60, 1, 0.05, 5200);
     this.state = 'menu';
     this.acc = 0;
+    this.drawPos = [0, 0, 0];
     this.scale = 1;
     this.fps = 60;
     this.camI = 0;
@@ -127,6 +128,14 @@ export class Game {
       this.ghostM = null;
     }
     this.debris.dispose();
+    this.dropLine();
+    for (const effect of [this.rain, this.skids, this.fx]) {
+      if (effect.dispose) effect.dispose();
+      else {
+        effect.mesh.geometry.dispose();
+        effect.mesh.material.dispose();
+      }
+    }
     this.world.dispose();
     this.sky.dispose();
     this.scene = null;
@@ -205,6 +214,9 @@ export class Game {
     this.resetModel();
     this.camReset = true;
     this.rec.reset(sel.compound);
+    this.bestFrames = null;
+    this.scaleProbe = null;
+    this.scaleHold = 0;
     this.shown = this.car;
     this.wreckT = 0;
     this.ses.pit.order = { compound: sel.compound, fuel: 0, repair: true, tyres: true };
@@ -244,13 +256,17 @@ export class Game {
       c.requestGear(g);
     }
   }
-  setLine() {
-    const on = this.cfg.line;
+  dropLine() {
     if (this.ribbon) {
       this.scene.remove(this.ribbon.mesh);
+      this.ribbon.mesh.geometry.dispose();
+      this.ribbon.mesh.material.dispose();
       this.ribbon = null;
     }
-    if (!on) return;
+  }
+  setLine() {
+    this.dropLine();
+    if (!this.cfg.line) return;
     const c = new Car(this.spec, this.track, this.weather, { compound: this.sel.compound, setup: this.setup });
     const wet = this.weather.B > 0.05 ? 0.66 : 1;
     const d = new LineDriver(c, 0.88 * wet);
@@ -260,7 +276,7 @@ export class Game {
     return [this.sel.track, this.sel.car, wet ? 'wet' : 'dry'].join('.');
   }
   setGhost() {
-    const wet = this.weather.B > 0.05 || (this.sel.weather !== 'clear' && this.sel.weather !== 'cloudy'),
+    const wet = (this.ghostWet = this.weather.B > 0.05),
       T = this.ses.timer,
       key = this.recKey(wet),
       mine = this.cfg.store.ghost(key),
@@ -268,7 +284,7 @@ export class Game {
     const mode = this.cfg.ghost;
     let g = null,
       who = '';
-    const sessionBest = T.best && packGhost(T.best);
+    const sessionBest = T.best?.wet === wet && packGhost(T.best);
     const m = sessionBest && (!mine || sessionBest.time < mine.time) ? sessionBest : mine;
     if (mode !== 'ref' && m) {
       g = m;
@@ -281,7 +297,7 @@ export class Game {
       who = 'Your best';
     }
     this.ghost = null;
-    T.ref = null;
+    T.ref = T.refSect = T.delta = null;
     this.ghostWho = who;
     if (!g) {
       if (this.ghostM) this.ghostM.root.visible = false;
@@ -355,12 +371,23 @@ export class Game {
       this.adT = (this.adT || 0) + dt;
       if (this.adT > 2.5) {
         this.adT = 0;
-        if (this.fps < 46 && this.scale > 0.55) {
+        // A capped display stays at the same frame rate however few pixels we draw.
+        const probe = this.scaleProbe;
+        this.scaleProbe = null;
+        if (probe && this.fps < probe.fps * 1.08) {
+          this.scale = probe.scale;
+          this.scaleHold = 12; // wait half a minute before testing again
+          this.resize();
+        } else if (this.fps < 46 && this.scale > 0.55 && !this.scaleHold) {
+          this.scaleProbe = { fps: this.fps, scale: this.scale };
           this.scale = Math.max(0.55, this.scale - 0.12);
           this.resize();
-        } else if (this.fps > 58 && this.scale < 1 && this.fps > 58.5) {
-          this.scale = Math.min(1, this.scale + 0.05);
-          this.resize();
+        } else {
+          if (this.scaleHold) this.scaleHold--;
+          if (this.fps > 48 && this.scale < 1) {
+            this.scale = Math.min(1, this.scale + 0.05);
+            this.resize();
+          }
         }
       }
     }
@@ -465,7 +492,10 @@ export class Game {
     // draw the car
     const m = this.model,
       q = c.q;
-    this.pose(m, c.pos[0], c.pos[1], c.pos[2], q[0], q[1], q[2], q[3], c.delta, c.wheels, this.spec);
+    // Display the fractional step on high-refresh screens without moving the physics car.
+    const pos = this.drawPos;
+    for (let i = 0; i < 3; i++) pos[i] = c.pos[i] + c.vel[i] * Math.min(this.acc, this.h);
+    this.pose(m, pos[0], pos[1], pos[2], q[0], q[1], q[2], q[3], c.delta, c.wheels, this.spec);
     emitEffects(this, dt, c.wheels, c.vel, c);
     if ((c.deformed || 0) > (this.defAt || 0) + 0.006 && (this.defT = (this.defT || 0) + dt) > 0.05) {
       this.defT = 0;
@@ -493,7 +523,7 @@ export class Game {
     if (this.ribbon) this.ribbon.mesh.visible = this.cfg.line;
     this.crew.g.visible = true;
     this.crew.update(dt, S.pit, c, m);
-    this.view(dt, input, c.pos, q, c.vel, c.loc, c);
+    this.view(dt, input, pos, q, c.vel, c.loc, c);
     this.after(dt, this.v[4].set(...c.vel), m.root.position);
     this.debris.update(dt);
     this.fx.update(dt, this.weather.windX * 0.5, this.weather.windZ * 0.5);
@@ -620,6 +650,11 @@ export class Game {
       case 'lap':
         e.lap.vs = this.ses.timer.ref ? this.refTime : null; // what the driver raced, before a record replaces it
         if (e.lap.valid) this.finishLap(e.lap);
+        if (this.ghostWet !== (this.weather.B > 0.05)) this.setGhost();
+        // The record is packed now. Only the best lap may be needed as a session ghost.
+        if (this.bestFrames && this.bestFrames !== this.ses.timer.best) this.bestFrames.frames = null;
+        this.bestFrames = this.ses.timer.best;
+        if (e.lap !== this.bestFrames) e.lap.frames = null;
         break;
       case 'sector':
         if (this.cfg.beeps) this.sound.tone(e.color === 'purple' ? 1320 : e.color === 'green' ? 990 : 620, 0.14, 0.07);
@@ -629,11 +664,10 @@ export class Game {
   }
   finishLap(lap) {
     const key = this.recKey(lap.wet),
-      g = packGhost(lap),
       old = this.cfg.store.ghost(key);
     if (!old || lap.time < old.time) {
       lap.record = true;
-      this.cfg.store.saveGhost(key, { ...g, date: Date.now(), wet: lap.wet });
+      this.cfg.store.saveGhost(key, { ...packGhost(lap), date: Date.now(), wet: lap.wet });
       this.setGhost();
     }
   }
