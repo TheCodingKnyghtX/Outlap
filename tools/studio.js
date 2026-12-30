@@ -118,7 +118,7 @@ S.seat = (o) => {
   S.cam.aspect = innerWidth / innerHeight;
   const pre = S.cars?.[0];
   if (pre) pre.dispose?.();
-  S.garage([{ car: o.car, livery: o.livery, yaw: o.yaw || 0, steer: 0 }], { tod: o.tod === 'overcast' ? 'midday' : o.tod, weather: o.weather || (o.tod === 'overcast' ? 'overcast' : 'clear'), level: o.level });
+  S.garage([{ car: o.car, livery: o.livery, yaw: o.yaw || 0, steer: 0 }], { tod: o.tod === 'overcast' ? 'midday' : o.tod, weather: o.weather || (o.tod === 'overcast' ? 'cloudy' : 'clear'), level: o.level });
   const m = S.cars[0], sp = m.spec, e = m.eye, night = o.tod === 'night', w = (T, f) => ({ Ts: T, Tc: T + 3, absF: f, punct: false, off: false });
   const c = { delta: ((o.steer || 0) * Math.PI) / 180 / sp.steer.ratio, gear: o.gear ?? 4, gearTarget: o.gear ?? 4, fuel: o.warn ? 3 : 41.6, wheels: [w(88, o.warn ? 0.7 : 1), w(91, 1), w(97, 1), w(110, 1)], input: { brake: o.warn ? 1 : 0 },
     tcOn: !!o.warn, pitLimiter: !!o.pit, engHeat: o.warn ? 126 : 91, engHealth: 1, engineOn: true, lever: o.lever || null, shiftT: 0, dmg: {}, v: 40 };

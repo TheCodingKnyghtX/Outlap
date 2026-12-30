@@ -2,7 +2,7 @@
 import { THREE, clamp, mix, smooth } from '../shared.js';
 import { mirrorX } from './geo.js';
 import { KIND } from './trim.js';
-import { rbox, pipe, turned, plate, circle, rrect, stitches, surface, frame, text } from './kit.js';
+import { rbox, pipe, turned, plate, circle, rrect, stitches, surface, frame, text, cut } from './kit.js';
 import { greenhouse, onShell, door } from './cabin.js';
 
 const K = KIND,
@@ -214,20 +214,23 @@ export function gtCabin({ Q, shape, eye, hi, number }) {
       [
         [s * 0.66, 0.62, -0.9],
         [s * 0.7, 0.6, -0.2],
-        [s * 0.68, 0.64, 0.5],
+        [s * 0.672, 0.63, 0.46],
+        [s * 0.605, 0.62, 0.61],
       ],
       0.019,
       8,
     );
-    tubeAt(
-      [
-        [s * 0.66, 0.34, -0.9],
-        [s * 0.7, 0.5, -0.2],
-        [s * 0.68, 0.64, 0.5],
-      ],
-      0.019,
-      8,
-    );
+    if (hi)
+      tubeAt(
+        [
+          [s * 0.66, 0.34, -0.9],
+          [s * 0.7, 0.5, -0.2],
+          [s * 0.675, 0.6, 0.44],
+          [s * 0.605, 0.6, 0.61],
+        ],
+        0.019,
+        8,
+      );
     if (hi) {
       // corner gusset with lightening holes, and the weld beads where tubes meet
       const a = S(-0.05, 7.6, 0.036, s),
@@ -267,7 +270,7 @@ export function gtCabin({ Q, shape, eye, hi, number }) {
   );
 
   // ---- dash shelf ----------------------------------------------------------------------------
-  const nx = hi ? 60 : 22,
+  const nx = hi ? 60 : 12,
     hump = (x) => smooth(0.27, 0.15, Math.abs(x - ex)),
     low = (x) => smooth(-0.06, -0.14, x), // the empty side steps down and back
     prof = (x) => {
@@ -332,7 +335,7 @@ export function gtCabin({ Q, shape, eye, hi, number }) {
   Q.in(scr, () => {
     Q.add(plate(rrect(0.216, 0.112, 0.014, 5), 0.02, 0.003), CARBON, 0, 0, -0.012);
     Q.add(plate(rrect(0.206, 0.104, 0.011, 5), 0.007, 0.002, [rrect(0.188, 0.0765, 0.004, 3, 0, -0.0085)]), PLAST, 0, 0, 0.0005);
-    Q.add(rbox(0.19, 0.079, 0.003, 0.001), ['#050708', 0.12], 0, -0.0085, -0.0035);
+    Q.add(rbox(0.19, 0.079, 0.003, 0.001), ['#050708', 0.12], 0, -0.0085, -0.0021);
     // a thin brow against the sun
     Q.add(plate(rrect(0.212, 0.03, 0.006, 3), 0.0022, 0.0008), CARBON, 0, 0.0555, 0.012, Math.PI / 2 + 0.06);
     // shift lights: green, red, blue
@@ -554,7 +557,7 @@ export function gtCabin({ Q, shape, eye, hi, number }) {
       Math.PI / 2,
     );
     for (const x of [-0.075, 0.055]) {
-      Q.add(new THREE.TorusGeometry(0.0462, 0.0026, 6, 30), STEEL, x, 0, 0, 0, Math.PI / 2);
+      Q.add(new THREE.TorusGeometry(0.0462, 0.0026, cut(6, 3), cut(30, 9)), STEEL, x, 0, 0, 0, Math.PI / 2);
       Q.add(rbox(0.012, 0.018, 0.012, 0.002), STEEL, x, 0.03, 0.038, 0.7);
     }
     Q.label(
@@ -707,7 +710,7 @@ export function gtCabin({ Q, shape, eye, hi, number }) {
       [0.012, y - 0.06 - 0.01 * a],
       [0.002, y - 0.16],
       [0.012, 0.42],
-      [0.03, 0.28],
+      [0.03, 0.2],
     ];
   }).forEach((g) => Q.add(g, CARBON));
   if (hi)
@@ -731,7 +734,10 @@ export function gtCabin({ Q, shape, eye, hi, number }) {
     }
 
   // ---- floor and seat (seen from outside and when looking round) --------------------------------------------
-  Q.add(rbox(1.5, 0.04, 2.0, 0.004), DARK, 0, 0.2, -0.4);
+  Q.add(rbox(1.5, 0.04, 2.24, 0.004), DARK, 0, 0.2, -0.28);
+  // footwell: bulkhead and side panels up to it
+  Q.add(rbox(1.36, 0.62, 0.02, 0.004), CARBON, 0, 0.5, 0.83);
+  for (const s of [1, -1]) Q.add(rbox(0.02, 0.56, 0.42, 0.004), CARBON, s * 0.665, 0.48, 0.64, 0, s * -0.22);
   Q.add(rbox(0.24, 0.24, 1.1, 0.03), CARBON, 0.02, 0.34, -0.15);
   seat(Q, ex, eye[2], hi, 0.98);
   return { L };
@@ -754,7 +760,7 @@ export function seat(Q, x, ez, hi, top, look = ['#24292d', 0.95, 0, KIND.suede],
     ],
     rows = [],
     back = [],
-    m = 12;
+    m = cut(12, 6);
   for (const [y, z, w, wing] of pr) {
     const a = [],
       b = [];
@@ -805,20 +811,22 @@ export function seat(Q, x, ez, hi, top, look = ['#24292d', 0.95, 0, KIND.suede],
   );
 }
 
+// one grip of the wheel, from the lower end to the upper
+export const GT_GRIP = [
+  [0.074, -0.0865],
+  [0.105, -0.0845],
+  [0.131, -0.072],
+  [0.1455, -0.045],
+  [0.149, -0.005],
+  [0.1465, 0.04],
+  [0.138, 0.076],
+  [0.122, 0.0985],
+  [0.102, 0.106],
+];
 // ---- steering wheel -------------------------------------------------------------------------------------------
 // Laid out in the wheel's own frame, x right, y up, z towards the driver. W: what turns. F: what stays (column, hub).
 export function gtWheel({ W, F, paddle, hi }) {
-  const half = [
-      [0.074, -0.0865],
-      [0.105, -0.0845],
-      [0.131, -0.072],
-      [0.1455, -0.045],
-      [0.149, -0.005],
-      [0.1465, 0.04],
-      [0.138, 0.076],
-      [0.122, 0.0985],
-      [0.102, 0.106],
-    ],
+  const half = GT_GRIP,
     end = (t) => Math.sqrt(Math.max(0.02, 1 - Math.pow(clamp((t - 0.94) / 0.06, 0, 1), 2)));
   const grip = pipe(
     half.map(([x, y]) => [x, y, 0.002]),
@@ -826,7 +834,7 @@ export function gtWheel({ W, F, paddle, hi }) {
       (0.0162 + 0.0012 * Math.sin((t - 0.16) * 30) * smooth(0.16, 0.3, t) * smooth(0.82, 0.62, t)) *
       end(t) *
       mix(0.72, 1, smooth(0, 0.12, t)),
-    hi ? 48 : 18,
+    hi ? 48 : 40,
     hi ? 16 : 8,
   );
   const GRIP = ['#262b2f', 0.95, 0, K.suede];
@@ -937,9 +945,9 @@ export function gtWheel({ W, F, paddle, hi }) {
   ];
   for (const [x, y, c, n] of B) key(W, x, y, z + 0.0008, 0.0066, c, n, { under: true });
   const zz = z + 0.001;
-  rotary(W, -0.044, -0.045, zz, 0.0098, 'TC', 10, 0.45);
+  if (hi) rotary(W, -0.044, -0.045, zz, 0.0098, 'TC', 10, 0.45);
   rotary(W, 0, -0.049, zz, 0.0098, 'BIAS', 10, 0.55, { look: ['#8c6f14', 0.5] });
-  rotary(W, 0.044, -0.045, zz, 0.0098, 'ABS', 10, 0.35);
+  if (hi) rotary(W, 0.044, -0.045, zz, 0.0098, 'ABS', 10, 0.35);
   // hub cap with the maker's mark
   W.add(
     turned(
@@ -1042,8 +1050,9 @@ export function gtWheel({ W, F, paddle, hi }) {
     0,
   );
   const sp = [];
-  for (let i = 0; i < 48; i++) {
-    const a = (i / 48) * 6.2832,
+  const ns = hi ? 48 : 12;
+  for (let i = 0; i < ns; i++) {
+    const a = (i / ns) * 6.2832,
       r = i % 4 < 2 ? 0.0185 : 0.0162;
     sp.push([Math.cos(a) * r, Math.sin(a) * r]);
   }

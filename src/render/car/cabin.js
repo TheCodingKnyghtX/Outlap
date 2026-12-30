@@ -2,7 +2,7 @@
 // the window openings the sun comes through, and the solids that shade the cabin.
 import { THREE, mix, smooth } from '../shared.js';
 import { grid, mirrorX } from './geo.js';
-import { surface, rbox } from './kit.js';
+import { surface, rbox, cut } from './kit.js';
 
 // a point on the cabin section at z, k from 0 (roof middle) over 7 (glass edge) to 14 (belt line), pulled inwards by `off`
 export function onShell(shape, z, k, off = 0) {
@@ -28,9 +28,10 @@ export function greenhouse(shape, { slim = 0.012, header = 0.05 } = {}) {
     out = [],
     P = (z, k, o) => onShell(shape, z, k, o);
   // front pillar, from the header down to the dash: glass edge to quarter window
-  const pil = [];
-  for (let i = 0; i <= 16; i++) {
-    const z = mix(C.wsTop - 0.02, C.z1 - 0.03, i / 16);
+  const pil = [],
+    np = cut(16, 5);
+  for (let i = 0; i <= np; i++) {
+    const z = mix(C.wsTop - 0.02, C.z1 - 0.03, i / np);
     pil.push([P(z, 6.75, 0.001), P(z, 6.95, slim), P(z, 7.4, slim * 1.35), P(z, 8.1, slim * 1.35), P(z, 8.55, slim), P(z, 8.75, 0.001)]);
   }
   both(surface(pil)).forEach((g) => out.push([g, 'pillar']));
@@ -43,15 +44,17 @@ export function greenhouse(shape, { slim = 0.012, header = 0.05 } = {}) {
   }
   both(surface(post)).forEach((g) => out.push([g, 'pillar']));
   // rail above the door glass, then the lining between the rails
-  const rail = [];
-  for (let i = 0; i <= 18; i++) {
-    const z = mix(C.wsTop - 0.01, C.rgBot + 0.1, i / 18);
+  const rail = [],
+    nr = cut(18, 6);
+  for (let i = 0; i <= nr; i++) {
+    const z = mix(C.wsTop - 0.01, C.rgBot + 0.1, i / nr);
     rail.push([P(z, 6.2, 0.012), P(z, 6.8, 0.03), P(z, 7.4, 0.036), P(z, 8.0, 0.028), P(z, 8.25, 0.002)]);
   }
   both(surface(rail)).forEach((g) => out.push([g, 'rail']));
-  const lin = [];
-  for (let i = 0; i <= 12; i++) {
-    const z = mix(C.wsTop + 0.012, C.rgTop + 0.02, i / 12),
+  const lin = [],
+    nl = cut(12, 4);
+  for (let i = 0; i <= nl; i++) {
+    const z = mix(C.wsTop + 0.012, C.rgTop + 0.02, i / nl),
       row = [];
     for (let k = -7; k <= 7; k++) {
       const p = P(z, Math.abs(k), i ? 0.012 + 0.012 * smooth(0, 2, i) : 0.004);
@@ -62,11 +65,12 @@ export function greenhouse(shape, { slim = 0.012, header = 0.05 } = {}) {
   out.push([surface(lin), 'roof']);
   // the painted band along the top of the windscreen
   const hd = [];
-  for (let i = 0; i <= 3; i++) {
-    const z = C.wsTop + 0.012 + (header * i) / 3,
+  for (let i = -1; i <= 3; i++) {
+    // starts a little behind the lining's edge and below it, so no light shows between the two
+    const z = i < 0 ? C.wsTop - 0.02 : C.wsTop + 0.012 + (header * i) / 3,
       row = [];
     for (let k = -13; k <= 13; k++) {
-      const p = P(z, Math.abs(k) * 0.52, 0.004);
+      const p = P(z, Math.abs(k) * 0.52, i < 1 ? 0.016 : 0.004);
       row.push([k < 0 ? -p[0] : p[0], p[1], p[2]]);
     }
     hd.push(row);
@@ -88,6 +92,7 @@ export function windowsOf(shape) {
 }
 // door: a card from the belt line down, lofted along the car. prof(z, belt) gives [inset from the belt, height] pairs
 export function door(shape, z0, z1, prof, n = 22) {
+  n = cut(n, 6);
   const rows = [];
   for (let i = 0; i <= n; i++) {
     const z = mix(z0, z1, i / n),

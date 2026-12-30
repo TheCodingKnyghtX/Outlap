@@ -1,5 +1,5 @@
 // The driver's hands and forearms: gloves from skin.js on the rim, sleeves that reach back to an elbow that stays with the body.
-import { THREE, clamp } from '../shared.js';
+import { THREE, clamp, mix, smooth } from '../shared.js';
 import { grid, mirrorX } from './geo.js';
 import { gloveGeo, dress, GLOVE } from '../skin.js';
 import { KIND } from './trim.js';
@@ -7,12 +7,12 @@ import { KIND } from './trim.js';
 // gloves are the same for every car and livery, so their shape is worked out once
 const GLOVES = {};
 export const glove = (pose, r, level) =>
-  (GLOVES[pose + r + level] ||= gloveGeo({ pose, r, cell: level > 1 ? 0.0038 : level > 0 ? 0.005 : 0.0085, seams: level > 0 }));
+  (GLOVES[pose + r + level] ||= gloveGeo({ pose, r, cell: level > 1 ? 0.0044 : level > 0 ? 0.0056 : 0.013, seams: level > 0 }));
 export const gloveLook = (L) => {
   const o = [];
   o[GLOVE.fabric] = [L.glove || '#2b3842', 0.92, 0, KIND.cloth];
   o[GLOVE.palm] = ['#3a4044', 0.72, 0, KIND.rubber];
-  o[GLOVE.pad] = [L.a, 0.7, 0, KIND.grain];
+  o[GLOVE.pad] = ['#4a545b', 0.6, 0, KIND.rubber];
   o[GLOVE.cuff] = ['#1a2025', 0.88, 0, KIND.cloth];
   o[GLOVE.seam] = [L.trim || '#d9d6cc', 0.8];
   return o;
@@ -51,10 +51,11 @@ export function sleeveGeo(r0 = 0.0265, r1 = 0.05, n = 28, m = 18) {
   return g;
 }
 
-// grips: where the left hand holds the wheel, [x, y] from its centre in the wheel's plane (x left). round: the rim slides through
-// the hands beyond about 100 degrees instead of crossing the arms.
+// grip: where the left hand holds the wheel, [x, y] from its centre in the wheel's plane (x left). round: the rim slides through
+// the hands beyond about 100 degrees instead of crossing the arms. path: a grip that is only part of a rim; the hands slide along
+// it, so they lag behind the wheel and stay off the display for as long as they can.
 export class Hands {
-  constructor({ mat, livery, level, centre, tilt, eye, grip = [0.15, 0], r = 0.0165, round = false }) {
+  constructor({ mat, livery, level, centre, tilt, eye, grip = [0.15, 0], r = 0.0165, round = false, path = null }) {
     const G = (this.g = new THREE.Group());
     this.look = (L) => {
       for (const s of this.side) {
@@ -63,9 +64,23 @@ export class Hands {
       }
     };
     this.round = round;
+    if (path) {
+      // where the bar is and which way it runs, by angle from the wheel's centre
+      const c = new THREE.CatmullRomCurve3(
+        path.map(([x, y]) => new THREE.Vector3(x, y, 0)),
+        false,
+        'centripetal',
+      );
+      this.bar = Array.from({ length: 41 }, (_, i) => {
+        const p = c.getPointAt(i / 40),
+          t = c.getTangentAt(i / 40);
+        return [Math.atan2(p.y, p.x), p.x, p.y, Math.atan2(-t.x, t.y)];
+      });
+      this.a0 = Math.atan2(grip[1], grip[0]);
+    }
     this.wheel = new THREE.Matrix4().makeRotationX(tilt).setPosition(...centre);
     this.base = glove('rim', r, level);
-    const sl = sleeveGeo(undefined, undefined, level > 0 ? 28 : 8, level > 0 ? 18 : 8);
+    const sl = sleeveGeo(undefined, undefined, level > 0 ? 28 : 5, level > 0 ? 18 : 6);
     this.side = [1, -1].map((s) => {
       const hand = new THREE.Mesh(s > 0 ? this.base.clone() : mirrorX(this.base), mat),
         sleeve = new THREE.Mesh(sl.clone(), mat);
@@ -97,9 +112,12 @@ export class Hands {
       const M = k.hand.matrix,
         m = this.m;
       // the hand turns a little round the bar so the wrist lines up with the forearm
-      M.copy(this.wheel)
-        .multiply(m.makeRotationZ(h))
-        .multiply(m.makeTranslation(k.grip.x, k.grip.y, 0));
+      M.copy(this.wheel).multiply(m.makeRotationZ(h));
+      if (this.bar) {
+        const lag = 0.62 * Math.sign(rot) * smooth(0.25, 1.9, Math.abs(rot)),
+          q = this.onBar(this.a0 - k.s * lag);
+        M.multiply(m.makeTranslation(k.s * q[1], q[2], 0)).multiply(m.makeRotationZ(k.s * q[3]));
+      } else M.multiply(m.makeTranslation(k.grip.x, k.grip.y, 0));
       if (k.s < 0 && away > 0 && to) {
         // slide off the rim in an arc
         const q = away * away * (3 - 2 * away);
@@ -128,6 +146,15 @@ export class Hands {
       S.quaternion.setFromUnitVectors(b.set(0, 0, 1), a.copy(e).sub(S.position).normalize());
       k.hand.matrixWorldNeedsUpdate = true;
     }
+  }
+  onBar(a) {
+    const B = this.bar,
+      o = (this.barAt ||= [0, 0, 0, 0]);
+    let i = 0;
+    while (i < B.length - 2 && B[i + 1][0] < a) i++;
+    const t = clamp((a - B[i][0]) / (B[i + 1][0] - B[i][0]), 0, 1);
+    for (let j = 1; j < 4; j++) o[j] = mix(B[i][j], B[i + 1][j], t);
+    return o;
   }
   elbow(w, k, out) {
     const a = this.v[5].copy(w).sub(k.shoulder),

@@ -41,7 +41,12 @@ export function setWindows(u, list) {
 
 const VERT = `attribute vec4 surf; varying vec4 vSurf; varying vec3 vCar, vObj, vObjN, vCarN; uniform mat4 uCarInv;
 `,
-  FRAG = `varying vec4 vSurf; varying vec3 vCar, vObj, vObjN, vCarN;
+  FRAG = `#ifdef CABIN
+#define CABIN_FILL 1.9 // light that goes round and round inside; a driver's eyes also open up in there
+#else
+#define CABIN_FILL 1.
+#endif
+varying vec4 vSurf; varying vec3 vCar, vObj, vObjN, vCarN;
 uniform mat4 uCarInv; uniform vec3 uSunW; uniform vec4 uWin[20]; uniform float uLamp[${LAMPS}]; uniform float uBack; uniform vec4 uSpill; uniform vec3 uSpillC;
 #ifdef CABIN
 float cabinSun(){ vec3 s=mat3(uCarInv)*uSunW; float v=0.;
@@ -69,7 +74,8 @@ float kn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(kh
 #endif
 `,
   GLOW = `
-totalEmissiveRadiance += vSurf.w<-.5 ? diffuseColor.rgb*uLamp[int(-vSurf.w-.5)] : diffuseColor.rgb*(vSurf.w*uBack);
+if(vSurf.w<-.5){ totalEmissiveRadiance+=diffuseColor.rgb*uLamp[int(-vSurf.w-.5)]; diffuseColor.rgb*=.22; } // a lamp that is off is dark glass
+else totalEmissiveRadiance+=diffuseColor.rgb*(vSurf.w*uBack);
 if(uSpill.w>0.){ vec3 l=uSpill.xyz-vCar; float d=dot(l,l); totalEmissiveRadiance+=diffuseColor.rgb*uSpillC*(uSpill.w*max(0.,dot(normalize(vCarN),l*inversesqrt(d))*.8+.2)/(d*60.+1.)); }
 `;
 
@@ -101,7 +107,7 @@ vSurf=surf; vObj=position; vObjN=normal; mat4 toCar=uCarInv*modelMatrix; vCar=(t
         `#include <normal_fragment_maps>
 ${DETAIL}
 ${shared ? '' : 'float cabinVis=1., skyVis=1.;'}
-{ float ao=clamp(fract(vSurf.z+.001)*1.02,0.,1.); skyVis=.14+.86*ao; cabinVis=smoothstep(.0,.12,ao);
+{ float ao=clamp(fract(vSurf.z+.001)*1.02,0.,1.); skyVis=CABIN_FILL*(.2+.8*ao); cabinVis=smoothstep(.0,.12,ao);
 #ifdef CABIN
 cabinVis*=cabinSun();
 #endif

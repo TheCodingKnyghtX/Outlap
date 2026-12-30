@@ -6,9 +6,9 @@ import { THREE, U, merge, tint, box } from '../shared.js';
 import { tube, at } from './geo.js';
 import { helmetGeo, dress, HELMET } from '../skin.js';
 import { trimMat, cabinUniforms, setWindows } from './trim.js';
-import { Kit, Atlas, shadeBaker, repaintLooks } from './kit.js';
+import { Kit, Atlas, shadeBaker, repaintLooks, lod, frame } from './kit.js';
 import { windowsOf, hull } from './cabin.js';
-import { gtCabin, gtWheel, L as LAMP } from './cabin_gt.js';
+import { gtCabin, gtWheel, GT_GRIP, L as LAMP } from './cabin_gt.js';
 import { Hands } from './hands.js';
 import { drawDash, screenMesh, racePage, plainPage, shiftLights } from './dash.js';
 export { drawDash };
@@ -33,6 +33,7 @@ const mesh = (g, m, to) => {
 function start({ out, M, closed, level }) {
   const u = cabinUniforms(),
     atlas = new Atlas(level > 0 ? 1024 : 512);
+  lod.k = [0.26, 0.75][level] ?? 1;
   M.trim = trimMat({ cabin: u, closed, level });
   M.print = trimMat({
     cabin: u,
@@ -141,10 +142,7 @@ function gtCockpit({ out, M, D, interior, cab, level }) {
   });
   const scr = screenMesh(0.186, 0.0745, 640, 256);
   const S = scr.m;
-  S.position.set(eye[0], 0.866 - 0.0085, 0.262);
-  S.rotation.set(0, Math.PI, 0);
-  S.rotateX(-0.1);
-  S.translateZ(-0.0015);
+  S.applyMatrix4(frame([eye[0], 0.866, 0.262], 0, 0.1).multiply(new THREE.Matrix4().makeTranslation(0, -0.0085, 0.0004)));
   interior.add(S);
   M.screen = S.material;
   out.dash = { ...scr, page: (d, s) => racePage(d, s, 'CORVANE 54') };
@@ -283,6 +281,7 @@ export function driverAndWheel({ out, M, body, interior, open, level = 2 }) {
     tilt: out.wheelTilt,
     eye: out.eye,
     grip: gt ? [0.1475, 0.022] : open ? [0.125, 0.006] : [0.158, 0.012],
+    path: gt ? GT_GRIP : null,
     round: !gt && !open,
   });
   interior.add(out.hands.g);

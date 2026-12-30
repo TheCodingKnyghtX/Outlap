@@ -692,9 +692,9 @@ export function helmetGeo(level = 2) {
     }
     // one wide brow vent in the middle: two small ones look like eyes from above
     const b = pt(0, 41);
-    put(new THREE.CapsuleGeometry(0.0062, 0.036, 3, 10).scale(1, 1, 0.6), H.shell, [b[0], b[1], b[2] + 0.0004], -0.8, 0, Math.PI / 2);
+    put(new THREE.CapsuleGeometry(0.0062, 0.036, 3, 10).rotateZ(Math.PI / 2).scale(1, 1, 0.6), H.shell, [b[0], b[1], b[2] + 0.0004], -0.8);
     const f = pt(0, 37.2);
-    put(new THREE.CapsuleGeometry(0.0026, 0.032, 3, 8).scale(1, 1, 0.8), H.dark, [f[0], f[1], f[2] + 0.0014], -0.8, 0, Math.PI / 2);
+    put(new THREE.CapsuleGeometry(0.0026, 0.032, 3, 8).rotateZ(Math.PI / 2), H.dark, [f[0], f[1], f[2] + 0.0014], -0.8);
     const c = pt(0, -30);
     put(new THREE.CapsuleGeometry(0.0055, 0.03, 3, 10).scale(1, 1, 0.5), H.dark, [c[0], c[1], c[2] + 0.0008], 0, 0, Math.PI / 2);
     const rows = [],

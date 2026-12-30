@@ -5,9 +5,13 @@ import { THREE, clamp, mix, merge } from '../shared.js';
 import { grid } from './geo.js';
 import { join } from '../skin.js';
 
+// how finely round things are cut: 1 at High, less below. Set by whoever builds a car, before the first part.
+export const lod = { k: 1 };
+export const cut = (n, min) => Math.max(min, Math.round(n * lod.k));
 export const V3 = (a) => new THREE.Vector3(...a);
 // box with rounded edges: n segments per corner; smooth shading makes even n = 1 read as a real radius
 export function rbox(w, h, d, r = 0.004, n = 1) {
+  if (lod.k < 0.5) return new THREE.BoxGeometry(w, h, d);
   r = Math.min(r, w / 2 - 1e-5, h / 2 - 1e-5, d / 2 - 1e-5);
   const H = [w / 2, h / 2, d / 2],
     co = H.map((s) => {
@@ -55,6 +59,8 @@ function build(P, N, I) {
 }
 // round pipe along points; r may be a function of 0..1 (hoses, tapered horns)
 export function pipe(pts, r = 0.01, n = 24, m = 8, closed = false) {
+  n = cut(n, 2);
+  m = cut(m, 5);
   const c = new THREE.CatmullRomCurve3(pts.map(V3), closed, 'centripetal'),
     f = c.computeFrenetFrames(n, closed),
     P = [],
@@ -86,6 +92,7 @@ export function pipe(pts, r = 0.01, n = 24, m = 8, closed = false) {
 }
 // turned part from a profile [[radius, height]...], axis along +z (towards the driver in a frame). Edges sharper than 35 degrees stay crisp.
 export function turned(prof, seg = 20) {
+  seg = cut(seg, 7);
   const P = [],
     N = [],
     I = [];
@@ -126,6 +133,8 @@ export function turned(prof, seg = 20) {
 }
 // flat plate cut from an outline [[x, y]...] with a small bevel; holes: more outlines
 export function plate(pts, depth = 0.004, bevel = 0.001, holes = [], curve = 0) {
+  if (curve) curve = cut(curve, 10);
+  if (lod.k < 0.5) bevel = 0;
   const path = (S, q) => {
       if (curve) {
         const c = new THREE.SplineCurve([...q, q[0]].map(([x, y]) => new THREE.Vector2(x, y))).getPoints(curve);
@@ -149,8 +158,9 @@ export function plate(pts, depth = 0.004, bevel = 0.001, holes = [], curve = 0) 
   return o;
 }
 export const circle = (r, n = 20, x = 0, y = 0) =>
-  Array.from({ length: n }, (_, i) => [x + Math.cos((i / n) * 6.2832) * r, y + Math.sin((i / n) * 6.2832) * r]);
+  Array.from({ length: cut(n, 6) }, (_, i, m = cut(n, 6)) => [x + Math.cos((i / m) * 6.2832) * r, y + Math.sin((i / m) * 6.2832) * r]);
 export const rrect = (w, h, r, n = 4, x = 0, y = 0) => {
+  n = cut(n, 1);
   const o = [];
   for (let c = 0; c < 4; c++)
     for (let i = 0; i <= n; i++) {
@@ -245,6 +255,11 @@ export class Kit {
     return this.stack[this.stack.length - 1];
   }
   add(g, look, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+    if (lod.k < 0.5 && !(look[4] < -0.5)) {
+      // too small to see on a phone
+      g.computeBoundingSphere();
+      if (g.boundingSphere.radius < 0.0125) return g;
+    }
     if (rx) g.rotateX(rx);
     if (ry) g.rotateY(ry);
     if (rz) g.rotateZ(rz);
@@ -257,6 +272,10 @@ export class Kit {
   }
   // printed or lit label, w by h metres, on the frame's z = 0 plane. draw(ctx, w, h) paints it; glow: how bright at night
   label(draw, w, h, x = 0, y = 0, z = 0.0003, { glow = 0, rz = 0, res = 3200, key, rx = 0, ry = 0 } = {}) {
+    if (lod.k < 0.5) {
+      if (w * h < 0.0006) return null;
+      res *= 0.5;
+    }
     const a = this.atlas.put(draw, w * res, h * res, key),
       g = new THREE.PlaneGeometry(w, h),
       U = g.attributes.uv;
@@ -422,24 +441,28 @@ export function shadeBaker(solids, { cell = 0.028, rays = 12, reach = 1.4 } = {}
   const memo = new Map();
   return (g, M) => {
     // M: where the part sits in the car, when it is not laid out in car space
+    // a small part (a screw, a key) gets one place and only a few directions, which saves most of the work
     const q0 = M ? g.clone().applyMatrix4(M) : g,
+      B = (q0.computeBoundingSphere(), q0.boundingSphere),
+      small = B.radius < 0.02,
+      nq = small ? 1 : 2,
       P = q0.attributes.position.array,
       N = q0.attributes.normal.array,
       m = P.length / 3,
       o = new Float32Array(m);
     for (let i = 0; i < m; i++) {
-      const x = P[i * 3],
-        y = P[i * 3 + 1],
-        z = P[i * 3 + 2],
+      const x = small ? B.center.x : P[i * 3],
+        y = small ? B.center.y : P[i * 3 + 1],
+        z = small ? B.center.z : P[i * 3 + 2],
         nx = N[i * 3],
         ny = N[i * 3 + 1],
         nz = N[i * 3 + 2],
-        // spots within about 14 mm that face the same way share one answer
+        // spots within about 18 mm that face the same way share one answer
         key =
-          ((((Math.round(x * 70) + 100) * 256 + Math.round(y * 70) + 40) * 512 + Math.round(z * 70) + 200) * 8 + Math.round(nx * 3) + 3) *
+          ((((Math.round(x * 55) + 100) * 256 + Math.round(y * 55) + 40) * 512 + Math.round(z * 55) + 200) * 8 + Math.round(nx * nq) + 3) *
             64 +
-          (Math.round(ny * 3) + 3) * 8 +
-          Math.round(nz * 3) +
+          (Math.round(ny * nq) + 3) * 8 +
+          Math.round(nz * nq) +
           3;
       let v = memo.get(key);
       if (v === undefined) {
