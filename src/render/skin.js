@@ -294,8 +294,9 @@ export function join(list) {
 // look: array by part number of [colour, roughness, metalness, kind, glow]. Kinds are listed in car/trim.js; crew may ignore them.
 export function dress(g, look) {
   const p = g.attributes.part?.array || new Float32Array(g.attributes.position.count),
-    C = new Float32Array(p.length * 3),
-    S = new Float32Array(p.length * 4),
+    old = g.attributes.color && g.attributes.surf, // new paint goes into the buffers that are there
+    C = old ? g.attributes.color.array : new Float32Array(p.length * 3),
+    S = old ? g.attributes.surf.array : new Float32Array(p.length * 4),
     k = look.map((l) => new THREE.Color(l[0]));
   for (let i = 0; i < p.length; i++) {
     const q = Math.min(p[i], look.length - 1),
@@ -304,8 +305,11 @@ export function dress(g, look) {
     // the third number also says how much sky a spot sees (0 to 0.98), see car/trim.js: here, all of it
     S.set([l[1] ?? 0.8, l[2] ?? 0, (l[3] ?? 0) + 0.98, l[4] ?? 0], i * 4);
   }
-  g.setAttribute('color', new THREE.BufferAttribute(C, 3));
-  g.setAttribute('surf', new THREE.BufferAttribute(S, 4));
+  if (old) g.attributes.color.needsUpdate = g.attributes.surf.needsUpdate = true;
+  else {
+    g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+    g.setAttribute('surf', new THREE.BufferAttribute(S, 4));
+  }
   return g;
 }
 
@@ -685,23 +689,19 @@ export function helmetGeo(level = 2) {
         0,
         Math.PI / 2 + s * 0.12,
       );
-      const b = pt(s * 14, 44);
-      put(
-        new THREE.CapsuleGeometry(0.0042, 0.014, 3, 10).scale(1, 1, 0.55),
-        H.dark,
-        [b[0], b[1] + 0.0004, b[2] + 0.0004],
-        -0.72,
-        0,
-        s * 0.35,
-      );
     }
+    // one wide brow vent in the middle: two small ones look like eyes from above
+    const b = pt(0, 41);
+    put(new THREE.CapsuleGeometry(0.0062, 0.036, 3, 10).scale(1, 1, 0.6), H.shell, [b[0], b[1], b[2] + 0.0004], -0.8, 0, Math.PI / 2);
+    const f = pt(0, 37.2);
+    put(new THREE.CapsuleGeometry(0.0026, 0.032, 3, 8).scale(1, 1, 0.8), H.dark, [f[0], f[1], f[2] + 0.0014], -0.8, 0, Math.PI / 2);
     const c = pt(0, -30);
     put(new THREE.CapsuleGeometry(0.0055, 0.03, 3, 10).scale(1, 1, 0.5), H.dark, [c[0], c[1], c[2] + 0.0008], 0, 0, Math.PI / 2);
     const rows = [],
       m = 14;
     for (let i = 0; i <= m; i++) {
       const a = 180 + (i / m - 0.5) * 92,
-        w = Math.sin((i / m) * Math.PI),
+        w = Math.sin(((i + 0.3) / (m + 0.6)) * Math.PI), // never quite 0, a face without area has no normal
         p = pt(a > 180 ? a - 360 : a, 36),
         q = pt(a > 180 ? a - 360 : a, 27);
       rows.push([
