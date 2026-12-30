@@ -1,5 +1,6 @@
 // What makes the GT car a GT car: the tail you race behind, its wing, nose and hardware.
 import { THREE, mix, smooth } from '../shared.js';
+import { mirrorX } from './geo.js';
 import { rounded } from './cut.js';
 import { dress, loft, sweep, pipe, turned, block, prism } from './kit.js';
 import { element } from './wing.js';
@@ -92,7 +93,7 @@ export function gtTail({ out, add, M, B, map, open, low }) {
         add(block(0.015, 0.018, 0.012).translate((i - 1) * 0.018, 0.608 + (j - 1) * 0.022, z + 0.006), M.rainL, { cast: false });
   }
   // below the paint: a carbon panel with the exhausts, then the diffuser
-  const hem = 0.505, // where the painted face ends
+  const hem = 0.54, // where the painted face ends
     lip = 0.372, // the diffuser's trailing edge
     half = 0.615,
     zl = e.z - 0.05;
@@ -101,8 +102,8 @@ export function gtTail({ out, add, M, B, map, open, low }) {
       [
         [0.0, 0.0],
         [0.0, 0.32],
-        [0.03, 0.45],
-        [0.03, 0.7],
+        [0.03, 0.5],
+        [0.03, 0.72],
         [0.004, 0.9],
         [-0.02, 1],
       ].map(([d, t]) =>
@@ -132,7 +133,15 @@ export function gtTail({ out, add, M, B, map, open, low }) {
   trim(pipe([[0.42, 0.47, zl + 0.03], [0.42, 0.475, zl - 0.035], [0.42, 0.44, zl - 0.055], [0.42, 0.405, zl - 0.035], [0.42, 0.41, zl + 0.03]], 0.0085, 8), 'red'); // prettier-ignore
   trim(turned([[0.028, 0], [0.028, 0.03], [0.018, 0.03], [0.017, 0.01], [0.001, 0.01]], [-0.42, 0.445, zl + 0.045], [0, 0, -1], 14), 'steel'); // prettier-ignore
   // underside of the bumper, so nobody looks up into the shell
-  add(prism([[-0.9, -1.7], [0.9, -1.7], [0.84, -2.285], [-0.84, -2.285]], (x, z, t) => [x, 0.5 + 0.01 * t, z]), M.black, { cast: false, anchor: null }); // prettier-ignore
+  const hemLine = Array.from({ length: 13 }, (_, i) => {
+    const x = 0.84 * (1 - i / 6);
+    return [x, face(x, 0.51) + 0.012];
+  });
+  add(
+    prism([[-0.9, -1.7], [0.9, -1.7], ...hemLine], (x, z, t) => [x, (z < -2 ? 0.545 : 0.5) + 0.012 * t, z]), // prettier-ignore
+    M.black,
+    { cast: false, anchor: null },
+  );
   diffuser({ add, M, trim, half, lip, z0: -1.42, z1: zl - 0.045 });
   out.lamps = { tail: [[0.6, 0.77, e.z - 0.05], [-0.6, 0.77, e.z - 0.05]], rain: [0, 0.608, e.z - 0.1] }; // prettier-ignore
   wing({ out, add, M, map, low });
@@ -334,8 +343,8 @@ export function gtNose({ out, add, M, B, open, low }) {
       [
         [-0.45, 0.4],
         [0.45, 0.4],
-        [0.52, 0.215],
-        [-0.52, 0.215],
+        [0.51, 0.243],
+        [-0.51, 0.243],
       ],
       0.03,
       4,
@@ -348,12 +357,12 @@ export function gtNose({ out, add, M, B, open, low }) {
     },
   );
   const bar = (y, w, dz) => Array.from({ length: 13 }, (_, i) => [w * (1 - i / 6), y, face(w * (1 - i / 6), y) - dz]);
-  add(sweep(bar(0.336, 0.485, 0.03), 0.05, 0.02, [0, 0.12, 1], { bevel: 0.35 }), M.solid, { cast: false, anchor: null });
-  trim(sweep(bar(0.268, 0.505, 0.045), 0.03, 0.007, [0, 0.1, 1], { bevel: 0.3 }), 'satin', { anchor: null });
+  add(sweep(bar(0.342, 0.478, 0.03), 0.05, 0.02, [0, 0.12, 1], { bevel: 0.35 }), M.solid, { cast: false, anchor: null });
+  trim(sweep(bar(0.284, 0.498, 0.045), 0.03, 0.007, [0, 0.1, 1], { bevel: 0.3 }), 'satin', { anchor: null });
   for (const s of [1, -1]) {
-    const q = rounded([[0.535, 0.4], [0.7, 0.375], [0.722, 0.245], [0.6, 0.215]], [0.03, 0.025, 0.025, 0.02], 3); // prettier-ignore
+    const q = rounded([[0.535, 0.4], [0.7, 0.378], [0.72, 0.265], [0.594, 0.243]], [0.03, 0.025, 0.025, 0.02], 3); // prettier-ignore
     open('nose', s > 0 ? q : mirror(q), { push: back(0.09, 0.93, s * 0.63, 0.3), wall: [M.trim, 'satin'], floor: [M.trim, 'deep'] });
-    trim(sweep([[s * 0.575, 0.31, face(0.575, 0.31) - 0.03], [s * 0.71, 0.305, face(0.71, 0.305) - 0.05]], 0.03, 0.006, [0, 0.1, 1]), 'satin'); // prettier-ignore
+    trim(sweep([[s * 0.57, 0.325, face(0.57, 0.325) - 0.03], [s * 0.71, 0.322, face(0.71, 0.322) - 0.05]], 0.03, 0.006, [0, 0.1, 1]), 'satin'); // prettier-ignore
   }
   // splitter: follows the nose in plan, stands out by 5 cm, with a raised edge at the corners
   const fw = new THREE.Group(),
@@ -401,16 +410,18 @@ export function gtNose({ out, add, M, B, open, low }) {
     'gloss',
     { to: fw, big: true },
   );
-  // what is between nose and splitter
+  // air dam between nose and splitter, set back all round so the painted chin ends in a clean shadow gap
+  const dam = [];
+  for (const z of [1.86, 1.95, 2.04, 2.13, 2.2, 2.26, 2.31, 2.36, 2.4]) {
+    const x = W(z) * 0.9;
+    dam.push([x - 0.035, B.real(x, 0.19, z) - 0.025]);
+  }
+  for (let i = 9; i >= 0; i--) dam.push([0.067 * i, face(0.067 * i, 0.2) - (i > 8 ? 0.06 : 0.05)]);
+  const damAll = [...dam, ...dam.slice(0, -1).reverse().map(([x, z]) => [-x, z])]; // prettier-ignore
   add(
     loft(
-      [0, 1].map((t) =>
-        Array.from({ length: 21 }, (_, i) => {
-          const x = 0.72 * (i / 10 - 1);
-          return [x, mix(0.215, 0.1, t), face(x, 0.2) - 0.05 - 0.02 * t];
-        }),
-      ),
-      { closed: false },
+      [0.225, 0.1].map((y) => damAll.map(([x, z]) => [x, y, z])),
+      { closed: false, deg: 50 },
     ),
     M.black,
     { cast: false, anchor: null },
@@ -460,34 +471,54 @@ export function gtFlank({ add, M, B, open, low }) {
     trim = trimmer(add, M, low),
     both = (f) => [1, -1].forEach(f);
   // ---- headlamps ----
-  const lamp = rounded(on([[2.335, 0.5], [2.33, 0.68], [2.2, 0.815], [1.9, 0.86], [1.94, 0.76]]), [0.03, 0.05, 0.05, 0.02, 0.05], 4); // prettier-ignore
+  // outer edge of the pocket from the front corner round to the tip; the light blades run along inside it
+  const rim = Array.from({ length: 13 }, (_, i) => {
+      const t = i / 12,
+        q = (a, b, c) => (1 - t) ** 2 * a + 2 * t * (1 - t) * b + t * t * c;
+      return on([[q(2.33, 2.27, 1.9), q(0.665, 0.845, 0.868)]])[0];
+    }),
+    lamp = [...rounded([rim[12], on([[1.945, 0.765]])[0], on([[2.335, 0.5]])[0], rim[0]], [0, 0.05, 0.03, 0], 4).slice(1, -1), ...rim]; // prettier-ignore
   open('flank', lamp, {
     push: (v) => [v[0] * 0.985 - 0.004, v[1] - 0.075, v[2] - 0.02],
     wall: [M.trim, 'gloss'],
     floor: [M.trim, 'deep'],
     cover: M.clear,
   });
+  // a strip lying `down` below the skin along points (z, arc)
+  const strip = (pts, w, down, th) => {
+    const P = pts.map(([z, a]) => B.spot(z, { a })),
+      v = (p) => new THREE.Vector3(...p);
+    return P.map(({ p, n }, i) => {
+      const N = v(n),
+        c = v(P[Math.min(i + 1, P.length - 1)].p)
+          .sub(v(P[Math.max(i - 1, 0)].p))
+          .cross(N)
+          .normalize(),
+        at = (x, y) =>
+          v(p)
+            .addScaledVector(c, x * w)
+            .addScaledVector(N, -y);
+      return [at(-0.5, down + th), at(0.5, down + th), at(0.5, down), at(-0.5, down)].map((q) => q.toArray());
+    });
+  };
+  const side = (g, s) => (s > 0 ? g : mirrorX(g));
   both((s) => {
     for (const [z, x, r] of [
-      [2.2, 0.6, 0.036],
-      [2.1, 0.725, 0.036],
+      [2.215, 0.59, 0.034],
+      [2.1, 0.69, 0.034],
     ]) {
       const { p } = B.spot(z, { x }),
-        o = [s * p[0], p[1] - 0.05, p[2] - 0.06],
+        o = [s * p[0], p[1] - 0.052, p[2] - 0.06],
         d = [s * 0.12, 0.02, 1];
-      trim(turned([[r + 0.004, 0], [r + 0.006, 0.05], [r + 0.002, 0.056], [r - 0.004, 0.05]], o, d, 18), 'satin', { frail: true }); // prettier-ignore
-      trim(turned([[r - 0.004, 0.05], [r - 0.009, 0.036]], o, d, 18), 'chrome', { frail: true }); // prettier-ignore
-      add(turned([[r - 0.009, 0.036], [r * 0.6, 0.046], [r * 0.3, 0.05], [0.0005, 0.051]], o, d, 18, 60), M.head, { cast: false, frail: true }); // prettier-ignore
+      trim(turned([[r + 0.004, -0.02], [r + 0.006, 0.05], [r + 0.002, 0.056], [r - 0.004, 0.05]], o, d, 20), 'satin', { frail: true }); // prettier-ignore
+      trim(turned([[r - 0.004, 0.05], [r - 0.008, 0.034]], o, d, 20), 'chrome', { frail: true }); // prettier-ignore
+      add(turned([[r - 0.008, 0.034], [r * 0.6, 0.04], [r * 0.3, 0.043], [0.0005, 0.044]], o, d, 20, 60), M.head, { cast: false, frail: true }); // prettier-ignore
     }
-    // running lights: three straight blades along the outer edge, stepped like the tail lamps
+    // running lights: three blades that follow the outer edge, stepped like the tail lamps
     for (let k = 0; k < 3; k++) {
-      const end = (z, x) => {
-          const { p } = B.spot(z, { x });
-          return [s * p[0], p[1] - 0.02, p[2]];
-        },
-        a = end(1.935 + 0.035 * k, 0.838 - 0.02 * k),
-        c = end(2.215 - 0.035 * k, 0.788 - 0.026 * k);
-      add(sweep([a, [(a[0] + c[0]) / 2 + s * 0.006, (a[1] + c[1]) / 2 + 0.006, (a[2] + c[2]) / 2], c], 0.006, 0.01, [1, 0, 0]), M.drl, { cast: false, frail: true }); // prettier-ignore
+      const pts = rim.slice(1 + k, 12 - k).map(([z, a]) => [z - 0.006 * k, a - 0.0165 - 0.0165 * k]);
+      add(side(loft(strip(pts, 0.0075, 0.007, 0.006), { deg: 50 }), s), M.drl, { cast: false, frail: true });
+      trim(side(loft(strip(pts, 0.0095, 0.012, 0.04), { deg: 50 }), s), 'satin', { frail: true });
     }
   });
   // ---- bonnet: hot air outlets, fender louvres, pins ----

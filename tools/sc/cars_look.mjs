@@ -1,5 +1,5 @@
 // One car close up from the views that matter: chase camera, menu orbit, tail, nose. car=gt v=chase,tail,menu,nose livery= tod= level=
-const V = {
+export const V = {
   chase: [[0, 1.55, -5.3], [0, 0.95, 2.2], 34],
   far: [[0, 2.25, -7.4], [0, 0.95, 2.2], 40],
   tail: [[1.9, 1.15, -4.6], [0.05, 0.66, -1.7], 28],

@@ -33,12 +33,12 @@ export function element({ span, x = 0, y, z, chord, th = 0.1, camber = 0.08, ang
     ring = (k) => S.map((s) => s[k].map(([v, w]) => [X(s.t), v, w])),
     uv = (list) => (j, i) => [(S[j].t - 0.5) * span, (0.5 - list(j, i)) * S[j].c];
   return {
-    top: () => loft(ring('up'), { closed: false, uv: uv((j, i) => S[j].up[i][2]), deg: 60 }),
-    back: () =>
+    top: () =>
       loft(
-        ring('dn').map((r) => r.reverse()),
-        { closed: false, uv: uv((j, i) => S[j].dn[n - i][2]), deg: 60 },
+        ring('up').map((r) => r.reverse()),
+        { closed: false, uv: uv((j, i) => S[j].up[n - i][2]), deg: 60 },
       ),
+    back: () => loft(ring('dn'), { closed: false, uv: uv((j, i) => S[j].dn[i][2]), deg: 60 }),
     all: () =>
       loft(
         S.map((s) => [...s.up, ...s.dn.slice(1).reverse()].map(([v, w]) => [X(s.t), v, w])),

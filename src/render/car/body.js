@@ -291,9 +291,9 @@ export function coupeShape(id, low = false) {
       }
       return z;
     };
-  // a place on the flank, given by its distance x from the centreline or its height y (the outermost point there):
+  // a place on the flank, given by its distance x from the centreline, its height y (the outermost point there) or a:
   // a: distance round the section, p: where it is on the car, n: which way the skin faces (left side)
-  const spot = (z, { x, y }) => {
+  const spot = (z, { x, y, a: arc }) => {
     const find = (z) => {
         const q = sect(z);
         let a = 0,
@@ -302,7 +302,7 @@ export function coupeShape(id, low = false) {
           const [x0, y0] = q[k - 1],
             [x1, y1] = q[k],
             l = Math.hypot(x1 - x0, y1 - y0),
-            t = x !== undefined ? (x - x0) / (x1 - x0 || 1e-9) : (y - y0) / (y1 - y0 || 1e-9);
+            t = arc !== undefined ? (arc - a) / l : x !== undefined ? (x - x0) / (x1 - x0 || 1e-9) : (y - y0) / (y1 - y0 || 1e-9);
           if (t >= 0 && t <= 1 && (y === undefined || x0 > Wf(z) * 0.6))
             hit ||= { a: a + l * t, x: mix(x0, x1, t), y: mix(y0, y1, t), u: [(x1 - x0) / l, (y1 - y0) / l] };
           a += l;

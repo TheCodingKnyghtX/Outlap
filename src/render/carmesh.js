@@ -24,9 +24,9 @@ function carbon() {
         for (let x = 0; x < 8; x++) {
           const up = (x + y) % 4 < 2,
             f = up ? g.createLinearGradient(x * c, 0, x * c + c, 0) : g.createLinearGradient(0, y * c, 0, y * c + c);
-          f.addColorStop(0, up ? '#14171a' : '#08090a');
-          f.addColorStop(0.5, up ? '#2a2f33' : '#131618');
-          f.addColorStop(1, up ? '#14171a' : '#08090a');
+          f.addColorStop(0, up ? '#1b1f22' : '#050607');
+          f.addColorStop(0.5, up ? '#4d555b' : '#0f1214');
+          f.addColorStop(1, up ? '#1b1f22' : '#050607');
           g.fillStyle = f;
           g.fillRect(x * c, y * c, c, c);
         }
@@ -75,12 +75,12 @@ export function buildCar(spec, opt = {}) {
     sheet = ghost ? null : canvasTex(map.w / (hi ? 1 : 2), map.h / (hi ? 1 : 2), () => {}),
     cb = ghost ? null : carbon(),
     mt = ghost ? null : honeycomb();
-  cb?.repeat.set(6, 6);
+  cb?.repeat.set(4, 4);
   const M = {
     paint: P({ map: sheet }),
     solid: P({ color: L.base }),
     acc: P({ color: L.a }),
-    carbon: new THREE.MeshStandardMaterial({ map: cb, roughness: 0.32, metalness: 0.25, envMapIntensity: 0.55 }),
+    carbon: new THREE.MeshStandardMaterial({ map: cb, roughness: 0.34, metalness: 0.75, envMapIntensity: 0.7 }), // metal, so the weave shows in the reflections,
     mesh: new THREE.MeshStandardMaterial({ map: mt, roughness: 0.5, metalness: 0.4 }),
     trim: trimMat(),
     black: new THREE.MeshStandardMaterial({ color: '#0c0d0e', roughness: 0.75 }),
@@ -101,9 +101,9 @@ export function buildCar(spec, opt = {}) {
     nut: new THREE.MeshStandardMaterial({ color: '#c12a1d', metalness: 0.6, roughness: 0.35 }),
     cal: new THREE.MeshStandardMaterial({ color: L.a, roughness: 0.5 }),
     head: new THREE.MeshStandardMaterial({
-      color: '#cfd8dd',
-      roughness: 0.08,
-      metalness: 0.3,
+      color: '#a9b6be',
+      roughness: 0.06,
+      metalness: 0.8,
       emissive: '#eef4ff',
       emissiveIntensity: 0.25,
     }),
@@ -132,6 +132,7 @@ export function buildCar(spec, opt = {}) {
     soft: [], // meshes that bend in a crash
     livery: L,
     spec,
+    map,
     parts: {}, // what can come off: frontWing, rearWing
     ext: [], // hidden in the cockpit view
     mirrors: [], // glass, left then right, texture coordinates 0 to 1
@@ -183,7 +184,7 @@ export function buildCar(spec, opt = {}) {
           [['shell'], body],
           [['cabin'], body],
         ]) {
-      const l = new THREE.Mesh(sharing(k.geometry, tags, tags[0] === 'shell' && ((z) => z > -1.7 && z < 1.05)), M.liner);
+      const l = new THREE.Mesh(sharing(k.geometry, tags, tags[0] === 'shell' && ((z) => z < 1.05)), M.liner);
       l.receiveShadow = true;
       to.add(l);
       if (tags[0] === 'cabin') out.ext.push(l); // the cockpit has its own trim

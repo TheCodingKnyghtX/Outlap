@@ -30,7 +30,7 @@ export function dress(g, look, o = {}) {
     S = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) {
     C.set([k.r, k.g, k.b], i * 3);
-    S.set([rough, metal, 0, glow], i * 4);
+    S.set([rough, metal, 0.98, glow], i * 4); // 0.98: open to the whole sky, see trim.js
   }
   g.setAttribute('color', new THREE.BufferAttribute(C, 3));
   g.setAttribute('surf', new THREE.BufferAttribute(S, 4));
