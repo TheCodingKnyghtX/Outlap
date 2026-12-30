@@ -232,9 +232,13 @@ export function join(list) {
   return o;
 }
 // a second geometry over the same vertices with only the parts carrying one of these tags (the dark inside of a shell)
-export function sharing(g, tags) {
-  const I = [];
-  for (const s of g.userData.segs) if (tags.includes(s.tag)) for (let i = s.i0; i < s.i1; i++) I.push(g.index.array[i]);
+// keep(z) can leave out what nobody can look into
+export function sharing(g, tags, keep) {
+  const I = [],
+    J = g.index.array,
+    P = g.attributes.position;
+  for (const s of g.userData.segs)
+    if (tags.includes(s.tag)) for (let i = s.i0; i < s.i1; i += 3) if (!keep || keep(P.getZ(J[i]))) I.push(J[i], J[i + 1], J[i + 2]);
   const o = new THREE.BufferGeometry();
   o.setAttribute('position', g.attributes.position);
   o.setAttribute('normal', g.attributes.normal);

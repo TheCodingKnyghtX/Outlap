@@ -1,11 +1,13 @@
 // Aerofoils. Racing wings push down: the trailing edge is high and the belly hangs low.
 import { mix } from '../shared.js';
 import { loft } from './kit.js';
+import { lean } from './cut.js';
 
 // One element. (y, z) is the leading edge, ang its angle in radians, chord and camber may be functions of t (0..1 along the span).
 // Gives `top` (seen from the front and above), `back` (the belly, seen from behind) or `all` as one closed solid.
 // uv: [metres from the middle of the span, metres along the chord from its middle].
 export function element({ span, x = 0, y, z, chord, th = 0.1, camber = 0.08, ang, bend = () => [0, 0], n = 10, steps = 1, curl = 0 }) {
+  if (lean.on) n = Math.ceil(n / 2);
   const f = (v, t) => (typeof v === 'function' ? v(t) : v),
     sec = (t) => {
       const c = f(chord, t),

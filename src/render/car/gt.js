@@ -4,12 +4,22 @@ import { rounded } from './cut.js';
 import { dress, loft, sweep, pipe, turned, block, prism } from './kit.js';
 import { element } from './wing.js';
 
-const mirror = (pts) => pts.map(([x, y]) => [-x, y]);
+// weave of all flat carbon parts: true size, seen from above
+const weave = (j, i, p) => [p[0] * 4, p[2] * 4],
+  mirror = (pts) => pts.map(([x, y]) => [-x, y]);
 
-export function gtTail({ out, add, M, B, map, open, spec }) {
+// small parts in the vertex-coloured material; on Low only those marked `big` are built. g may be a function, so nothing is wasted
+const trimmer =
+  (add, M, low, base = {}) =>
+  (g, look, o) => {
+    if (low && !o?.big) return;
+    add(dress(typeof g === 'function' ? g() : g, look, o), M.trim, { cast: false, ...base, ...o });
+  };
+
+export function gtTail({ out, add, M, B, map, open, low }) {
   const e = B.ends[0],
     face = (x, y) => e.z - e.r * Math.sin(1.45) + e.off(x, y), // z of the rear face
-    trim = (g, look, o) => add(dress(g, look, o), M.trim, { cast: false, ...o }),
+    trim = trimmer(add, M, low),
     inTo =
       (d, k = 1, cx = 0, cy = 0) =>
       (v) => [cx + (v[0] - cx) * k, cy + (v[1] - cy) * k, v[2] + d];
@@ -82,7 +92,7 @@ export function gtTail({ out, add, M, B, map, open, spec }) {
         add(block(0.015, 0.018, 0.012).translate((i - 1) * 0.018, 0.608 + (j - 1) * 0.022, z + 0.006), M.rainL, { cast: false });
   }
   // below the paint: a carbon panel with the exhausts, then the diffuser
-  const low = 0.505, // where the painted face ends
+  const hem = 0.505, // where the painted face ends
     lip = 0.372, // the diffuser's trailing edge
     half = 0.615,
     zl = e.z - 0.05;
@@ -98,7 +108,7 @@ export function gtTail({ out, add, M, B, map, open, spec }) {
       ].map(([d, t]) =>
         Array.from({ length: 15 }, (_, i) => {
           const u = (2 * i) / 14 - 1;
-          return [u * mix(0.72, half + 0.01, t), mix(low + 0.01, lip, t), zl + 0.012 + d + 0.05 * u * u];
+          return [u * mix(0.72, half + 0.01, t), mix(hem + 0.01, lip, t), zl + 0.012 + d + 0.05 * u * u];
         }),
       ),
       { closed: false, uv: (j, i, p) => [p[0] * 4, p[1] * 4] },
@@ -109,9 +119,9 @@ export function gtTail({ out, add, M, B, map, open, spec }) {
   for (const s of [1, -1]) {
     const o = [s * 0.082, 0.452, zl + 0.05];
     // tip with a rolled lip, coloured by heat; dark inside
-    trim(turned([[0.058, -0.02], [0.06, 0.05], [0.061, 0.1], [0.058, 0.108], [0.053, 0.108], [0.05, 0.1]], o, [0, 0.03, -1], 20), 'heat'); // prettier-ignore
+    trim(turned([[0.058, -0.02], [0.06, 0.05], [0.061, 0.1], [0.058, 0.108], [0.053, 0.108], [0.05, 0.1]], o, [0, 0.03, -1], 20), 'heat', { big: true }); // prettier-ignore
     trim(turned([[0.05, 0.1], [0.049, 0.02]], o, [0, 0.03, -1], 20), 'iron'); // prettier-ignore
-    trim(turned([[0.049, 0.02], [0.001, 0.015]], o, [0, 0.03, -1], 20), 'deep'); // prettier-ignore
+    trim(turned([[0.049, 0.02], [0.001, 0.015]], o, [0, 0.03, -1], 20), 'deep', { big: true }); // prettier-ignore
     trim(turned([[0.074, 0.03], [0.074, 0.046], [0.066, 0.05], [0.06, 0.046]], o, [0, 0, -1], 20), 'satin'); // prettier-ignore
   }
   out.exhaust = [
@@ -121,9 +131,11 @@ export function gtTail({ out, add, M, B, map, open, spec }) {
   // tow eye and strap, air jack socket
   trim(pipe([[0.42, 0.47, zl + 0.03], [0.42, 0.475, zl - 0.035], [0.42, 0.44, zl - 0.055], [0.42, 0.405, zl - 0.035], [0.42, 0.41, zl + 0.03]], 0.0085, 8), 'red'); // prettier-ignore
   trim(turned([[0.028, 0], [0.028, 0.03], [0.018, 0.03], [0.017, 0.01], [0.001, 0.01]], [-0.42, 0.445, zl + 0.045], [0, 0, -1], 14), 'steel'); // prettier-ignore
+  // underside of the bumper, so nobody looks up into the shell
+  add(prism([[-0.9, -1.7], [0.9, -1.7], [0.84, -2.285], [-0.84, -2.285]], (x, z, t) => [x, 0.5 + 0.01 * t, z]), M.black, { cast: false, anchor: null }); // prettier-ignore
   diffuser({ add, M, trim, half, lip, z0: -1.42, z1: zl - 0.045 });
   out.lamps = { tail: [[0.6, 0.77, e.z - 0.05], [-0.6, 0.77, e.z - 0.05]], rain: [0, 0.608, e.z - 0.1] }; // prettier-ignore
-  wing({ out, add, M, map });
+  wing({ out, add, M, map, low });
 }
 
 function diffuser({ add, M, trim, half, lip, z0, z1 }) {
@@ -185,9 +197,9 @@ function diffuser({ add, M, trim, half, lip, z0, z1 }) {
   trim(block(0.3, 0.2, 0.5, 0.25).translate(0, 0.24, -1.5), 'cast', { anchor: null });
 }
 
-function wing({ out, add, M, map }) {
+function wing({ out, add, M, map, low }) {
   const rw = new THREE.Group(),
-    trim = (g, look, o) => add(dress(g, look, o), M.trim, { to: rw, ...o });
+    trim = trimmer(add, M, low, { to: rw, cast: true });
   out.body.add(rw);
   out.parts.rearWing = rw;
   const main = element({ span: 1.86, y: 1.232, z: -1.93, chord: 0.33, th: 0.115, camber: 0.075, ang: 0.07, n: 12 }),
@@ -288,6 +300,7 @@ function wing({ out, add, M, map }) {
     trim(
       prism([...L, ...R], (z, y, t) => [s * 0.43 + (t - 0.5) * 0.014, y, z]),
       'satin',
+      { big: true },
     );
     trim(
       block(0.05, 0.012, 0.14)
@@ -308,10 +321,10 @@ function wing({ out, add, M, map }) {
 }
 
 // Nose: a deep mouth with a painted blade across it, brake ducts at the corners, splitter and dive planes.
-export function gtNose({ out, add, M, B, open }) {
+export function gtNose({ out, add, M, B, open, low }) {
   const e = B.ends[1],
     face = (x, y) => e.z + e.r * Math.sin(1.45) + e.off(x, y),
-    trim = (g, look, o) => add(dress(g, look, o), M.trim, { cast: false, ...o }),
+    trim = trimmer(add, M, low),
     back =
       (d, k = 1, cx = 0, cy = 0) =>
       (v) => [cx + (v[0] - cx) * k, cy + (v[1] - cy) * k, v[2] - d];
@@ -361,9 +374,32 @@ export function gtNose({ out, add, M, B, open }) {
   }
   const flat = [...plan, ...plan.slice(0, -1).reverse().map(([x, z]) => [-x, z])]; // prettier-ignore
   add(
-    prism(flat, (x, z, t) => [x, 0.088 + 0.016 * t, z]),
+    prism(flat, (x, z, t) => [x, 0.088 + 0.016 * t, z], { uv: weave }),
     M.carbon,
     { to: fw },
+  );
+  // its lip, turned up all the way round
+  const lipPath = flat.slice(5, -5);
+  trim(
+    loft(
+      lipPath.map(([x, z], i) => {
+        const a = lipPath[Math.max(0, i - 1)],
+          b = lipPath[Math.min(lipPath.length - 1, i + 1)],
+          l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
+          nx = (b[1] - a[1]) / l,
+          nz = -(b[0] - a[0]) / l;
+        return [
+          [0.0, 0.09],
+          [0.009, 0.094],
+          [0.013, 0.122],
+          [0.008, 0.124],
+          [-0.004, 0.105],
+        ].map(([d, y]) => [x + nx * d, y, z + nz * d]);
+      }),
+      { deg: 40 },
+    ),
+    'gloss',
+    { to: fw, big: true },
   );
   // what is between nose and splitter
   add(
@@ -419,9 +455,9 @@ export function gtNose({ out, add, M, B, open }) {
 }
 
 // Lamps, vents and hardware along the flank. Outlines are given as (z, x) on top of the car or (z, y) on its side.
-export function gtFlank({ out, add, M, B, open }) {
+export function gtFlank({ add, M, B, open, low }) {
   const on = (pts, k = 'x') => pts.map(([z, v]) => [z, B.spot(z, { [k]: v }).a]),
-    trim = (g, look, o) => add(dress(g, look, o), M.trim, { cast: false, ...o }),
+    trim = trimmer(add, M, low),
     both = (f) => [1, -1].forEach(f);
   // ---- headlamps ----
   const lamp = rounded(on([[2.335, 0.5], [2.33, 0.68], [2.2, 0.815], [1.9, 0.86], [1.94, 0.76]]), [0.03, 0.05, 0.05, 0.02, 0.05], 4); // prettier-ignore
@@ -443,15 +479,15 @@ export function gtFlank({ out, add, M, B, open }) {
       trim(turned([[r - 0.004, 0.05], [r - 0.009, 0.036]], o, d, 18), 'chrome', { frail: true }); // prettier-ignore
       add(turned([[r - 0.009, 0.036], [r * 0.6, 0.046], [r * 0.3, 0.05], [0.0005, 0.051]], o, d, 18, 60), M.head, { cast: false, frail: true }); // prettier-ignore
     }
-    // running lights: three blades, stepped like the tail lamps
+    // running lights: three straight blades along the outer edge, stepped like the tail lamps
     for (let k = 0; k < 3; k++) {
-      const P = [];
-      for (let i = 0; i <= 8; i++) {
-        const z = mix(1.945 + 0.012 * k, 2.2 - 0.055 * k, i / 8),
-          { p } = B.spot(z, { x: mix(0.842, 0.81, (z - 1.9) / 0.3) - 0.024 * k });
-        P.push([s * p[0], p[1] - 0.016 - 0.004 * k, p[2]]);
-      }
-      add(sweep(P, 0.007, 0.012, [1, 0, 0]), M.drl, { cast: false, frail: true });
+      const end = (z, x) => {
+          const { p } = B.spot(z, { x });
+          return [s * p[0], p[1] - 0.02, p[2]];
+        },
+        a = end(1.935 + 0.035 * k, 0.838 - 0.02 * k),
+        c = end(2.215 - 0.035 * k, 0.788 - 0.026 * k);
+      add(sweep([a, [(a[0] + c[0]) / 2 + s * 0.006, (a[1] + c[1]) / 2 + 0.006, (a[2] + c[2]) / 2], c], 0.006, 0.01, [1, 0, 0]), M.drl, { cast: false, frail: true }); // prettier-ignore
     }
   });
   // ---- bonnet: hot air outlets, fender louvres, pins ----
@@ -484,7 +520,7 @@ export function gtFlank({ out, add, M, B, open }) {
       trim(sweep(P, 0.034, 0.004, [0, -0.5, 1], { bevel: 0 }), 'satin', { anchor: null });
     }
   });
-  for (let k = 0; k < 6; k++) {
+  for (let k = 0; k < (low ? 0 : 6); k++) {
     const z = 1.6 - k * 0.056;
     open(
       'flank',

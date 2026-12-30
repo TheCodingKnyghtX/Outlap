@@ -1,13 +1,13 @@
 // Bodywork of the two closed cars.
 import { THREE, mix, box } from '../shared.js';
-import { grid, mirrorX, tube, foil, shape2, at } from './geo.js';
+import { grid, mirrorX, foil, shape2, at } from './geo.js';
 import { coupeShape } from './body.js';
-import { surface, cut, solidify, wall } from './cut.js';
-import { dress } from './kit.js';
+import { surface, cut, solidify, wall, crease } from './cut.js';
+import { dress, loft, sweep } from './kit.js';
 import { gtTail, gtNose, gtFlank } from './gt.js';
 
-export function coupe(out, add, M, spec, map) {
-  const B = coupeShape(spec.id),
+export function coupe(out, add, M, spec, map, low) {
+  const B = coupeShape(spec.id, low),
     { D, gt, Wf, Hf, Z, NC, sect, ends, real, C, bf, NG, cz } = B,
     body = out.body;
   const lay = (g, f) => {
@@ -41,50 +41,95 @@ export function coupe(out, add, M, spec, map) {
   // The end of the car: the flank turns the corner with a radius and becomes the face. One smooth surface, outlines in (x, y).
   const end = (e, row, prev, panel) => {
     const p = map.panels[panel],
-      turn = 4,
-      across = 22,
-      R = [],
-      ring = row.map((q, k) => {
-        const a = row[Math.max(0, k - 1)],
-          b = row[Math.min(row.length - 1, k + 1)],
-          l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-        return k ? [-(a[1] - b[1]) / l, -(b[0] - a[0]) / l] : [0, -1]; // points into the car
-      }),
-      side = (k, j) => {
-        const t = (j / turn) * 1.45,
-          [x, y] = row[k],
-          h = e.r * (1 - Math.cos(t)),
-          X = Math.max(0, x + ring[k][0] * h),
-          Y = y + ring[k][1] * h;
-        return [X, Y, e.z - e.d * e.r * Math.sin(t) + e.off(X, Y)];
+      turn = low ? 2 : 4,
+      last = row.length - 1,
+      kc = Math.round(last * 0.5), // the ring's upper corner: top edge before it, side edge after it
+      box = [Math.max(...row.map((q) => q[0])) - 0.13, row[last][1] + 0.09, row[0][1] - 0.09],
+      deep = Math.sin(1.45) * e.r,
+      Pz = (x, y) => e.z - e.d * deep + e.off(x, y),
+      at = (k, j) => {
+        // k runs right round: negative on the right side of the car
+        const m = Math.abs(k),
+          [x, y] = row[m],
+          t = (j / turn) * 1.45,
+          // inwards from a box with round corners that fits this end, so tight spots of the outline never fold over
+          dx = x - Math.min(x, box[0]),
+          dy = y - Math.min(Math.max(y, box[1]), box[2]),
+          h = (e.r * (1 - Math.cos(t))) / (Math.hypot(dx, dy) || 1),
+          X = x - dx * h,
+          Y = y - dy * h;
+        return [k < 0 ? -X : X, Y, e.z - e.d * e.r * Math.sin(t) + e.off(X, Y)];
+      },
+      pos = [],
+      I = [],
+      sheet = (nr, nc, f) => {
+        const o = pos.length / 3;
+        for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) pos.push(...f(r, c));
+        for (let r = 0; r < nr - 1; r++)
+          for (let c = 0; c < nc - 1; c++) {
+            const q = o + r * nc + c;
+            if (e.d > 0) I.push(q, q + nc, q + 1, q + 1, q + nc, q + nc + 1);
+            else I.push(q, q + 1, q + nc, q + 1, q + nc + 1, q + nc);
+          }
       };
-    for (let k = 0; k < row.length; k++) {
-      const q = [];
-      for (let j = 0; j <= turn; j++) q.push(side(k, j));
-      const [x, y] = q[turn],
-        z = (X) => e.z - e.d * e.r * Math.sin(1.45) + e.off(X, y);
-      for (let i = 1; i < across; i++) q.push([x * (1 - (2 * i) / across), y, z(x * (1 - (2 * i) / across))]);
-      for (let j = turn; j >= 0; j--) {
-        const v = side(k, j);
-        q.push([-v[0], v[1], v[2]]);
-      }
-      R.push(q);
-    }
-    const g = grid(R, (r, c) => map.uvOn(panel, -e.d * R[r][c][0], R[r][c][1] - p.at[1]), null, e.d < 0).a,
+    // the turn, all the way round, then a face stretched between its top, sides and bottom edge
+    sheet(turn + 1, 2 * last + 1, (j, k) => at(last - k, j));
+    const T = (i) => at(kc - i, turn),
+      side = last - kc,
+      wide = 2 * kc,
+      BL = at(last, turn),
+      BR = at(-last, turn),
+      TL = T(0),
+      TR = T(wide);
+    sheet(side + 1, wide + 1, (j, i) => {
+      const u = i / wide,
+        v = j / side,
+        t = T(i),
+        L = at(kc + j, turn),
+        R = at(-kc - j, turn),
+        // the bottom edge copies the spacing of the top edge, so columns run straight down
+        w = (TL[0] - t[0]) / (TL[0] - TR[0]),
+        q = [0, 1].map((c) => {
+          const b = mix(BL[c], BR[c], w);
+          return (
+            (1 - v) * t[c] +
+            v * b +
+            (1 - w) * L[c] +
+            w * R[c] -
+            ((1 - w) * (1 - v) * TL[c] + w * (1 - v) * TR[c] + (1 - w) * v * BL[c] + w * v * BR[c])
+          );
+        });
+      if (!j || j === side || !i || i === wide)
+        return j === side ? [mix(BL[0], BR[0], w), BL[1], Pz(mix(BL[0], BR[0], w), BL[1])] : j ? (u ? R : L) : t;
+      return [q[0], q[1], Pz(q[0], q[1])];
+    });
+    let g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(I);
+    g = crease(g, 85);
+    // its rim carries the flank's own direction, so no edge shows where the two meet
+    const A = g.attributes.position,
       n = g.attributes.normal,
-      nc = R[0].length;
-    // the first and last column carry the flank's own direction, so no edge shows where the two meet
-    for (let k = 0; k < row.length; k++) {
+      rim = new Map(),
+      key = (x, y) => `${Math.round(Math.abs(x) * 2e4)},${Math.round(y * 2e4)}`;
+    for (let k = 0; k <= last; k++) {
       const a = row[Math.max(0, k - 1)],
-        b = row[Math.min(row.length - 1, k + 1)],
+        b = row[Math.min(last, k + 1)],
         u = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]),
         w = new THREE.Vector3(prev[k][0] - row[k][0], prev[k][1] - row[k][1], prev[k][2] - row[k][2]).multiplyScalar(e.d),
         m = u.cross(w).negate().normalize();
       if (!k) m.x = 0;
-      n.setXYZ(k * nc, m.x, m.y, m.z);
-      n.setXYZ(k * nc + nc - 1, -m.x, m.y, m.z);
+      rim.set(key(row[k][0], row[k][1]), [m.normalize(), row[k][2]]);
     }
-    return surface(g, (i) => [g.attributes.position.getX(i), g.attributes.position.getY(i)]);
+    const uv = new Float32Array(A.count * 2);
+    for (let i = 0; i < A.count; i++) {
+      const x = A.getX(i),
+        r = rim.get(key(x, A.getY(i)));
+      if (r && Math.abs(r[1] - A.getZ(i)) < 1e-4) n.setXYZ(i, x < 0 ? -r[0].x : r[0].x, r[0].y, r[0].z);
+      uv.set(map.uvOn(panel, -e.d * x, A.getY(i) - p.at[1]), i * 2);
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    return surface(g, (i) => [A.getX(i), A.getY(i)]);
   };
   const faces = {
     flank,
@@ -93,7 +138,15 @@ export function coupe(out, add, M, spec, map) {
   };
   // Cuts an opening. push(v) moves an edge point to the bottom of the pocket. floor and wall: [material, look].
   // On the flank one outline does both sides of the car.
+  const fresh = !map.holes.length; // tell the painters where nothing can be read
   const open = (on, outline, o) => {
+    if (fresh) {
+      const px =
+        on === 'flank'
+          ? [1, -1].map((s) => outline.map(([z, a]) => map.at('shell', z, a, s)))
+          : [outline.map(([x, y]) => map.on(on, on === 'tail' ? -x : x, y - map.panels[on].at[1]))];
+      map.holes.push(...px);
+    }
     const c = cut(faces[on], outline),
       put = (g, [m, look], x = {}) => {
         const twin = on === 'flank' ? mirrorX(g) : null;
@@ -142,7 +195,7 @@ export function coupe(out, add, M, spec, map) {
     for (let k = 0; k < Q.count; k++) Q.setXYZ(k, Q.getX(k) + N.getX(k) * off, Q.getY(k) + N.getY(k) * off, Q.getZ(k) + N.getZ(k) * off);
     return [g, mirrorX(g)];
   };
-  const kit = { out, add, M, B, map, open, spec, lay },
+  const kit = { out, add, M, B, map, open, spec, lay, low },
     zr = D.z0,
     f0 = D.z1;
   if (gt) {
@@ -231,22 +284,39 @@ export function coupe(out, add, M, spec, map) {
   add(cr.paint, M.paint, { tag: 'cabin' });
   add(cl.glass, M.glass, { ext: true });
   add(cr.glass, M.glass, { ext: true });
-  // mirrors
+  // mirrors: a shell that opens towards the driver, glass a little inside it
   for (const s of [1, -1]) {
-    const x = s * (bf(0.4) + 0.27),
-      y = 0.97 + (gt ? 0 : 0.03),
+    const x = s * (bf(0.4) + (gt ? 0.27 : 0.2)),
+      y = gt ? 0.985 : 1.0,
       foot = [s * bf(0.4), 0.88, 0.4],
       o = { anchor: foot, frail: true },
-      panel = s > 0 ? 'mirrorL' : 'mirrorR';
+      panel = s > 0 ? 'mirrorL' : 'mirrorR',
+      lean = (z) => s * 0.25 * (z - 0.36), // the outer end trails back
+      shell = (z, k, n = 20) =>
+        Array.from({ length: low ? 10 : n }, (_, i) => {
+          const t = (i / (low ? 10 : n)) * Math.PI * 2,
+            c = Math.cos(t),
+            q = Math.sin(t),
+            X = Math.sign(c) * Math.abs(c) ** 0.62 * 0.105 * k,
+            Y = Math.sign(q) * Math.abs(q) ** 0.68 * 0.056 * k * (1 - 0.18 * c * s);
+          return [x - lean(z) + X, y + Y - 0.012 * (1 - k), z + 0.18 * X * -s];
+        });
     add(
-      lay(at(new THREE.SphereGeometry(0.1, 14, 10).scale(1.0, 0.62, 0.62), x, y, 0.42), (px, py) => map.uvOn(panel, px - x, py - y)),
+      lay(loft([[0.475, 0.12], [0.468, 0.42], [0.445, 0.72], [0.41, 0.92], [0.372, 1], [0.352, 1.0], [0.35, 0.95]].map(([z, k]) => shell(z, k)).reverse(), { cap: false, deg: 60 }), (px, py) => map.uvOn(panel, px - x, py - y)), // prettier-ignore
       M.paint,
       o,
     );
-    add(tube([s * (bf(0.4) + 0.02), 0.9, 0.4], [s * (bf(0.4) + 0.22), 0.965, 0.42], 0.013), M.black, o);
-    out.mirrors.push(
-      add(at(new THREE.CircleGeometry(0.075, 18).scale(1.05, 0.62, 1), x, y, 0.352, 0, Math.PI), M.metal, { ...o, own: true, cast: false }),
-    );
+    add(dress(loft([shell(0.35, 0.95), shell(0.366, 0.9)], { cap: false }), 'deep'), M.trim, { ...o, cast: false });
+    const g = loft(
+        [shell(0.367, 0.001), shell(0.366, 0.9)].map((r) => r.reverse()),
+        { cap: false },
+      ),
+      p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, 0.5 - (p.getX(i) - x) / 0.2, 0.5 + (p.getY(i) - y) / 0.11);
+    // two thin blades on the GT, one broad foot on the road car
+    for (const [h, w] of gt ? [[0.02, 0.05], [-0.024, 0.04]] : [[-0.02, 0.075]]) // prettier-ignore
+      add(dress(sweep([[s * (bf(0.4) - 0.03), 0.89 + h * 0.6, 0.4], [s * (bf(0.4) + 0.08), 0.93 + h, 0.405], [x - s * 0.06, y + h - 0.01, 0.4]], w, gt ? 0.009 : 0.022, [0, 0, 1], { bevel: 0.4 }), 'satin'), M.trim, o); // prettier-ignore
+    out.mirrors.push(add(g, M.metal, { ...o, own: true, cast: false }));
   }
   // ---- tail ----
   function clubTail() {

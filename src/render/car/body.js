@@ -208,8 +208,9 @@ const COUPE = {
 
 const memo = {};
 // everything about a closed body that depends only on numbers; built once per car
-export function coupeShape(id) {
-  if (memo[id]) return memo[id];
+export function coupeShape(id, low = false) {
+  const slot = id + (low ? 0 : 1);
+  if (memo[slot]) return memo[slot];
   const D = COUPE[id],
     gt = id === 'gt',
     Wf = curve(D.W),
@@ -220,8 +221,8 @@ export function coupeShape(id) {
       [D.axR, D.rR],
     ];
   const zs = [];
-  for (let z = D.z0; z <= D.z1 + 1e-6; z += 0.045) zs.push(Math.min(z, D.z1));
-  for (const [ax, r] of axles) for (const q of [-1, -0.97, -0.9, 0.9, 0.97, 1]) zs.push(ax + q * (r + 0.05));
+  for (let z = D.z0; z <= D.z1 + 1e-6; z += low ? 0.075 : 0.045) zs.push(Math.min(z, D.z1));
+  for (const [ax, r] of axles) for (const q of low ? [-1, -0.94, 0.94, 1] : [-1, -0.97, -0.9, 0.9, 0.97, 1]) zs.push(ax + q * (r + 0.05));
   zs.push(D.z1);
   if (D.cutoff) zs.push(D.axR - Math.sqrt((D.rR + 0.05) ** 2 - (D.cutoff - D.rR) ** 2));
   zs.sort((a, b) => a - b);
@@ -251,7 +252,7 @@ export function coupeShape(id) {
     );
   };
   // half section at z, from the centreline over the shoulder down to the sill
-  const NC = 30,
+  const NC = low ? 20 : 30,
     sect = (z) => {
       const w = Wf(z),
         h = Hf(z),
@@ -357,7 +358,7 @@ export function coupeShape(id) {
       return [mix(x, bf(z2), f * f), k === NG ? skin(z2, bf(z2)) - 0.022 : y, z2];
     });
   };
-  return (memo[id] = { D, gt, Wf, Hf, Sf, Z, NC, arch, sect, ends, real, spot, skin, C, bf, rf, NG, cz, cabin });
+  return (memo[slot] = { D, gt, Wf, Hf, Sf, Z, NC, arch, sect, ends, real, spot, skin, C, bf, rf, NG, cz, cabin });
 }
 
 // superellipse ring from the bottom, up the left side (x > 0), over the top and back

@@ -2,6 +2,7 @@
 // Mesh space: x left, y up from the ground, z forward, origin under the CG.
 import { THREE, canvasTex } from './shared.js';
 import { join, sharing } from './car/geo.js';
+import { lean } from './car/cut.js';
 import { coupe } from './car/coupe.js';
 import { paintMap, inkPanels } from './car/sheet.js';
 import { LIVERIES, paintCar } from './car/liveries.js';
@@ -12,23 +13,27 @@ import { trimMat } from './car/trim.js';
 import { coupeCockpit, formulaCockpit, driverAndWheel } from './car/cockpit.js';
 export { LIVERIES, deformCar };
 
+// twill weave: each strand is lighter along its middle, the two directions catch the light differently
 function carbon() {
   return canvasTex(
-    64,
-    64,
+    128,
+    128,
     (g) => {
-      g.fillStyle = '#16181a';
-      g.fillRect(0, 0, 64, 64);
+      const c = 16;
       for (let y = 0; y < 8; y++)
         for (let x = 0; x < 8; x++) {
-          g.fillStyle = (x + y) % 4 < 2 ? '#1e2124' : '#121416';
-          g.fillRect(x * 8, y * 8, 8, 8);
+          const up = (x + y) % 4 < 2,
+            f = up ? g.createLinearGradient(x * c, 0, x * c + c, 0) : g.createLinearGradient(0, y * c, 0, y * c + c);
+          f.addColorStop(0, up ? '#14171a' : '#08090a');
+          f.addColorStop(0.5, up ? '#2a2f33' : '#131618');
+          f.addColorStop(1, up ? '#14171a' : '#08090a');
+          g.fillStyle = f;
+          g.fillRect(x * c, y * c, c, c);
         }
     },
     { repeat: true },
   );
 }
-
 // grille mesh: hexagons, black behind; uv 1 = 4 cm
 function honeycomb() {
   return canvasTex(
@@ -75,11 +80,11 @@ export function buildCar(spec, opt = {}) {
     paint: P({ map: sheet }),
     solid: P({ color: L.base }),
     acc: P({ color: L.a }),
-    carbon: new THREE.MeshStandardMaterial({ map: cb, roughness: 0.38, metalness: 0.2 }),
+    carbon: new THREE.MeshStandardMaterial({ map: cb, roughness: 0.32, metalness: 0.25, envMapIntensity: 0.55 }),
     mesh: new THREE.MeshStandardMaterial({ map: mt, roughness: 0.5, metalness: 0.4 }),
     trim: trimMat(),
     black: new THREE.MeshStandardMaterial({ color: '#0c0d0e', roughness: 0.75 }),
-    liner: new THREE.MeshStandardMaterial({ color: '#111314', roughness: 0.95, side: THREE.BackSide }),
+    liner: new THREE.MeshBasicMaterial({ color: '#08090a', side: THREE.BackSide }),
     inner: new THREE.MeshStandardMaterial({ color: '#17191b', roughness: 0.9, side: THREE.DoubleSide }),
     glass: new THREE.MeshStandardMaterial({
       color: '#0a1013',
@@ -164,8 +169,9 @@ export function buildCar(spec, opt = {}) {
       b.ext ||= !!o.ext;
     };
   let shape = null;
+  lean.on = !hi;
   if (open) formula(out, add, M, spec, map);
-  else shape = coupe(out, add, M, spec, map);
+  else shape = coupe(out, add, M, spec, map, !hi);
   for (const b of bins) {
     const k = mesh(b.list, b.m, b.to, b.cast);
     if (b.ext) out.ext.push(k);
@@ -177,7 +183,7 @@ export function buildCar(spec, opt = {}) {
           [['shell'], body],
           [['cabin'], body],
         ]) {
-      const l = new THREE.Mesh(sharing(k.geometry, tags), M.liner);
+      const l = new THREE.Mesh(sharing(k.geometry, tags, tags[0] === 'shell' && ((z) => z > -1.7 && z < 1.05)), M.liner);
       l.receiveShadow = true;
       to.add(l);
       if (tags[0] === 'cabin') out.ext.push(l); // the cockpit has its own trim

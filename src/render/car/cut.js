@@ -4,6 +4,8 @@
 import { THREE } from '../shared.js';
 
 const SKIP = 1e-9;
+// set by buildCar: on Low round things get fewer sides and corners stay square
+export const lean = { on: false };
 
 // A surface is { S: Float32Array of 10 numbers a vertex (position, normal, uv, and the two outline coordinates a, b), I: indices }.
 // It comes from geometry g and param(i) -> [a, b].
@@ -16,6 +18,9 @@ export function surface(g, param) {
     S.push([P.getX(i), P.getY(i), P.getZ(i), N.getX(i), N.getY(i), N.getZ(i), T ? T.getX(i) : 0, T ? T.getY(i) : 0, ...param(i)]);
   return { S, I: Array.from(g.index.array) };
 }
+// one number per place, 0.05 mm apart, good for 3 m either way
+const spotKey = (x, y, z) =>
+  (Math.round(x * 2e4) + 65536) * 17179869184 + (Math.round(y * 2e4) + 65536) * 131072 + Math.round(z * 2e4) + 65536;
 const lerp = (p, q, t) => p.map((v, i) => v + (q[i] - v) * t);
 // back to plain geometry; points that fall together are joined again
 export function solidify({ S, I }, uv) {
@@ -28,13 +33,19 @@ export function solidify({ S, I }, uv) {
   for (const i of I) {
     if (to[i] < 0) {
       const v = S[i],
-        key = `${Math.round(v[0] * 2e4)},${Math.round(v[1] * 2e4)},${Math.round(v[2] * 2e4)},${Math.round(v[3] * 50)},${Math.round(v[4] * 50)}`;
-      let k = seen.get(key);
+        key = spotKey(v[0], v[1], v[2]);
+      let list = seen.get(key),
+        k;
+      if (!list) seen.set(key, (list = []));
+      const l = Math.hypot(v[3], v[4], v[5]) || 1,
+        nx = v[3] / l,
+        ny = v[4] / l,
+        nz = v[5] / l;
+      for (const q of list) if (Math.abs(N[q * 3] - nx) + Math.abs(N[q * 3 + 1] - ny) + Math.abs(N[q * 3 + 2] - nz) < 0.04) k = q;
       if (k === undefined) {
-        seen.set(key, (k = P.length / 3));
-        const l = Math.hypot(v[3], v[4], v[5]) || 1;
+        list.push((k = P.length / 3));
         P.push(v[0], v[1], v[2]);
-        N.push(v[3] / l, v[4] / l, v[5] / l);
+        N.push(nx, ny, nz);
         T.push(...(uv ? uv(v) : [v[6], v[7]]));
       }
       to[i] = k;
@@ -89,17 +100,20 @@ export function cut(surf, outline) {
     const keep = [],
       I = surf.I;
     for (let t = 0; t < I.length; t += 3) {
-      const tri = [I[t], I[t + 1], I[t + 2]],
-        A = tri.map((i) => S[i]);
+      const p = S[I[t]],
+        q = S[I[t + 1]],
+        r = S[I[t + 2]];
       if (
-        Math.max(A[0][8], A[1][8], A[2][8]) <= lo[0] ||
-        Math.min(A[0][8], A[1][8], A[2][8]) >= hi[0] ||
-        Math.max(A[0][9], A[1][9], A[2][9]) <= lo[1] ||
-        Math.min(A[0][9], A[1][9], A[2][9]) >= hi[1]
+        (p[8] <= lo[0] && q[8] <= lo[0] && r[8] <= lo[0]) ||
+        (p[8] >= hi[0] && q[8] >= hi[0] && r[8] >= hi[0]) ||
+        (p[9] <= lo[1] && q[9] <= lo[1] && r[9] <= lo[1]) ||
+        (p[9] >= hi[1] && q[9] >= hi[1] && r[9] >= hi[1])
       ) {
-        keep.push(...tri);
+        keep.push(I[t], I[t + 1], I[t + 2]);
         continue;
       }
+      const tri = [I[t], I[t + 1], I[t + 2]],
+        A = [p, q, r];
       let poly = A.map((v) => ({ v, e: null })); // e: the outline edge the side after this point lies on
       const outs = [];
       for (const e of E) {
@@ -195,7 +209,7 @@ export function crease(g, deg = 35) {
     c = Math.cos((deg * Math.PI) / 180);
   let n = 0;
   for (let i = 0; i < P.length / 3; i++) {
-    const k = `${Math.round(P[i * 3] * 2e4)},${Math.round(P[i * 3 + 1] * 2e4)},${Math.round(P[i * 3 + 2] * 2e4)}`;
+    const k = spotKey(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
     let v = at.get(k);
     if (v === undefined) at.set(k, (v = n++));
     id[i] = v;
@@ -218,14 +232,16 @@ export function crease(g, deg = 35) {
     if (l < 1e-14) continue;
     F.set([x, y, z], t * 3);
     U.set([x / l, y / l, z / l], t * 3);
-    for (const v of new Set([id[a / 3], id[b / 3], id[d / 3]])) faces[v].push(t);
+    faces[id[a / 3]].push(t);
+    faces[id[b / 3]].push(t);
+    faces[id[d / 3]].push(t);
   }
   const p = [],
     N = [],
     uv = [],
     col = [],
     J = [],
-    seen = new Map();
+    made = Array.from({ length: n }, () => []); // vertices already written for each place
   for (let t = 0; t < nt; t++) {
     if (!U[t * 3] && !U[t * 3 + 1] && !U[t * 3 + 2]) continue;
     for (let k = 0; k < 3; k++) {
@@ -239,13 +255,22 @@ export function crease(g, deg = 35) {
           y += F[f * 3 + 1];
           z += F[f * 3 + 2];
         }
-      const l = Math.hypot(x, y, z) || 1,
-        key = `${id[i]},${Math.round((x / l) * 60)},${Math.round((y / l) * 60)},${Math.round((z / l) * 60)},${T ? Math.round(T[i * 2] * 4e3) + ',' + Math.round(T[i * 2 + 1] * 4e3) : ''}${C ? ',' + C[i * 3].toFixed(2) + C[i * 3 + 1].toFixed(2) : ''}`;
-      let v = seen.get(key);
+      const l = Math.hypot(x, y, z) || 1;
+      x /= l;
+      y /= l;
+      z /= l;
+      let v;
+      for (const q of made[id[i]])
+        if (
+          Math.abs(N[q * 3] - x) + Math.abs(N[q * 3 + 1] - y) + Math.abs(N[q * 3 + 2] - z) < 0.03 &&
+          (!T || Math.abs(uv[q * 2] - T[i * 2]) + Math.abs(uv[q * 2 + 1] - T[i * 2 + 1]) < 3e-4) &&
+          (!C || Math.abs(col[q * 3] - C[i * 3]) + Math.abs(col[q * 3 + 1] - C[i * 3 + 1]) < 0.01)
+        )
+          v = q;
       if (v === undefined) {
-        seen.set(key, (v = p.length / 3));
+        made[id[i]].push((v = p.length / 3));
         p.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
-        N.push(x / l, y / l, z / l);
+        N.push(x, y, z);
         uv.push(T ? T[i * 2] : 0, T ? T[i * 2 + 1] : 0);
         if (C) col.push(C[i * 3], C[i * 3 + 1], C[i * 3 + 2]);
       }
@@ -265,6 +290,7 @@ export function crease(g, deg = 35) {
 export const roundRect = (x0, y0, x1, y1, r = 0.01, k = 3) => rounded([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], r, k); // prettier-ignore
 // any polygon with its corners rounded off (r may be a list, one per corner)
 export function rounded(pts, r, k = 3) {
+  if (lean.on) k = 1;
   const o = [],
     n = pts.length;
   for (let i = 0; i < n; i++) {

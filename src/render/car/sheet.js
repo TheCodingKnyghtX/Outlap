@@ -111,9 +111,11 @@ export function paintMap(id) {
       (py) => (Math.abs(py - 1280) / 248) * 0.95,
       (s) => ({ x: 8, y: s > 0 ? 1032 : 1280, w: 1040, h: 248 }),
     );
-    panel('tail', 1072, 1032, 968, 240, 1.84).at = [0, id === 'gt' ? 0.68 : 0.62, D.z0];
+    panel('tail', 1072, 1032, 968, 240, 1.84).at = [0, id === 'gt' ? 0.71 : 0.62, D.z0];
+    // what stays clear of lamps and openings, metres from the panel's centre: [x0, y0, x1, y1]
+    panels.tail.free = id === 'gt' ? [-0.3, -0.03, 0.3, 0.13] : [-0.3, -0.1, 0.3, 0.1];
     panel('wingBack', 1072, 1288, 968, 88, 1.84);
-    panel('nose', 1072, 1392, 480, 136, 1.2).at = [0, id === 'gt' ? 0.3 : 0.36, D.z1];
+    panel('nose', 1072, 1392, 480, 136, 1.2).at = [0, id === 'gt' ? 0.33 : 0.36, D.z1];
     panel('plateL', 1568, 1392, 160, 84, 0.54, 1);
     panel('plateR', 1736, 1392, 160, 84, 0.54, -1);
     panel('mirrorL', 1912, 1392, 128, 60, 0.24, 1);
@@ -202,14 +204,18 @@ export function paintMap(id) {
       return null;
     },
     // for the meshes: texture coordinates of a point on a wrapped surface or a panel
-    uv(name, z, arc, s) {
+    at(name, z, arc, s) {
       const f = surf.find((k) => k.name === name);
-      return [f.X(z) / W, 1 - f.Y(arc, s) / h];
+      return [f.X(z), f.Y(arc, s)];
+    },
+    uv(name, z, arc, s) {
+      const [x, y] = M.at(name, z, arc, s);
+      return [x / W, 1 - y / h];
     },
     uvOn(name, a, b) {
       const p = panels[name],
         [x, y] = M.on(name, a, b);
-      return [clamp(x, p.x, p.x + p.w) / W, 1 - clamp(y, p.y, p.y + p.h) / h];
+      return [clamp(x, p.x + 1.5, p.x + p.w - 1.5) / W, 1 - clamp(y, p.y + 1.5, p.y + p.h - 1.5) / h];
     },
   };
   return (memo[id] = M);

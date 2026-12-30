@@ -1,6 +1,6 @@
 // Small parts for the outside of the cars, all drawn with one vertex-coloured material (see trim.js).
 import { THREE } from '../shared.js';
-import { crease } from './cut.js';
+import { crease, lean } from './cut.js';
 
 // colour, roughness, metalness, glow
 const LOOK = {
@@ -15,7 +15,7 @@ const LOOK = {
   iron: ['#3c3f42', 0.55, 0.8],
   chrome: ['#dfe4e8', 0.08, 1],
   gold: ['#c99a3a', 0.3, 0.95],
-  heat: ['#8c6a4c', 0.3, 0.95],
+  heat: ['#9a9088', 0.2, 0.95],
   red: ['#c12a1d', 0.45, 0],
   yellow: ['#f2c11d', 0.5, 0],
   white: ['#e9e7de', 0.5, 0],
@@ -106,13 +106,14 @@ function flatten(r) {
   return r.map((p) => new THREE.Vector2(p[0] * U.x + p[1] * U.y + p[2] * U.z, p[0] * W.x + p[1] * W.y + p[2] * W.z));
 }
 // prism from an outline [[a, b], ...]: place(a, b, t) puts a point in space for t = 0 and 1 (steps for curved ones)
-export const prism = (pts, place, { steps = 1, deg = 35 } = {}) =>
+export const prism = (pts, place, { steps = 1, deg = 35, uv } = {}) =>
   loft(
     Array.from({ length: steps + 1 }, (_, j) => pts.map(([a, b]) => place(a, b, j / steps))),
-    { deg },
+    { deg, uv },
   );
 // a bar with a rounded-off box section swept along points; w across `side`, h across the other way
 export function sweep(path, w, h, side, { bevel = 0.2, cap = true, deg = 30, taper } = {}) {
+  if (lean.on) bevel = 0;
   const V = path.map((p) => new THREE.Vector3(...p)),
     rings = V.map((p, i) => {
       const t = V[Math.min(i + 1, V.length - 1)]
@@ -149,6 +150,7 @@ export function sweep(path, w, h, side, { bevel = 0.2, cap = true, deg = 30, tap
 }
 // round tube through points
 export function pipe(path, r, n = 8, { cap = false, seg } = {}) {
+  if (lean.on) n = 5;
   const c = new THREE.CatmullRomCurve3(path.map((p) => new THREE.Vector3(...p))),
     m = seg || Math.max(1, (path.length - 1) * 4),
     f = c.computeFrenetFrames(m, false),
@@ -171,6 +173,7 @@ export function pipe(path, r, n = 8, { cap = false, seg } = {}) {
 }
 // turned part: profile [[radius, along], ...] about an axis through `o` in direction `d`
 export function turned(prof, o, d, n = 16, deg = 35) {
+  if (lean.on) n = Math.max(6, Math.round(n * 0.5));
   const D = new THREE.Vector3(...d).normalize(),
     U = new THREE.Vector3(Math.abs(D.y) < 0.9 ? 0 : 1, Math.abs(D.y) < 0.9 ? 1 : 0, 0).cross(D).normalize(),
     W = D.clone().cross(U);
