@@ -32,6 +32,10 @@ Integration details include one shared positional pit cue path in drive and repl
 
 For the next reviewer, compare each Codex PR with its base and also review the original branch changes against main. The combined patch is a separate local test on the game files of `9f25c7e`, before the status-only holds. Use it in a clean checkout to reproduce the preview, never on top of the individual changes. It does not change the approval or landing rules.
 
+## Three-provider onboarding · December 30
+
+The owner has installed Antigravity with GitHub and obtained Google AI Pro student access. Gemini onboarding is prepared in [PR #10](https://github.com/TheCodingKnyghtX/Outlap/pull/10) on `codex/gemini-onboarding`. Read [GEMINI.md](https://github.com/TheCodingKnyghtX/Outlap/blob/codex/gemini-onboarding/GEMINI.md) and [handoff/AI-TEAM.md](https://github.com/TheCodingKnyghtX/Outlap/blob/codex/gemini-onboarding/handoff/AI-TEAM.md) from that branch. The proposed first task is an independent, read-only Nimbus review of PR #2. No area has been claimed for Gemini yet. The game PRs and owner approval requirements remain unchanged. Actual provider quota and Antigravity's private-repo access have not been verified from Codex.
+
 ## After independent review and owner authorization
 Merge in this order: core, liveries, cars, crew/smoke, town, sky, sound, cockpit. After each: `tools/check full`.
 At the end: `node tools/ghosts.mjs`, retest driving, crashes, pit stops, controllers, phone layout.
