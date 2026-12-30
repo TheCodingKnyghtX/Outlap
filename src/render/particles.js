@@ -264,7 +264,8 @@ export class Particles {
       n = Math.min(16, Math.floor(a0 + add));
       T.acc = a0 + add - Math.floor(a0 + add);
       for (let k = 0; k < n; k++) {
-        const u = clamp((k + 1 - a0) / add, 0, 1),
+        // When capped, cover the entire segment even after a slow frame.
+        const u = n === 16 && add + a0 >= 17 ? (k + 0.5) / n : clamp((k + 1 - a0) / add, 0, 1),
           o = k * 5;
         this.q[o] = T.x + dx * u;
         this.q[o + 1] = T.y + dy * u;
@@ -415,13 +416,13 @@ export function emitEffects(G, dt, W, vel, c) {
     L = G.model.lamps,
     red = (brake ? 1.1 : G.lights ? 0.4 : 0) + (blink ? 0.4 : 0);
   u.uAhead.value.set(e[8], e[9], e[10]);
-  u.uTailP.value.set(0, L?.tail ? L.tail[0][1] : form ? 0.35 : 0.72, rear - 0.15).applyMatrix4(R.matrixWorld);
+  u.uTailP.value.set(0, L?.tail?.[0]?.[1] ?? (form ? 0.35 : 0.72), rear - 0.15).applyMatrix4(R.matrixWorld);
   // full sun drowns the lamps; under cloud and at night they carry
   const lit = U.uSunCol.value.g * 0.55 + U.uSkyCol.value.g * 0.5,
     glow = red / (1 + 3 * lit * lit);
   u.uTailC.value.setRGB(glow, glow * 0.07, glow * 0.04);
-  u.uHeadP.value.set(0, L?.head ? L.head[0][1] : 0.64, G.spec.dims.front).applyMatrix4(R.matrixWorld);
-  u.uHeadC.value.setRGB(1, 0.98, 0.93).multiplyScalar(G.lights ? (U.uNight.value > 0.5 ? 9 : 4) : 0);
+  u.uHeadP.value.set(0, L?.head?.[0]?.[1] ?? 0.64, G.spec.dims.front).applyMatrix4(R.matrixWorld);
+  u.uHeadC.value.setRGB(1, 0.98, 0.93).multiplyScalar(G.lights && L?.head?.length !== 0 ? (U.uNight.value > 0.5 ? 9 : 4) : 0);
 
   const long = clamp((sp - 6) * 0.024, 0, 1.1) / Math.max(sp, 0.1);
   fx.puffs.ex = vel[0] * long;
@@ -843,7 +844,9 @@ export function emitCue(G, name, x, y, z, d = 0.3) {
   if (name === 'gun') fx.guns.push({ x, y, z, gy, t: Math.max(0.12, d) });
   else if (name === 'nut') emitSparks(G, x, y, z, 5, 0.5, STILL, gy);
   else if (name === 'jackDrop') {
-    // four tyres land: a flat ring of road dust from under each
+    // A wet pit box kicks up a low, short splash in place of dry dust.
+    const water = clamp((G.weather?.wetness || 0) * 3, 0, 1);
+    const wet = water > 0.2;
     fx.puffs.ex = fx.puffs.ez = 0;
     for (const w of G.model.wheels) {
       const p = w.getWorldPosition(G.v[3]);
@@ -853,7 +856,7 @@ export function emitCue(G, name, x, y, z, d = 0.3) {
           c = Math.cos(a),
           s = Math.sin(a),
           v = 0.8 + r() * 1.2;
-        fx.puff(runoff, p.x + c * 0.2, gy + 0.05, p.z + s * 0.2, c * v, 0.12, s * v, gy, 2.4, 0.6, 0, c, 0, s);
+        fx.puff(wet ? spray : runoff, p.x + c * 0.2, gy + 0.05, p.z + s * 0.2, c * v, wet ? 0.28 : 0.12, s * v, gy, wet ? 1.2 * water : 2.4, wet ? 0.36 : 0.6, 0, c, 0, s);
       }
     }
   }
