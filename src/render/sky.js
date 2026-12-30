@@ -56,11 +56,11 @@ export class Sky {
         if(uEnv<.5) c+=uSunC*smoothstep(.99988,.99993,sd)*24.*k.a*k.a*k.a*day*(1.-uGray);
         if(uRain>.02){ // showers in the distance: slanting curtains hung from the cloud base, a paler sky between them
           vec2 q=normalize(d.xz+1e-4)+vec2(y*.35,-y*.25); float w=texture2D(uNoise,q*.47+.11).b*.65+texture2D(uNoise,q*1.3).b*.35, s=texture2D(uNoise,q*3.7).g;
-          float k=uRain*smoothstep(.36,.2,y+(w-.5)*.12)*smoothstep(-.01,.05,y); c*=1.+k*(mix(.28,-.5,smoothstep(.42,.6,w))+(s-.5)*.5); }
+          float k=uRain*(1.-smoothstep(.1,.24,y+(w-.5)*.12))*smoothstep(-.01,.05,y); c*=1.+k*(mix(.13,-.27,smoothstep(.4,.62,w))+(s-.5)*.16); }
         c+=uFlash*vec3(.7,.8,1.)*(.25+.75*(1.-k.a));
         // what shiny things mirror near the horizon: a dark line of land, not the bright haze
-        if(uEnv>.5) c=mix(c,uGnd*.8,smoothstep(.1,.0,d.y)*.75);
-        if(d.y<0.) c=mix(c,uGnd,smoothstep(0.,-.05,d.y));
+        if(uEnv>.5) c=mix(c,uGnd*.8,(1.-smoothstep(.0,.1,d.y))*.75);
+        if(d.y<0.) c=mix(c,uGnd,1.-smoothstep(-.05,0.,d.y));
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -218,7 +218,7 @@ export class Sky {
     // with lamps in the light map the moon only fills in
     const lit = night && this.map ? 0.4 : 1;
     // a closed sky has no sun to speak of: the light comes from all over, shadows and glints fade out
-    this.sun.intensity = P.int * lit * mix(1, night ? 0.35 : 0.07, g);
+    this.sun.intensity = P.int * lit * mix(1, night ? 0.35 : 0.02, g);
     // by night the eye reads blue-grey shade, not black
     if (night) this.hemi.color.set('#46608f');
     // shade is lit by the blue overhead, so it stays cool against a warm sun
