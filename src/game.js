@@ -976,7 +976,7 @@ export class Game {
   // what the crew did this frame: heard by sound, seen as sparks and dust
   pitCues() {
     for (const q of this.crew.cues || []) {
-      this.sound.pit?.(q.name, q.i, q.d);
+      this.sound.pit?.(q.name, q.i, q.d, q);
       emitCue(this, q.name, q.x, q.y, q.z, q.d);
     }
   }
