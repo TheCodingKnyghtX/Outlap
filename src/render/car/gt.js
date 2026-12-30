@@ -138,7 +138,7 @@ export function gtTail({ out, add, M, B, map, open, low }) {
     return [x, face(x, 0.51) + 0.012];
   });
   add(
-    prism([[-0.9, -1.7], [0.9, -1.7], ...hemLine], (x, z, t) => [x, (z < -2 ? 0.545 : 0.5) + 0.012 * t, z]), // prettier-ignore
+    prism([[-0.74, -1.8], [0.74, -1.8], ...hemLine], (x, z, t) => [x, (z < -2 ? 0.545 : 0.5) + 0.012 * t, z]), // prettier-ignore
     M.black,
     { cast: false, anchor: null },
   );
@@ -170,9 +170,9 @@ function diffuser({ add, M, trim, half, lip, z0, z1 }) {
   );
   // strakes lean and curve outwards; the outer pair are the end fences
   for (const [x, h] of [
-    [0.13, 0.62],
-    [0.29, 0.7],
-    [0.45, 0.78],
+    [0.13, 0.3],
+    [0.29, 0.47],
+    [0.45, 0.65],
     [half - 0.004, 1],
   ])
     // prettier-ignore
@@ -192,7 +192,7 @@ function diffuser({ add, M, trim, half, lip, z0, z1 }) {
           [X - w, y1, z],
         ]);
       }
-      add(loft(rings, { uv: (j, i, p) => [p[2] * 4, p[1] * 4] }), M.carbon, { anchor: null });
+      add(dress(loft(rings), 'deep'), M.trim, { anchor: null });
       // a thin bright edge on the fences
       if (x > half - 0.01) {
         const r = rings[6][0];

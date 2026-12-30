@@ -113,7 +113,7 @@ export function paintMap(id) {
     );
     panel('tail', 1072, 1032, 968, 240, 1.84).at = [0, id === 'gt' ? 0.71 : 0.62, D.z0];
     // what stays clear of lamps and openings, metres from the panel's centre: [x0, y0, x1, y1]
-    panels.tail.free = id === 'gt' ? [-0.3, -0.03, 0.3, 0.13] : [-0.3, -0.1, 0.3, 0.1];
+    panels.tail.free = id === 'gt' ? [-0.3, -0.03, 0.3, 0.13] : [-0.278, -0.07, 0.278, 0.115];
     panel('wingBack', 1072, 1288, 968, 88, 1.84);
     panel('nose', 1072, 1392, 480, 136, 1.2).at = [0, id === 'gt' ? 0.33 : 0.36, D.z1];
     panel('plateL', 1568, 1392, 160, 84, 0.54, 1);

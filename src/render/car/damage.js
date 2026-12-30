@@ -77,9 +77,9 @@ const node1 = (H, i, j, k) => {
   if (stamp[n] !== now) node(H, n, X0 + i * CELL, Y0 + j * CELL, Z0 + k * CELL);
   return n * 3;
 };
-// crumple: two fixed ripples through the car, so neighbours crease together
-const ripple = (x, y, z) => Math.sin(x * 17.1 + z * 14.3 + y * 5.3) * Math.sin(y * 21.7 + z * 10.9 - x * 6.1),
-  ripple2 = (x, y, z) => Math.sin(x * 26.7 - y * 24.1 + z * 9.1);
+// crumple: two irregular, position-dependent folds, so neighbours crease together
+const ripple = (x, y, z) => Math.sin(x * (14.1 + x * 5.3) + z * 9.3 + y * 4.3) * Math.sin(y * 18.7 + z * (10.9 - z * 1.6) - x * 6.1),
+  ripple2 = (x, y, z) => Math.sin(x * (18.7 - z * 2.4) - y * (17.1 + x * 8.3) + z * 9.1) * (0.72 + 0.28 * Math.sin(7 * x + z * 4));
 // how far the point x, y, z is pushed; D[3] is the length of the move
 function push(H, x, y, z, n1, n2) {
   const u = lim((x - X0) / CELL, NX - 1.001),

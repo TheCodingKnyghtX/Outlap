@@ -10,7 +10,17 @@ const TAU = Math.PI * 2,
     // where the face sits at hub and rim (share of the half width, front and rear)
     gt: { rim: 0.735, n: 10, pair: [0.075, 0.115], w: [0.017, 0.0125], th: 0.026, face: [0.5, 0.86, 0.26, 0.86], hub: 0.07, bow: 0.02 },
     club: { rim: 0.735, n: 5, pair: [0.05, 0.27], w: [0.026, 0.017], th: 0.024, face: [0.72, 0.84, 0.62, 0.84], hub: 0.066, bow: 0.025 },
-    formula: { rim: 0.55, n: 7, pair: null, w: [0.05, 0.03], th: 0.011, face: [0.52, 0.84, 0.4, 0.84], hub: 0.055, bow: 0.012, twist: 0.22 },
+    formula: {
+      rim: 0.55,
+      n: 7,
+      pair: null,
+      w: [0.05, 0.03],
+      th: 0.011,
+      face: [0.52, 0.84, 0.4, 0.84],
+      hub: 0.055,
+      bow: 0.012,
+      twist: 0.22,
+    },
   };
 
 // a turned part about the x axis: prof is [[radius, x], ...] running so that the outside is on the left of the path
@@ -30,15 +40,16 @@ const lathe = (prof, n, { uv, deg = 32 } = {}) =>
 const ROWS = 640,
   STRIP = 128,
   TREAD = { soft: 0, medium: 0, hard: 0, inter: 1, wet: 2, road: 3 };
-export function tyreSheet() {
+export function tyreSheet(hi = true) {
   return canvasTex(
-    1024,
-    ROWS,
+    hi ? 1024 : 512,
+    hi ? ROWS : ROWS / 2,
     (g) => {
+      if (!hi) g.scale(0.5, 0.5);
       const grey = (v) => `rgb(${v},${v},${v})`;
       g.fillStyle = grey(40);
       g.fillRect(0, 0, 1024, ROWS);
-      // sidewall: row 0 is the shoulder, row 127 the rim. Fine ribs, a raised ring, maker and size
+      // sidewall: row 0 is the shoulder, row 127 the rim. Fine ribs, a raised ring, maker and construction
       for (const [y, h, v] of [[0, 10, 34], [14, 2, 58], [98, 2, 60], [104, 1.5, 52], [109, 1.5, 52], [114, 14, 30]]) { g.fillStyle = grey(v); g.fillRect(0, y, 1024, h); } // prettier-ignore
       g.textBaseline = 'middle';
       g.textAlign = 'center';
@@ -53,7 +64,7 @@ export function tyreSheet() {
       g.fill();
       g.fillStyle = grey(92);
       g.font = '700 15px Archivo, Arial';
-      g.fillText('RACE  R18  M', 260, 88);
+      g.fillText('NBR  RADIAL', 260, 88);
       // treads
       const strip = (k, draw) => {
         g.save();
@@ -134,7 +145,7 @@ export function tyreMat(sheet, band) {
 
 // ---- shapes ----
 const memo = new WeakMap(); // per car: buffers are never shared between cars, so one can be thrown away alone
-const segs = (level) => (level > 1 ? 48 : level > 0 ? 36 : 22);
+const segs = (level) => (level > 1 ? 40 : level > 0 ? 32 : 22);
 
 function tyre(r, w, rim, level) {
   const hw = w / 2,
@@ -152,7 +163,7 @@ function tyre(r, w, rim, level) {
     crown = [0.885, 0.72, 0.36, 0, -0.36, -0.72, -0.885].filter((_, i) => level > 0 || i % 3 === 0),
     top = 1 - 1 / ROWS,
     low = 1 - (STRIP - 1) / ROWS,
-    vw = (i) => mix(low, top, (wall[i][0] - rim) / H),
+    vw = (i) => mix(low, top, Math.max(0, (wall[i][0] - rim) / H)),
     outer = lathe(wall, n, { deg: 50, uv: (j, t) => [t * 2, vw(j)] }),
     inner = lathe(wall.map(([a, b]) => [a, -b]).reverse(), n, { deg: 50, uv: (j, t) => [-t * 2, vw(wall.length - 1 - j)] }), // prettier-ignore
     tread = lathe(
@@ -213,14 +224,13 @@ function rimParts(id, r, w, front, level) {
     nut5 = id === 'club';
   lip.push(
     lathe(
-      (nut5
+      nut5
         ? [[0.0005, f0 + 0.004], [0.03, f0 + 0.004], [0.034, f0 - 0.004], [h - 0.006, f0 - 0.004], [h, f0 - 0.012], [h, f0 - 0.04]]
-        : [[0.028, f0 - 0.016], [0.034, f0 - 0.014], [h - 0.01, f0 + 0.006], [h - 0.004, f0 + 0.006], [h + 0.001, f0 - 0.002], [h + 0.002, f0 - 0.04]]
-      ), // prettier-ignore
+        : [[0.028, f0 - 0.016], [0.034, f0 - 0.014], [h - 0.01, f0 + 0.006], [h - 0.004, f0 + 0.006], [h + 0.001, f0 - 0.002], [h + 0.002, f0 - 0.04]], // prettier-ignore
       level > 0 ? 24 : 12,
     ),
   );
-  const m = level > 1 ? 6 : level > 0 ? 4 : 2;
+  const m = level > 1 ? 4 : level > 0 ? 3 : 2;
   for (let k = 0; k < S.n; k++)
     for (const s of S.pair ? [1, -1] : [0]) {
       const rings = [];
@@ -333,29 +343,31 @@ function axle(spec, front, level, M) {
     ...q.bits.map(([g, look]) => ({ g: dress(g, look) })),
   ]);
   // the spokes as they look when they run together: how much of each radius they cover
-  const rows = 7,
-    n = segs(level),
-    pos = [],
-    C = [],
-    I = [];
-  for (let j = 0; j <= rows; j++)
-    for (let i = 0; i <= n; i++) {
-      const t = j / rows,
-        R = mix(q.hub, q.R1, t),
-        a = (i / n) * TAU,
-        cover = Math.min(1, (S.n * (S.pair ? 2 : 1) * mix(S.w[0], S.w[1], t) * 1.1) / (TAU * R));
-      pos.push(q.face(t) - 0.004, R * Math.cos(a), -R * Math.sin(a));
-      C.push(1, 1, 1, Math.min(0.94, cover ** 0.8 + 0.3 * smooth(0.85, 1, t) + 0.3 * smooth(0.15, 0, t)));
-      if (j < rows && i < n) {
-        const o = j * (n + 1) + i;
-        I.push(o, o + 1, o + n + 1, o + 1, o + n + 2, o + n + 1);
+  if (level > 0) {
+    const rows = 5,
+      n = segs(level),
+      pos = [],
+      C = [],
+      I = [];
+    for (let j = 0; j <= rows; j++)
+      for (let i = 0; i <= n; i++) {
+        const t = j / rows,
+          R = mix(q.hub, q.R1, t),
+          a = (i / n) * TAU,
+          cover = Math.min(1, (S.n * (S.pair ? 2 : 1) * mix(S.w[0], S.w[1], t) * 1.1) / (TAU * R));
+        pos.push(q.face(t) - 0.004, R * Math.cos(a), -R * Math.sin(a));
+        C.push(1, 1, 1, Math.min(0.94, cover ** 0.8 + 0.3 * smooth(0.85, 1, t) + 0.3 * smooth(0.15, 0, t)));
+        if (j < rows && i < n) {
+          const o = j * (n + 1) + i;
+          I.push(o, o + 1, o + n + 1, o + 1, o + n + 2, o + n + 1);
+        }
       }
-    }
-  A.blur = new THREE.BufferGeometry();
-  A.blur.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  A.blur.setAttribute('color', new THREE.Float32BufferAttribute(C, 4));
-  A.blur.setIndex(I);
-  A.blur.computeVertexNormals();
+    A.blur = new THREE.BufferGeometry();
+    A.blur.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    A.blur.setAttribute('color', new THREE.Float32BufferAttribute(C, 4));
+    A.blur.setIndex(I);
+    A.blur.computeVertexNormals();
+  }
   // ---- brakes: these stay on the car ----
   const D = spec.dims.open ? rim * 0.8 : rim * 0.76,
     flat = (g) => {
@@ -496,6 +508,7 @@ export function wheelMesh(r, w, spec, i, M, level = 2) {
     rm = put(A.rim, M.rim, spin, false);
   put(A.trim, M.trim, spin, false);
   const dm = new THREE.MeshStandardMaterial({
+      color: M.discMaps?.[0] ? 0xffffff : 0x87898c,
       map: M.discMaps?.[0] || null,
       emissiveMap: M.discMaps?.[1] || null,
       metalness: 0.65,
@@ -512,7 +525,13 @@ export function wheelMesh(r, w, spec, i, M, level = 2) {
   // spokes in motion, only built where it can be seen
   let blur = null;
   if (level > 0 && M.rim.isMeshStandardMaterial) {
-    const bm = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, metalness: 0.6, roughness: 0.45 });
+    const bm = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      metalness: 0.6,
+      roughness: 0.45,
+    });
     blur = put(A.blur, bm, spin, false);
     blur.visible = false;
   }

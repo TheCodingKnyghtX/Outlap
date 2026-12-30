@@ -124,9 +124,9 @@ export function buildCar(spec, opt = {}) {
     helmet: P({ color: L.b }),
     visor: new THREE.MeshStandardMaterial({ color: '#0b0d0f', roughness: 0.05, metalness: 0.6 }),
   };
-  const rubber = ghost ? null : tyreSheet();
+  const rubber = ghost ? null : tyreSheet(hi);
   M.tyre = ghost ? new THREE.MeshStandardMaterial({ color: '#191a1b' }) : tyreMat(rubber, M.band);
-  const discs = ghost ? [] : discMaps();
+  const discs = ghost || !hi ? [] : discMaps();
   Object.defineProperty(M, 'discMaps', { value: discs }); // not a material: kept out of loops over M
   const out = {
     root,

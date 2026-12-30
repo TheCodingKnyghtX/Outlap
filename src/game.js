@@ -353,10 +353,8 @@ export class Game {
       );
       const st = f ? Math.atan(t / (1 - (sg * k * t * spec.trackF) / 2 / Lw)) : 0;
       w.rotation.set(0, st + (s ? s.bend || 0 : 0), -sg * ((f ? spec.align.camF : spec.align.camR) + (s ? s.camD || 0 : 0)), 'YZX');
-      if (s) {
-        w.userData.spin.rotation.x = s.ang;
-        w.userData.speed?.(s.om);
-      }
+      if (s) w.userData.spin.rotation.x = s.ang;
+      w.userData.speed?.(s?.om ?? 0);
     }
   }
   // ---- frame --------------------------------------------------------------------
