@@ -13,8 +13,8 @@ const C = await import(BUNDLE);
 const scene = (await import(pathToFileURL(path.resolve(process.argv[2])))).default, out = process.argv[3] || '/tmp/preview.png';
 const [W, H] = scene.size || [1100, 620], SS = 2, w = W * SS, h = H * SS;
 // flat colours for the paint charts, close enough to judge shape
-const SWN = 'base a b black dark pale glove boot sole visor steel red yellow orange green grey hose white skin hair lampR lampA lampG tape'.split(' ');
-const FL = { base: '#123c4e', a: '#f2c11d', b: '#eef0ea', black: '#101417', dark: '#232b31', pale: '#dcd9cf', glove: '#1b2126', boot: '#15191c', sole: '#b9b6ab', visor: '#10151b', steel: '#b4babd', red: '#c12a1d', yellow: '#f2c11d', orange: '#e0691c', green: '#1f8a4c', grey: '#6d777d', hose: '#1d2226', white: '#eef0ea', skin: '#b98262', hair: '#2c211b', lampR: '#ff2a1a', lampA: '#ffa21a', lampG: '#33ff7a', tape: '#c4c9cc' };
+const SWN = 'base a b black dark pale glove boot sole visor steel red yellow orange green grey hose white rim tyre lampR lampA lampG tape'.split(' ');
+const FL = { base: '#123c4e', a: '#f2c11d', b: '#eef0ea', black: '#101417', dark: '#232b31', pale: '#dcd9cf', glove: '#1b2126', boot: '#15191c', sole: '#b9b6ab', visor: '#10151b', steel: '#b4babd', red: '#c12a1d', yellow: '#f2c11d', orange: '#e0691c', green: '#1f8a4c', grey: '#6d777d', hose: '#1d2226', white: '#eef0ea', rim: '#6a7076', tyre: '#191a1b', lampR: '#ff2a1a', lampA: '#ffa21a', lampG: '#33ff7a', tape: '#c4c9cc' };
 const rgb = (s) => [1, 3, 5].map((i) => (parseInt(s.slice(i, i + 2), 16) / 255) ** 2.2);
 const pick = (u, v) => {
   const x = u * 1024, y = (1 - v) * 1024;

@@ -36,19 +36,19 @@ const TEAM = {
   gt: {
     tyres: 9,
     roles: [gunner([0, 1], A), gunner([2, 3], Cc), ...[0, 1, 2, 3].map((i) => ({ job: 'wheel', c: [i], pads: true, ...[Bb, A, Cc, Bb][i] })), fueller, { job: 'ext', head: 'open', scale: 0.98 }, chief],
-    corner: [{ t0: 0.55, dur: 2.75 }, { t0: 4.0, dur: 2.75 }, { t0: 0.65, dur: 2.75 }, { t0: 4.0, dur: 2.75 }],
+    corner: [{ t0: 0.35, dur: 2.55 }, { t0: 4.65, dur: 2.5 }, { t0: 0.42, dur: 2.55 }, { t0: 4.7, dur: 2.5 }],
     at: { lo0: 0.06, lo1: 0.18, off0: 0.2, off1: 0.29, as1: 0.48, in0: 0.58, in1: 0.7, on1: 0.79, ga: 0.83, ti0: 0.87, ti1: 0.99 },
     lift: [0.085, 0.085],
-    raise: 0.35,
+    raise: 0.3,
     drop: 7.5,
   },
   club: {
     tyres: 14,
     roles: [{ job: 'both', c: [0, 1], pads: true, ...Bb }, { job: 'both', c: [2, 3], pads: true, ...A }, { job: 'jackS', ...Cc }, fueller, chief],
-    corner: [{ t0: 0.3, dur: 4.1 }, { t0: 6.35, dur: 4.15 }, { t0: 0.4, dur: 4.1 }, { t0: 6.35, dur: 4.15 }],
+    corner: [{ t0: 0.3, dur: 4.1 }, { t0: 6.75, dur: 4.1 }, { t0: 0.4, dur: 4.1 }, { t0: 6.75, dur: 4.1 }],
     at: { lo0: 0.05, lo1: 0.17, off0: 0.27, off1: 0.35, as1: 0.48, in0: 0.57, in1: 0.67, on1: 0.75, ga: 0.86, ti0: 0.89, ti1: 0.99 },
     lift: [0.095, 0.095],
-    pump: [0.45, 5.95], // first stroke on either side
+    pump: [0.45, 6.55], // first stroke on either side
     down: 4.5,
     raise: 0.4,
     drop: 11.2,
@@ -89,7 +89,7 @@ export class PitCrew {
   }
   // new paint or a different car: repaint the suits, and change the team if the car needs another one
   dress(livery, spec, number) {
-    this.kit.dress(livery, number || '27');
+    this.kit.dress(livery, number || '27', spec || this.spec);
     if (!spec || (this.cast && spec.id === this.spec.id)) return;
     this.model = null;
     this.spec = spec;
@@ -392,7 +392,7 @@ export class PitCrew {
       b = dx * m.s + dz * m.c,
       e = ex * m.c - ez * m.s,
       f = ex * m.s + ez * m.c,
-      end = (f + b * 0.4 > 0 ? D.front : -D.rear) + (f + b * 0.4 > 0 ? 0.75 : -0.7),
+      end = (f + b * 0.4 > 0 ? D.front : -D.rear) + (f + b * 0.4 > 0 ? 0.55 : -0.6),
       w = D.wid / 2 + 0.55;
     p.flow = false;
     if (a * e < 0 && Math.abs(a) > 0.35 && Math.abs(e) > 0.35 && (this.stage === 'work' || this.stage === 'go')) {
@@ -482,7 +482,7 @@ export class PitCrew {
       two = r.c.length > 1;
     let i = r.c[0],
       u = this.share(i, t, hasT);
-    if (two && u > 1.03) {
+    if (two && u > 1.0) {
       i = r.c[1];
       u = this.share(i, t, hasT);
     }
@@ -505,8 +505,9 @@ export class PitCrew {
     const back = call ? 1 : u < q.lo0 ? 1 - ease(u, -0.03, q.lo0) : u < q.lo1 ? 0 : u < q.ga ? ease(u, q.lo1, q.lo1 + 0.06) * (1 - ease(u, q.ga - 0.07, q.ga)) : 1 - ease(u, q.ga - 0.07, q.ga),
       after = u > q.ti1 ? ease(u, q.ti1, q.ti1 + 0.03) : 0,
       hit = (u > q.lo0 && u < q.lo1) || (u > q.ti0 && u < q.ti1);
-    this.stand(p, h, K.GUN.ahead + 0.36 + (call ? 0.25 : 0.03), -0.12 * h.dz, 0, 4.6);
+    this.stand(p, h, K.GUN.ahead + 0.36 + (call ? 0.25 : 0.03), -0.12 * h.dz, 0, 5.8);
     p.goal = p.far < 0.7 ? POSE.kneel : POSE.ready;
+    p.on = hit ? i : -1; // the nut being worked on, for the test
     if (p.far < 0.9) this.aim(p, k, h, Math.max(back, after), hit);
     else p.free(-1);
     if (hasT) {
@@ -885,7 +886,7 @@ export class PitCrew {
       p.goal = POSE.fuel;
       this.coupling(p, x, y, z, gx, gy, gz);
     } else {
-      p.goal = POSE.ready;
+      p.goal = this.stage === 'work' && clock < t0 - 3 ? POSE.stand : POSE.ready;
       const fx = Math.sin(p.yaw),
         fz = Math.cos(p.yaw);
       this.coupling(p, p.x + fx * 0.36 - fz * 0.12, 0.86 * p.s, p.z + fz * 0.36 + fx * 0.12, fx * 0.9, -0.43, fz * 0.9);
@@ -943,7 +944,7 @@ export class PitCrew {
       dist = call ? this.P.dist : 0,
       out = call ? (dist < 60 && dist > -2.5 ? 1 : 0) : 1,
       x = sd * 1.5,
-      z = D.front + (this.spec.id === 'formula' ? 0.5 : 0.95) + (call ? 0.2 : 0);
+      z = D.front + (this.spec.id === 'formula' ? 0.5 : 1.3) + (call ? 0.2 : 0);
     this.gaze(p);
     p.goal = POSE.board;
     this.walk(p, this.X(x, z), this.Z(x, z), this.mark.yaw + Math.PI + sd * 0.35, 3);
@@ -967,7 +968,7 @@ export class PitCrew {
     this.brd += clamp(out - this.brd, -dt * 3.4, dt * 2.6);
     this.trn = this.trn + clamp(turn - this.trn, -dt * 5, dt * 5);
     const e = smooth(0, 1, this.brd),
-      a = mix(0.1, HALF, e), // from upright
+      a = mix(0.1, HALF - 0.1, e), // from upright
       fx = Math.sin(p.yaw),
       fz = Math.cos(p.yaw),
       lx = fz * sd, // from the chief towards the middle of the car
@@ -997,7 +998,7 @@ export class PitCrew {
       c = Math.cos(this.trn * Math.PI),
       s = Math.sin(this.trn * Math.PI),
       gx = p.x + fx * mix(0.3, 0.4, e) + lx * 0.16,
-      gy = mix(1.02, 1.16, e) * p.s,
+      gy = mix(1.02, 1.3, e) * p.s,
       gz = p.z + fz * mix(0.3, 0.4, e) + lz * 0.16;
     M[o] = X0 * c + Y0 * s;
     M[o + 1] = X1 * c + Y1 * s;
@@ -1129,7 +1130,10 @@ export class PitCrew {
           ex = this.sd * 3.7,
           ez = -3.4;
         // leaves the nozzle straight, then falls to the ground
-        cast.drape('fuel', x, y, z, ex, 0.75, ez, x + M[o + 3] * 0.7 + (ex - x) * 0.3, -0.45, z + M[o + 5] * 0.7 + (ez - z) * 0.3);
+        // and lies there; from the far side it goes round behind the car
+        const w = Math.abs(ex - x),
+          round = x * this.sd < 0 ? 1 : 0;
+        cast.drape('fuel', x, y, z, ex, 0.75, ez, round ? x - this.sd * 2.4 : x + M[o + 3] * 0.7 + (ex - x) * 0.3, -0.1 - w * 0.17 - round * 0.8, mix(z + M[o + 5] * 0.7 + (ez - z) * 0.3, -5.4, round));
       }
       if (r.job === 'ext') {
         p.handFrame(0, M, cast.at('ext'));

@@ -117,21 +117,45 @@ export function trolleyLever(clay, b) {
 }
 
 // A loose wheel, baked from the car's own so the two always match. Axle along X, outside face at +X.
+const LOOK = {
+    tyre: ['tyre', [0.88, 0, 0, 0]],
+    rim: ['rim', [0.32, 0.85, 0, 0]],
+    rimIn: ['black', [0.6, 0.5, 0, 0]],
+    nut: ['red', [0.35, 0.6, 0, 0]],
+    band: ['white', [0.7, 0, 0, 0]],
+  },
+  names = new Proxy({}, { get: (t, k) => (t[k] ||= Object.assign(new THREE.MeshBasicMaterial(), { name: String(k) })) });
 export function wheel(clay, b, spec, front, level, fresh) {
   const r = front ? spec.wheel.rF : spec.wheel.rR,
     w = front ? spec.wheel.wF : spec.wheel.wR,
-    parts = Wheels.wheelParts?.(spec, front, level) || plain(r, w, spec, level),
-    look = {
-      tyre: ['black', [0.86, 0, 0, 0]],
-      rim: ['grey', [0.38, 0.75, 0, 0]],
-      nut: ['red', [0.4, 0.4, 0, 0]],
-      band: ['white', [0.7, 0, 0, 0]],
+    put = (k, g) => {
+      clay.tag = k === 'band' ? (fresh ? TAG.bandNew : TAG.bandOld) : 255;
+      const [c, s] = LOOK[k] || LOOK.rim;
+      clay.solid(g, b, swatch(c), s);
     };
-  for (const k in parts) {
-    if (!parts[k]) continue;
-    clay.tag = k === 'band' ? (fresh ? TAG.bandNew : TAG.bandOld) : 255;
-    const [c, s] = look[k] || look.rim;
-    clay.solid(parts[k], b, swatch(c), s);
+  if (level > 0) {
+    const m = Wheels.wheelMesh(r, w, spec, front ? 0 : 2, names),
+      spin = m.userData.spin;
+    m.updateMatrixWorld(true);
+    m.traverse((o) => {
+      if (!o.isMesh) return;
+      let q = o;
+      while (q && q !== spin) q = q.parent;
+      if (!q) return o.geometry.dispose();
+      const g = o.geometry.applyMatrix4(o.matrixWorld),
+        k = o.material.name;
+      // of the barrel one sees the inside
+      if (k === 'rimIn') {
+        const n = g.attributes.normal.array,
+          ix = g.index?.array;
+        for (let i = 0; i < n.length; i++) n[i] = -n[i];
+        if (ix) for (let i = 0; i < ix.length; i += 3) [ix[i], ix[i + 1]] = [ix[i + 1], ix[i]];
+      }
+      put(k, g);
+    });
+  } else {
+    const parts = plain(r, w, spec, level);
+    for (const k in parts) put(k, parts[k]);
   }
   clay.tag = 255;
 }

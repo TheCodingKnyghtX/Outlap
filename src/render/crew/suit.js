@@ -25,7 +25,7 @@ CH.bib.u = (t) => {
     f = clamp(0.5 - (t - (back ? -1 : 1) * TAU * 0.25) / 1.9, 0, 1);
   return (748 + (back ? 138 : 0) + 1 + f * 136) / S;
 };
-const SW = 'base a b black dark pale glove boot sole visor steel red yellow orange green grey hose white skin hair lampR lampA lampG tape'.split(' ');
+const SW = 'base a b black dark pale glove boot sole visor steel red yellow orange green grey hose white rim tyre lampR lampA lampG tape'.split(' ');
 export const swatch = (n) => {
   const i = SW.indexOf(n);
   return [(748 + ((i % 12) + 0.5) * 23) / S, 1 - (836 + (Math.floor(i / 12) + 0.5) * 24) / S];
@@ -43,7 +43,7 @@ const blend = (a, b, t) => {
 const luma = (h) => rgb(h).reduce((s, v, i) => s + (v / 255) * [0.3, 0.59, 0.11][i], 0);
 
 // draws the whole sheet for one livery
-export function paintSuit(g, W, L, number = '27') {
+export function paintSuit(g, W, L, number = '27', spec) {
   const suit = L.suit || L,
     { base, a, b } = { base: L.base, a: L.a, b: L.b, ...suit },
     pale = luma(base) > 0.55,
@@ -291,7 +291,7 @@ export function paintSuit(g, W, L, number = '27') {
   }
   const flat = {
     base, a, b, glove, black: '#101417', dark: '#232b31', pale: '#dcd9cf', boot: '#15191c', sole: '#8e8c84', visor: '#10151b', steel: '#b4babd', red: '#c12a1d',
-    yellow: '#f2c11d', orange: '#e0691c', green: '#1f8a4c', grey: '#6d777d', hose: '#1d2226', white: '#eef0ea', skin: '#b98262', hair: '#2c211b',
+    yellow: '#f2c11d', orange: '#e0691c', green: '#1f8a4c', grey: '#6d777d', hose: '#1d2226', white: '#eef0ea', rim: spec?.id === 'club' ? '#c7ccd0' : '#4a5056', tyre: '#191a1b',
     lampR: '#ff2a1a', lampA: '#ffa21a', lampG: '#33ff7a', tape: '#c4c9cc',
   }; // prettier-ignore
   SW.forEach((n, i) => {
@@ -395,9 +395,9 @@ export class SuitKit {
         ); // prettier-ignore
     };
   }
-  dress(livery, number) {
+  dress(livery, number, spec) {
     const c = this.tex.canvas;
-    paintSuit(this.tex.ctx, c.width, livery, number);
+    paintSuit(this.tex.ctx, c.width, livery, number, spec);
     this.tex.needsUpdate = true;
   }
   dispose() {

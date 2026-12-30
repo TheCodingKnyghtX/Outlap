@@ -70,6 +70,7 @@ export class Clay {
     this.base = 0; // first bone of the person or thing being added
     this.tag = 255; // see TAG in suit.js: parts whose colour or glow changes while the game runs
     this.G = [];
+    this.thin = false; // phones: half the rings, fewer sides
   }
   get count() {
     return this.P.length / 3;
@@ -118,7 +119,11 @@ export class Clay {
   // o: n segments, mid the angle shown at the middle of the chart, ch a paint chart from suit.js or uv a flat colour,
   //   from and to limit the angle for shells that are open, fold(ringIndex, t) swells the radius, w1 the fold texture scale
   tube(rings, o) {
-    const n = o.n,
+    if (this.thin) {
+      const last = rings.length - 1;
+      rings = rings.filter((r, i) => i === 0 || i === last || r.hard || r.uv || rings[i - 1].hard || (last > 2 && i % 2 === 0));
+    }
+    const n = this.thin ? Math.max(4, Math.round(o.n * 0.72)) : o.n,
       open = o.from !== undefined,
       t0 = open ? o.from : o.mid - Math.PI,
       t1 = open ? o.to : o.mid + Math.PI,
@@ -265,6 +270,7 @@ const XA = [1, 0, 0],
 // who: { girth, belly, head: 'full' | 'open', pads, tabard, apron, radio }
 export function person(clay, base, who, level) {
   clay.base = base;
+  clay.thin = level < 1;
   const g = who.girth || 1,
     hi = level > 1,
     lo = level < 1,
@@ -322,7 +328,7 @@ export function person(clay, base, who, level) {
       { n: lo ? 7 : 10, mid: 0, uv: sw(who.head === 'open' ? 'pale' : 'black'), k: SURF.cloth },
     );
     // belt and buckle
-    const be = (y, d, o = {}) => ({ ...R(y, 0.15, 0.103, 0.102), ...o, rx: (0.15 * (1 + (who.belly || 0) * 0.5) + d) * g, rf: (0.103 * (1 + (who.belly || 0)) + d) * g, rb: (0.102 + d) * g });
+    const be = (y, d0, o = {}, d = d0 + (lo ? 0.012 : 0)) => ({ ...R(y, 0.15, 0.103, 0.102), ...o, rx: (0.15 * (1 + (who.belly || 0) * 0.5) + d) * g, rf: (0.103 * (1 + (who.belly || 0)) + d) * g, rb: (0.102 + d) * g });
     clay.tube([be(1.041, 0, { ao: 0.6 }), be(1.043, 0.007, { hard: 1 }), be(1.082, 0.007, { hard: 1 }), be(1.084, 0, { ao: 0.6 })], {
       n: lo ? 10 : hi ? 22 : 16, mid: 0, uv: sw('black'), k: SURF.boot,
     }); // prettier-ignore
@@ -366,6 +372,7 @@ export function person(clay, base, who, level) {
     leg(clay, s, kl, who, level, g, seg);
   }
   head(clay, who, level);
+  clay.thin = false;
 }
 
 function arm(clay, s, ko, who, level, g, seg) {
@@ -409,7 +416,7 @@ function arm(clay, s, ko, who, level, g, seg) {
     R(0.512, 0.05, 0.054, { hard: 1 }),
     R(0.514, 0.034, 0.04, { ao: 0.4 }),
   ];
-  clay.tube(lo ? L.filter((_, i) => i % 2 === 0 || i > 11) : L, {
+  clay.tube(L, {
     n: seg, mid: out, ch: CH.arm, k: SURF.cloth, u1: 2, dv: s * 0.3,
     fold: (i, t) => (lo ? 0 : (i > 5 && i < 11 ? 0.05 : i > 10 ? 0.045 : 0.014) * Math.sin(t * 3 + i * 1.9 + s)),
   }); // prettier-ignore
@@ -504,7 +511,7 @@ function leg(clay, s, kl, who, level, g, seg) {
     R(0.125, 0.069, 0.077, 0.073, { hard: 1 }),
     R(0.124, 0.045, 0.05, 0.05, { ao: 0.35 }),
   ];
-  clay.tube(lo ? L.filter((_, i) => i % 2 === 0 || i === 13) : L, {
+  clay.tube(L, {
     n: seg, mid: out, ch: CH.leg, k: SURF.cloth, u1: 2, dv: s * 0.4,
     // creases behind the knee and a trouser that stacks on the boot
     fold: (i, t) => (lo ? 0 : (i > 5 && i < 9 ? 0.035 : i > 10 ? 0.05 : 0.014) * Math.sin(t * 3 + i * 2.3 + s * 0.7)),
@@ -583,6 +590,7 @@ function head(clay, who, level) {
     // visor with a rubber lip, standing a little proud of the shell
     const V = (y, d, k) => {
         const f = clamp((y + 0.05) / 0.1, 0, 1);
+        if (lo) d += 0.005;
         return H(y, mix(0.125, 0.126, f) + d, mix(0.162, 0.142, f) + d, 0.15, { k });
       },
       a = 1.22;

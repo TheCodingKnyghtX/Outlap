@@ -238,13 +238,13 @@ export class Person {
     const dx = this.tx - this.x,
       dz = this.tz - this.z,
       far = Math.hypot(dx, dz),
-      want = far < 0.015 ? 0 : this.flow ? this.pace : Math.min(this.pace, Math.sqrt(10 * far)),
+      want = far < 0.015 ? 0 : this.flow ? this.pace : Math.min(this.pace, Math.sqrt(14 * far)),
       wx = far > 0 ? (dx / far) * want : 0,
       wz = far > 0 ? (dz / far) * want : 0,
       ex = wx - this.vx,
       ez = wz - this.vz,
       el = Math.hypot(ex, ez),
-      k = el > 0 ? Math.min(1, (dt * 9) / el) : 0,
+      k = el > 0 ? Math.min(1, (dt * 13) / el) : 0,
       ox = this.vx,
       oz = this.vz;
     this.vx += ex * k;

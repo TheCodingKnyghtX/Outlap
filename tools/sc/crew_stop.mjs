@@ -1,4 +1,4 @@
-// A pit stop from arrival to release on a real circuit: chase camera, cockpit and close up. CAR=gt|formula|club in the scenario name's list below
+// A pit stop from arrival to release on a real circuit: chase camera, cockpit and close up
 const V = {
   chase: [[0, 1.75, -6.0], [0, 0.85, 3], 62, 'car'],
   eye: { gt: [[0.36, 1.0, -0.3], [0.3, 0.93, 3], 64, 'car'], formula: [[0, 0.93, -0.05], [0, 0.8, 3], 66, 'car'], club: [[-0.36, 1.05, -0.2], [-0.3, 0.95, 3], 64, 'car'] },
@@ -14,4 +14,8 @@ export const run = (car, track, tod, fuel, list) => async (p, shot) => {
     await shot(`${w}${n}_${v}`);
   }
 };
-export default { page: 'studio', size: [900, 500], run: run('formula', 'kestrel', 'midday', 0, [['in', 22, 'chase'], ['svc', 0.75, 'chase'], ['svc', 1.2, 'out'], ['out', 0.4, 'chase']]) };
+// which stop: edit here, or import run from another scenario
+export default { page: 'studio', size: [900, 500], run: async (p, shot) => {
+  const sh = (c) => (n) => shot(c + '_' + n);
+  await run('club', 'marrow', 'evening', 4, [['in', 25, 'chase'], ['svc', 1.9, 'out'], ['svc', 1.8, 'gar'], ['svc', 7.9, 'chase'], ['svc', 15.5, 'gar']])(p, sh('club'));
+} };
