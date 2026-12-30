@@ -385,12 +385,24 @@ export function buildQuay(ctx, kitFor, rockMat, sea) {
         );
     },
     nets(k) {
-      for (const x of [-2.2, 0, 2.2]) k.box(x - 0.06, x + 0.06, 0, 2.3, -0.06, 0.06, '#7a5a3c', 'b');
-      k.box(-2.3, 2.3, 2.2, 2.32, -0.07, 0.07, '#7a5a3c', '');
-      for (const f of [0, 1])
-        k.within(0, 0, 0, f * Math.PI, () =>
-          k.pic(EXTRA.net, -2.1, 2.1, 0.25, 2.2, 0.1, ['#ffffff', '#d9b48a', '#a9c4b4'][Math.floor(R() * 3)]),
-        );
+      // nets hung up to dry: three poles, the net in deep swags between them, corks along the upper edge
+      const col = ['#ffffff', '#ffd2a0', '#cfe2ff'][Math.floor(R() * 3)],
+        n = 6,
+        H = 2.05;
+      for (const x of [-2.4, 0, 2.4]) k.box(x - 0.05, x + 0.05, 0, H + 0.16, -0.05, 0.05, '#8a6a46', 'b');
+      for (const c of [-1.2, 1.2])
+        for (let j = 0; j < n; j++) {
+          const at = (u, low) => {
+              const w = 1 - Math.abs(2 * u - 1) ** 2.2;
+              return [c - 1.2 + 2.4 * u, low ? 0.5 + 0.75 * (1 - w) - 0.12 * Math.sin(u * 19) : H - 0.42 * w, 0.14 * Math.sin(u * 15 + (low ? 1 : 0))];
+            },
+            [a, b] = [j / n, (j + 1) / n],
+            [p, q, r, s] = [at(a, 1), at(b, 1), at(b, 0), at(a, 0)],
+            sh = j % 2 ? 0.8 : 1.06;
+          k.pleat(EXTRA.net, a, b, p, q, r, s, col, sh * 0.72, sh);
+          k.pleat(EXTRA.net, b, a, q, p, s, r, col, sh * 0.72, sh);
+          k.box(s[0] - 0.07, s[0] + 0.07, s[1] - 0.07, s[1] + 0.07, s[2] - 0.08, s[2] + 0.08, '#d9843a', '');
+        }
     },
     rope(k) {
       for (const [x, r] of [

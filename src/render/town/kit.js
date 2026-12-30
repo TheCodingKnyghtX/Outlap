@@ -200,6 +200,12 @@ export class Kit {
   pic(p, x0, x1, y0, y1, z, col = WHITE, s = 1) {
     this.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], p[0], [p[1], p[2], p[3], p[2], p[3], p[4], p[1], p[4]], col, s);
   }
+  // an upright strip of a picture, from u0 to u1 of its width, on any four corners: hung cloth and nets
+  pleat(p, u0, u1, a, b, c, d, col, s0 = 1, s1 = s0) {
+    const x = p[1] + (p[3] - p[1]) * u0,
+      y = p[1] + (p[3] - p[1]) * u1;
+    this.quad(a, b, c, d, p[0], [x, p[2], y, p[2], y, p[4], x, p[4]], col, s0, s1);
+  }
   // sloped or odd surface, tiled in metres along a-b and a-d
   slab(a, b, c, d, layer, col, s0 = 1, s1 = s0) {
     const r = 1 / REP[layer],

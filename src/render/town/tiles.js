@@ -827,8 +827,8 @@ function paint(size, use) {
     }
     box(0, 372, 512, 7, '#b9b5a8', 0);
     // nets hung up, and planked topsides
-    box(0, 384, 256, 128, '#3f5a52', 0);
-    g.strokeStyle = 'rgba(214,150,80,.8)';
+    box(0, 384, 256, 128, '#56756b', 0);
+    g.strokeStyle = 'rgba(222,205,170,.7)';
     g.lineWidth = 2;
     for (let i = -8; i < 24; i++) {
       g.beginPath();
