@@ -351,7 +351,8 @@ function trailPuff(fx, K, k, lf, spread, up, vx, vy, vz, open, gy, amount, size)
   );
 }
 
-export function emitSparks(G, x, y, z, n, up, vel) {
+// gy: the ground they bounce on, if that is not where they start
+export function emitSparks(G, x, y, z, n, up, vel, gy = y) {
   const v = vel || (G.car ? G.car.vel : [0, 0, 0]),
     fx = G.fx,
     m = Math.ceil(n * [0.4, 0.8, 1.2, 1.6][fx.level]);
@@ -371,7 +372,7 @@ export function emitSparks(G, x, y, z, n, up, vel) {
       hot,
       hot * 0.62,
       hot * 0.26,
-      y,
+      gy,
     );
   }
 }
@@ -689,6 +690,46 @@ export function emitEffects(G, dt, W, vel, c) {
       );
     }
   } else fx.stop(20);
+  scrape(G, dt, vel, sp, c.scr);
+}
+
+// the floor on the road or the body along a wall: a steady stream of sparks, and dust off anything but steel.
+// s: { x, y, z, nx, nz, wall }, wall 9 is the road
+function scrape(G, dt, vel, sp, s) {
+  const fx = G.fx;
+  if (!s || sp < 7) return fx.stop(21);
+  const road = s.wall === 9,
+    rubber = s.wall === 1,
+    k = clamp(sp / 35, 0.2, 1.4),
+    n = (road ? (sp > 18 ? 110 : 0) : s.wall === 0 ? 170 : rubber ? 0 : 70) * k * dt + r();
+  const gy = road ? s.y : G.model.root.position.y - G.spec.h;
+  if (n >= 1) emitSparks(G, s.x, s.y + 0.02, s.z, Math.floor(n), road ? 0.4 : 0.75, vel, gy);
+  if (road || s.wall === 0) return fx.stop(21);
+  const C = (fx.scr ||= [0, 0, 0]);
+  C[0] = s.x;
+  C[1] = s.y;
+  C[2] = s.z;
+  const m = fx.lay(21, C, dt, 0.7 + sp * 0.012, 0);
+  for (let i = 0; i < m; i++) {
+    const o = i * 5,
+      out = 0.6 + r() * 1.6;
+    fx.puff(
+      rubber ? grime : wall,
+      fx.q[o] + s.nx * 0.1,
+      fx.q[o + 1] + rs() * 0.2,
+      fx.q[o + 2] + s.nz * 0.1,
+      vel[0] * 0.3 + s.nx * out,
+      0.3 + r() * 0.7,
+      vel[2] * 0.3 + s.nz * out,
+      gy,
+      (rubber ? 0.4 : 0.6) * (0.4 + r() * 0.6) * k,
+      0.75,
+      fx.q[o + 3],
+      s.nx * 0.5,
+      r() - 0.35,
+      s.nz * 0.5,
+    );
+  }
 }
 
 // the car hits something: dust off the wall, crumbs of it and of the car. e: the impact event, vel: the car's velocity.
@@ -700,7 +741,7 @@ export function emitImpact(G, e, vel) {
     rubber = e.wall === 1,
     gy = G.model.root.position.y - G.spec.h;
   fx.puffs.ex = fx.puffs.ez = 0;
-  if (!rubber) emitSparks(G, e.x, e.y, e.z, 3 + p * (metal ? 60 : 34), 0.7 + p * 0.6, vel);
+  if (!rubber) emitSparks(G, e.x, e.y, e.z, 3 + p * (metal ? 60 : 34), 0.7 + p * 0.6, vel, gy);
   if (e.g < 2) return;
   const n = Math.ceil((metal ? 14 : rubber ? 22 : 34) * p * (fx.level ? 1 : 0.4)),
     tx = -e.nz,

@@ -5,7 +5,7 @@ import { Post, makeRenderer } from './render/post.js';
 import { buildWorld } from './render/world.js';
 import { buildCar, deformCar, LIVERIES } from './render/carmesh.js';
 import { Skids, Rain, Debris, LineRibbon } from './render/effects.js';
-import { Particles, emitEffects, emitSparks, emitPop, emitImpact } from './render/particles.js';
+import { Particles, emitEffects, emitPop, emitImpact } from './render/particles.js';
 import { PitCrew } from './render/crew.js';
 import { drawDash } from './render/car/cockpit.js';
 import { buildTrack, groundHeight, SURF } from './sim/track.js';
@@ -477,7 +477,6 @@ export class Game {
       this.applyWeather(false);
     }
     for (const e of S.events.splice(0)) this.onEvent(e);
-    if (spark && c.speed > 18) emitSparks(this, spark.x, spark.y + 0.02, spark.z, 3, 0.35);
     // draw the car
     const m = this.model,
       q = c.q;
@@ -955,7 +954,6 @@ export class Game {
       } else this.onEvent(e, e.v, false);
     }
     emitEffects(this, ds, c.wheels, c.vel, c);
-    if (c.scr?.wall === 9 && c.speed > 18) emitSparks(this, c.scr.x, c.scr.y + 0.02, c.scr.z, 3, 0.35);
     drawDash(this, c.gear, c.fwdSpeed, c.rpm, P.timer);
     this.crew.g.visible = true;
     this.crew.update(ds, P.pit, c, m);
