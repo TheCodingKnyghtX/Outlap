@@ -11,8 +11,16 @@ const memo = new Map(); // saved lap -> its curves
 function curves(g) {
   let c = memo.get(g);
   if (c) return c;
-  const A = unpackGhost(g).a,
-    n = g.n - 1,
+  // An old record may have a time but no usable samples. Even ordinary paint draws through this path.
+  if (!Number.isFinite(g.time) || g.time <= 0 || !Number.isFinite(g.hz) || g.hz <= 0 || !Number.isInteger(g.n) || g.n < 5) return null;
+  let A;
+  try {
+    A = unpackGhost(g).a;
+  } catch {
+    return null;
+  }
+  if (A.length !== g.n * 9) return null;
+  const n = g.n - 1,
     v = [],
     thr = [],
     brk = [],
@@ -43,15 +51,18 @@ function curves(g) {
 export function lapData(car) {
   const here = driver.track(),
     tracks = [here, ...Object.keys(TRACKS).filter((t) => t !== here)];
-  let g = null,
+  let g = REFS[`${here}.${car}`],
     track = here;
-  for (const w of ['dry', 'wet'])
-    for (const t of tracks)
-      if (!g) {
-        g = driver.record(`${t}.${car}.${w}`);
-        if (g) track = t;
+  // A wet best here belongs on the car ahead of a dry best at another circuit.
+  find: for (const t of tracks)
+    for (const w of ['dry', 'wet']) {
+      const saved = driver.record(`${t}.${car}.${w}`);
+      if (saved && curves(saved)) {
+        g = saved;
+        track = t;
+        break find;
       }
-  g ||= REFS[`${here}.${car}`];
+    }
   const s = CARS[car];
   return {
     ...curves(g),

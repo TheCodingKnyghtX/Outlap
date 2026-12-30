@@ -58,9 +58,9 @@ export class Glow {
   // at once: the car is going to the track
   end() {
     if (this.t < 0) return;
-    this.t = -1;
     this.change?.();
     this.change = null;
+    this.t = -1;
     this.draw();
   }
   tick(dt) {
@@ -85,8 +85,7 @@ export class Glow {
         const d = edge - u; // over 0: still covered
         return clamp(d > 0 ? f * (0.62 + 0.38 * Math.exp(-d * 9)) : f * Math.exp(d * 26), 0, 1);
       },
-      col = (v) => `rgb(${Math.round(255 * v)},${Math.round(244 * v)},${Math.round(222 * v)})`,
-      z = [map.inverse(1, 8).z, map.inverse(map.w - 1, 8).z];
+      col = (v) => `rgb(${Math.round(255 * v)},${Math.round(244 * v)},${Math.round(222 * v)})`;
     g.setTransform(k, 0, 0, k, 0, 0);
     g.fillStyle = '#000';
     g.fillRect(0, 0, map.w, map.h);
@@ -96,10 +95,11 @@ export class Glow {
         g.fillRect(p.x - 6, p.y - 6, p.w + 12, p.h + 12);
         continue;
       }
-      const a = map.inverse(p.x + 1, p.y + p.h / 2).z,
-        b = map.inverse(p.x + p.w - 1, p.y + p.h / 2).z,
+      // Only sample inside the panel. The Formula sheet starts with a gap before the engine cover.
+      const a = map.X(map.inverse(p.x + 1, p.y + p.h / 2).z) / map.w,
+        b = map.X(map.inverse(p.x + p.w - 1, p.y + p.h / 2).z) / map.w,
         q = g.createLinearGradient(p.x, 0, p.x + p.w, 0);
-      for (let i = 0; i <= 40; i++) q.addColorStop(i / 40, col(at((a + ((b - a) * i) / 40 - z[0]) / (z[1] - z[0]))));
+      for (let i = 0; i <= 40; i++) q.addColorStop(i / 40, col(at(a + ((b - a) * i) / 40)));
       g.fillStyle = q;
       g.fillRect(p.x, p.y, p.w, p.h);
     }

@@ -110,17 +110,18 @@ export class Progress {
     const p = (this.p = clean(o && typeof o === 'object' ? o : {}));
     // records from before there was any progress prove at least one clean lap each
     for (const t in TRACKS)
-      for (const c in CARS)
-        for (const w of ['dry', 'wet']) {
-          const k = `${t}.${c}`,
-            g = record?.(`${k}.${w}`);
-          if (!num(g?.time)) continue;
-          const a = (p.laps[k] ||= [0, 0, 0, 0]);
-          a[0] = Math.max(1, a[0]);
-          a[1] = Math.max(1, a[1]);
-          if (w === 'wet') a[2] = Math.max(1, a[2]);
-          else p.best[k] = Math.min(g.time, p.best[k] || Infinity);
-        }
+      for (const c in CARS) {
+        const k = `${t}.${c}`,
+          dry = num(record?.(`${k}.dry`)?.time),
+          wet = num(record?.(`${k}.wet`)?.time);
+        if (!dry && !wet) continue;
+        const a = (p.laps[k] ||= [0, 0, 0, 0]);
+        if (dry) p.best[k] = Math.min(dry, p.best[k] || Infinity);
+        // A wet record and a dry one prove distinct laps. These are lower bounds, never additions on reload.
+        if (wet) a[2] = Math.max(a[2], 1);
+        a[1] = Math.max(a[1], a[2] + (p.best[k] ? 1 : 0));
+        a[0] = Math.max(a[0], a[1]);
+      }
     this.award();
   }
   save() {
@@ -168,6 +169,7 @@ export class Progress {
   // a run starts: laps in a row are counted from here
   begin() {
     this.row.length = 0;
+    this.stop = false;
   }
   // game events. Returns { earned: [ids], moved: id or null }, moved being the open goal that is now closest
   on(e, sel, length) {
@@ -193,6 +195,7 @@ export class Progress {
         if (sel.tod === 'night') a[3]++;
         const R = this.row;
         R.push(l.time);
+        if (R.length > RUN.laps) R.shift();
         while (Math.max(...R) - Math.min(...R) > RUN.within) R.shift();
         p.run = Math.max(p.run, Math.min(RUN.laps, R.length));
       } else this.row.length = 0;
