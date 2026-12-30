@@ -39,8 +39,8 @@ export const T = {
 };
 export const REP = [4, 2.25, 3.2, 2.6, 2.4, 2.4, 2.4, 2.8, 2.4];
 const LAYERS = 26;
-// what the pits, stands and gantry use, for a circuit without a town
-export const PIT_LAYERS = [T.stucco, T.brick, T.ashlar, T.rubble, T.boards, T.tarred, T.tin, T.slate, T.winB, T.doors, T.teams, T.pit];
+// what the pits, stands, gantry and farms use, for a circuit without a town
+export const PIT_LAYERS = [T.stucco, T.brick, T.ashlar, T.rubble, T.boards, T.tarred, T.tin, T.slate, T.winB, T.doors, T.farA, T.farB, T.teams, T.pit];
 
 // a picture in a layer: [layer, u0, v0, u1, v1]; e pulls the edges in so that neighbours do not bleed
 const pic = (l, x, y, w, h, e = 2) => [l, (x + e) / 512, 1 - (y + h - e) / 512, (x + w - e) / 512, 1 - (y + e) / 512];

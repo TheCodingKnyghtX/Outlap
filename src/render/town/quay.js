@@ -394,7 +394,11 @@ export function buildQuay(ctx, kitFor, rockMat, sea) {
         for (let j = 0; j < n; j++) {
           const at = (u, low) => {
               const w = 1 - Math.abs(2 * u - 1) ** 2.2;
-              return [c - 1.2 + 2.4 * u, low ? 0.5 + 0.75 * (1 - w) - 0.12 * Math.sin(u * 19) : H - 0.42 * w, 0.14 * Math.sin(u * 15 + (low ? 1 : 0))];
+              return [
+                c - 1.2 + 2.4 * u,
+                low ? 0.5 + 0.75 * (1 - w) - 0.12 * Math.sin(u * 19) : H - 0.42 * w,
+                0.14 * Math.sin(u * 15 + (low ? 1 : 0)),
+              ];
             },
             [a, b] = [j / n, (j + 1) / n],
             [p, q, r, s] = [at(a, 1), at(b, 1), at(b, 0), at(a, 0)],

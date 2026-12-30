@@ -10,7 +10,7 @@ const STRIPE = [
   ['#2f6a4d', '#efe9da'],
 ];
 
-function parasol(k, x, z, c, hi) {
+export function parasol(k, x, z, c, hi) {
   const n = hi ? 8 : 4,
     r = 1.35;
   k.box(x - 0.03, x + 0.03, 0, 2.5, z - 0.03, z + 0.03, '#e9e4d6', 'bt');
@@ -43,7 +43,7 @@ function parasol(k, x, z, c, hi) {
       k.box(x + s * 0.93 - 0.02, x + s * 0.93 + 0.02, 0, 0.9, z - 0.2, z + 0.2, '#8a6a46', 'b');
     }
 }
-function van(k, name, col) {
+export function van(k, name, col) {
   // along x, nose at +x
   const L = 2.35,
     w = 0.95;
