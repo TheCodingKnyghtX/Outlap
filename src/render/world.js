@@ -3,7 +3,7 @@ import { THREE, U, clamp, mix, smooth, rnd, reseed, col, makeNoise, canvasTex, m
 import { groundHeight, WALL, speedProfile } from '../sim/track.js';
 import { groundMaterial, buildGround } from './ground.js';
 import { buildTown } from './town.js';
-import { buildPitsAndGantry, buildStands } from './structures.js';
+import { buildPitsAndGantry, buildStands, finishStructures } from './structures.js';
 
 const BRANDS = [
   ['Halden Oil', '#0e3b6b', '#f4f1e6'],
@@ -76,7 +76,7 @@ export function buildWorld(track, scene, q, renderer) {
     }
     return [Math.sqrt(d), k * 18];
   };
-  const seaR = t.def.street ? [t.corners[4].s1 + 20, t.corners[7].s0 + 40] : null;
+  const seaR = t.def.street ? [t.corners[4].s0 - 38, t.corners[7].s0 + 40] : null;
   const isSea = (x, z, d, i) => {
     if (!seaR) return false;
     const s = i * t.ds;
@@ -103,7 +103,7 @@ export function buildWorld(track, scene, q, renderer) {
     y /= w;
     const d = Math.sqrt(m);
     if (street) {
-      if (isSea(x, z, d, k * 18)) return y - 0.1 - smooth(24, 30, d) * 7.5;
+      if (isSea(x, z, d, k * 18)) return mix(y - 0.1, Math.min(y - 7.6, -6), smooth(24, 30, d));
       return y - 0.15 + smooth(90, 420, d) * (fbm(x * 0.006, z * 0.006) * 46);
     }
     return (
@@ -795,6 +795,7 @@ export function buildWorld(track, scene, q, renderer) {
     inst,
     chunked,
     glass,
+    lamps: [], // night lights for the light map: { x, y, z, color, reach, power }
     adGeo,
     adM,
     prof,
@@ -845,17 +846,17 @@ export function buildWorld(track, scene, q, renderer) {
   }
   buildStands(ctx);
 
-  // floodlights
-  if (night || street) {
+  // floodlights (Marrow Bay has street lamps instead, see town.js)
+  if (night && !street) {
     const lamps = [],
       hd = [];
-    for (let s = 0; s < L; s += street ? 46 : 64) {
+    for (let s = 0; s < L; s += 64) {
       const i = at(s),
         sg = Math.floor(s / 64) % 2 ? 1 : -1,
         W = sg > 0 ? t.wallL : t.wallR;
       if (pitS(i, sg)) continue;
       const lat = sg * (W[i] + 1.6),
-        H = street ? 9 : 15;
+        H = 15;
       put(cyl(0.09, 0.14, H, 6, 0, H / 2, 0, '#596268'), s, lat);
       put(box(2.2, 0.16, 0.4, -sg * 1.0, H, 0, '#596268'), s, lat);
       const g = new THREE.BoxGeometry(1.1, 0.1, 0.5);
@@ -867,23 +868,25 @@ export function buildWorld(track, scene, q, renderer) {
     root.add(new THREE.Mesh(merge(hd), new THREE.MeshBasicMaterial({ color: night ? '#f3f7ff' : '#9aa2a6' })));
   }
 
+  // road samples by 75 m squares, because this is asked tens of thousands of times
+  const cells = new Map(),
+    cell = (x, z) => Math.floor(x / 75) * 4096 + Math.floor(z / 75);
+  for (let i = 0; i < N; i += 10) {
+    const k = cell(t.x[i], t.z[i]);
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push(i);
+  }
   const clear = (x, z, m) => {
-    const [d, k] = near(x, z);
-    if (d > 120) return true;
-    const loc = { i: k, d: 0, lat: 0, s: 0 };
-    let ok = true;
-    for (let i = 0; i < N; i += 10) {
-      const e = Math.hypot(t.x[i] - x, t.z[i] - z);
-      if (e < 75) {
-        const lat = (x - t.x[i]) * t.tz[i] - (z - t.z[i]) * t.tx[i],
-          al = (x - t.x[i]) * t.tx[i] + (z - t.z[i]) * t.tz[i];
-        if (Math.abs(al) < 9 && Math.abs(lat) < (lat > 0 ? t.wallL[i] : t.wallR[i]) + m) {
-          ok = false;
-          break;
+    for (let a = -1; a < 2; a++)
+      for (let b = -1; b < 2; b++)
+        for (const i of cells.get(cell(x + a * 75, z + b * 75)) || []) {
+          const dx = x - t.x[i],
+            dz = z - t.z[i];
+          if (dx * dx + dz * dz > 5625) continue;
+          const lat = dx * t.tz[i] - dz * t.tx[i];
+          if (Math.abs(dx * t.tx[i] + dz * t.tz[i]) < 9 && Math.abs(lat) < (lat > 0 ? t.wallL[i] : t.wallR[i]) + m) return false;
         }
-      }
-    }
-    return ok;
+    return true;
   };
   const keepOut = (x, z) => {
     // pit building and stands
@@ -895,6 +898,7 @@ export function buildWorld(track, scene, q, renderer) {
     const a = Math.abs(loc.lat);
     if (s > t.pit.s1 - 20 && s < t.pit.s2 + 20 && a < t.pit.garageD + 26 && loc.lat * t.pit.side > 0) return true;
     if (!street && s > -210 && s < 215 && a < 40 && loc.lat * t.pit.side < 0) return true;
+    if (street) return false; // the corner stands below are Kestrel's
     for (const c of [t.corners[0], t.corners[9], t.corners[4]])
       if (c && loc.s > c.s0 - 110 && loc.s < c.s0 + 145 && a < 66 && loc.lat > 0) return true;
     return false;
@@ -947,6 +951,7 @@ export function buildWorld(track, scene, q, renderer) {
   Object.assign(ctx, { clear, keepOut, blocks });
   if (!street) buildTrees();
   else buildTown(ctx);
+  finishStructures(ctx);
   function buildTrees() {
     const paintTree = (kind) =>
       canvasTex(
@@ -1131,6 +1136,7 @@ export function buildWorld(track, scene, q, renderer) {
     wpos,
     yawAt,
     at,
+    dress: ctx.dress, // (livery, number): the board over your garage
     dispose() {
       root.traverse((o) => {
         if (o.geometry) o.geometry.dispose();
