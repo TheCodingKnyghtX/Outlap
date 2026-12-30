@@ -3,6 +3,8 @@
 //   eye, wheelPos, wheelTilt, steer (group that turns), dash {c, g, tx}, lever, driver, head
 import { THREE, U, merge, tint, box } from '../shared.js';
 import { tube, at } from './geo.js';
+import { helmetGeo, dress, HELMET } from '../skin.js';
+import { trimMat } from './trim.js';
 
 export function coupeCockpit({ out, M, D, Hf, rf, gt, spec, interior }) {
   const ey = D.eye,
@@ -68,6 +70,17 @@ export function formulaCockpit({ out, M, spec, interior }) {
   interior.add(d);
 }
 
+// colours of the helmet by part number, see HELMET in skin.js
+export const helmetLook = (L) => {
+  const o = [];
+  o[HELMET.shell] = [L.b, 0.3];
+  o[HELMET.band] = [L.a, 0.3];
+  o[HELMET.visor] = ['#0b0d0f', 0.06, 0.7];
+  o[HELMET.trim] = [L.a, 0.4];
+  o[HELMET.dark] = ['#0c0d0e', 0.8];
+  o[HELMET.metal] = ['#9aa0a4', 0.35, 0.9];
+  return o;
+};
 function steeringWheel(M, open) {
   const G = new THREE.Group(),
     p = [],
@@ -115,25 +128,19 @@ function steeringWheel(M, open) {
   return G;
 }
 
-export function driverAndWheel({ out, M, body, interior, open }) {
+export function driverAndWheel({ out, M, body, interior, open, level = 0 }) {
   // driver
   {
     const e = out.eye,
       d = new THREE.Group();
     body.add(d);
     out.driver = d;
-    const h = new THREE.Mesh(new THREE.SphereGeometry(0.135, 22, 16).scale(0.92, 1, 1.08), M.helmet);
+    const hg = helmetGeo(Math.min(level, 2)),
+      h = new THREE.Mesh(dress(hg, helmetLook(out.livery)), (M.helmetSkin = trimMat({ gloss: level > 0, level: 0 })));
     h.position.set(e[0], e[1] - 0.005, e[2] - 0.05);
-    const v = new THREE.Mesh(
-      new THREE.SphereGeometry(0.138, 22, 10, Math.PI * 0.14, Math.PI * 0.72, Math.PI * 0.36, Math.PI * 0.24).scale(0.93, 1, 1.09),
-      M.visor,
-    );
-    v.position.copy(h.position);
-    const st = new THREE.Mesh(new THREE.TorusGeometry(0.128, 0.012, 6, 28), M.acc);
-    st.rotation.y = Math.PI / 2;
-    st.position.copy(h.position);
+    out.redress = (L) => dress(hg, helmetLook(L));
     const sh = new THREE.Mesh(at(new THREE.SphereGeometry(0.2, 16, 12).scale(1.15, 1.0, 0.72), e[0], e[1] - 0.33, e[2] - 0.1), M.glove);
-    d.add(h, v, st, sh);
+    d.add(h, sh);
     for (const m of d.children) m.castShadow = !open || m === h;
     out.head = h;
   }
