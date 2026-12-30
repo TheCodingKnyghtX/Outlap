@@ -434,7 +434,8 @@ export class Menu {
     return el(
       'div',
       {},
-      this.paused && el('p', { class: 'note', style: 'margin-top:16px' }, 'Changes to aids apply when you restart the run.'),
+      this.paused &&
+        el('p', { class: 'note', style: 'margin-top:16px' }, 'The gearbox changes at once. Other aids change when you restart the run.'),
       el('h2', {}, 'Difficulty'),
       this.seg(
         Object.entries(PRESETS).map(([k, p]) => [k, p.name]),
@@ -462,7 +463,7 @@ export class Menu {
       el(
         'p',
         {},
-        'H-pattern reads a shifter that you have set up under Controls, or the number keys. With a clutch pedal bound, you need it to change gear.',
+        'H-pattern reads a shifter that you have set up under Controls, or the number keys. With a real shifter and a clutch pedal set up, you work the clutch: the engine can stall, and a wrong gate can over-rev it.',
       ),
       el('h2', {}, 'Driving'),
       this.segRow('Anti-lock brakes', lv, a.abs, set('abs')),
@@ -790,6 +791,7 @@ export class Menu {
         }
         this.save();
       }),
+      this.segRow('Speed read-out (F8)', yn, !!G.post.time.on, (v) => G.post.time.show(v), 'Shows frame rate and how long the graphics card takes.'),
       document.documentElement.requestFullscreen &&
         el(
           'div',

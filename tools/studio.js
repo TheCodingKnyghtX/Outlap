@@ -1,14 +1,16 @@
 // A light page for looking at one piece of the game at a time. Everything hangs off window.studio.
 import { THREE, U } from '../src/render/shared.js';
 import { Sky } from '../src/render/sky.js';
+import { Post, makeRenderer } from '../src/render/post.js';
 import { buildWorld } from '../src/render/world.js';
-import { buildCar, LIVERIES } from '../src/render/carmesh.js';
+import { buildCar, deformCar, LIVERIES } from '../src/render/carmesh.js';
 import { PitCrew } from '../src/render/crew.js';
 import { SuitKit } from '../src/render/crew/suit.js';
 import { Cast } from '../src/render/crew/cast.js';
 import { POSE } from '../src/render/crew/poses.js';
 import { Particles } from '../src/render/particles.js';
-import { buildTrack } from '../src/sim/track.js';
+import { buildTrack, WALL } from '../src/sim/track.js';
+import { Car } from '../src/sim/car.js';
 import { TRACKS } from '../src/sim/trackdata.js';
 import { CARS } from '../src/sim/cars.js';
 import { Weather } from '../src/sim/weather.js';
@@ -18,16 +20,16 @@ const QL = [
   { level: 2, shadow: 2048, step: 2, terrain: 9, trees: 2200, parts: 1100 },
 ];
 const S = (window.studio = { THREE, U, CARS, LIVERIES, TRACKS });
-const r = (S.r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }));
-r.setSize(innerWidth, innerHeight);
-r.shadowMap.enabled = true;
-r.shadowMap.type = THREE.PCFShadowMap;
-r.toneMapping = THREE.ACESFilmicToneMapping;
-r.toneMappingExposure = 1.02;
+// ?level=0 shows the phone path, which draws straight to the canvas
+const LV = +(new URLSearchParams(location.search).get('level') ?? 1);
+const r = (S.r = makeRenderer(LV, { preserveDrawingBuffer: true }));
+S.post = new Post(r, LV);
+S.post.size(innerWidth, innerHeight, 1);
 document.body.appendChild(r.domElement);
 S.cam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 5200);
 const begin = (o) => {
-  S.q = { ...QL[o.level ?? 1], msaa: true, night: o.tod === 'night' };
+  S.q = { ...QL[o.level ?? (LV ? 1 : 0)], msaa: true, night: o.tod === 'night' };
+  S.post.set(S.q.level || 1);
   S.scene = new THREE.Scene();
   S.sky = new Sky(S.scene, r, S.q);
   S.weather = new Weather(o.weather || 'clear', o.tod || 'midday', o.seed ?? 5);
@@ -70,6 +72,21 @@ S.putCar = (c, o = {}) => {
   });
   return m;
 };
+// crash a car into a concrete wall in the physics and put the damage on its model; returns what came off
+S.dent = (m, speed = 28, angle = 1.57, seconds = 1.5) => {
+  const t = (S.ct ||= buildTrack(TRACKS.kestrel)), off = [];
+  t.wtL.fill(WALL.CONCRETE);
+  const c = new Car(m.spec, t, null, {});
+  c.place(100, 5, speed, angle);
+  for (let i = 0; i < seconds * 1000; i++) c.step(0.001);
+  for (const e of c.events) if (e.type === 'detach') {
+    off.push(e.part);
+    if (e.part === 'wheel') m.showWheel(e.wheel, false);
+    else m.parts[e.part].visible = false;
+  }
+  deformCar(c, m);
+  return off;
+};
 // see a car the way its driver does
 S.driverView = (m, on = true) => {
   m.driver.visible = !on;
@@ -92,7 +109,7 @@ S.people = (list, o = {}) => {
 };
 S.render = () => {
   U.uCam.value.copy(S.cam.position);
-  r.render(S.scene, S.cam);
+  S.post.render(S.scene, S.cam, S.fx);
   return { calls: r.info.render.calls, tris: r.info.render.triangles };
 };
 S.look = (p, t, fov = 45) => {

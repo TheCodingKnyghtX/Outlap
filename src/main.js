@@ -154,6 +154,8 @@ const app = (window.app = {
     });
   },
   resume() {
+    if (!game.ses) return; // Esc while leaving to the garage
+    game.applyControls();
     menu.close();
     menu.shut();
     document.body.classList.remove('held');
@@ -304,9 +306,7 @@ function handle(e) {
       break;
     case 'lap': {
       const l = e.lap,
-        T = game.ses.timer;
-      const d = game.refTime && T.ref ? l.time - (T.prevRef ?? game.refTime) : null;
-      T.prevRef = game.refTime;
+        d = l.vs != null ? l.time - l.vs : null;
       if (fuel0 - game.car.fuel > 0) hud.perLap = fuel0 - game.car.fuel;
       fuel0 = game.car.fuel;
       hud.board(
@@ -358,6 +358,12 @@ function handle(e) {
     case 'refuse':
       hud.say('Too fast for that gear', '', 900);
       break;
+    case 'stall':
+      hud.say('Stalled. Clutch down to restart', '', 2600);
+      break;
+    case 'overrev':
+      hud.say('Over-revved: that gear was too low', 'bad', 2600);
+      break;
     case 'recover':
       hud.say('Back on track', '', 1500);
       break;
@@ -393,6 +399,7 @@ function hot() {
     $('hud').hidden = !cfg.hud;
     app.save();
   }
+  if (input.pressed.has('F8')) game.post.time.toggle();
   if (input.hit('telemetry')) hud.tele.hidden = !hud.tele.hidden;
   if (input.hit('ghost')) {
     cfg.ghost = { best: 'ref', ref: 'off', off: 'best' }[cfg.ghost];
