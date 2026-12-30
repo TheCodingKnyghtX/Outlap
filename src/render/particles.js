@@ -57,11 +57,11 @@ export const KINDS = {
   grass: {
     ...base,
     row: 2,
-    col: [0.3, 0.24, 0.16],
-    s0: [0.14, 0.26],
-    s1: [0.6, 1.4],
-    life: [0.6, 1.6],
-    a: 0.4,
+    col: [0.4, 0.32, 0.21],
+    s0: [0.2, 0.36],
+    s1: [0.7, 1.6],
+    life: [0.7, 1.8],
+    a: 0.62,
     ero: [0.15, 0.95],
     drag: 2.2,
     lift: 0.1,
@@ -244,6 +244,10 @@ export class Particles {
   stop(i) {
     this.tr[i].on = false;
   }
+  // post.js calls this before the scene is drawn
+  shade(r) {
+    this.puffs.sun?.draw(r);
+  }
   // near: distance from the eye where puffs begin to show and where they are fully there
   update(dt, wx, wz, cam, inside) {
     cam.updateMatrixWorld();
@@ -363,7 +367,7 @@ export function emitEffects(G, dt, W, vel, c) {
     blink = rainOn && (U.uTime.value * 4) % 1 < 0.5,
     u = fx.puffs.mat.uniforms,
     L = G.model.lamps,
-    red = (brake ? 2.2 : G.lights ? 0.5 : 0) + (blink ? 1.2 : 0);
+    red = (brake ? 1.5 : G.lights ? 0.5 : 0) + (blink ? 1.2 : 0);
   u.uAhead.value.set(e[8], e[9], e[10]);
   u.uTailP.value.set(0, L?.tail ? L.tail[0][1] : form ? 0.35 : 0.72, rear - 0.15).applyMatrix4(R.matrixWorld);
   // full sun drowns the lamps; under cloud and at night they carry

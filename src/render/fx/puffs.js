@@ -2,6 +2,7 @@
 // half-size pass), so this file never needs the scene's own depth buffer.
 import { THREE, U, clamp } from '../shared.js';
 import { puffTextures, COLS, ROWS } from './volume.js';
+import { SunMap } from './sunmap.js';
 
 const F = 20; // floats per puff on the card
 const r = Math.random;
@@ -51,7 +52,7 @@ export class Puffs {
       blending: THREE.CustomBlending,
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
-      defines: level ? { FINE: 1 } : {},
+      defines: level > 1 ? { FINE: 1, SELF: 1 } : level ? { FINE: 1 } : {},
       uniforms: {
         tA: { value: T.a },
         tB: { value: T.b },
@@ -66,6 +67,9 @@ export class Puffs {
         uFogDen: shared('uFogDen', 0),
         uDepth: shared('uDepth', null),
         uDepthOn: shared('uDepthOn', 0),
+        uSmokeMap: shared('uSmokeMap', null),
+        uSmokeMat: shared('uSmokeMat', new THREE.Matrix4()),
+        uSmokeOn: shared('uSmokeOn', 0),
         uFxRes: shared('uFxRes', new THREE.Vector2(1, 1)),
         // the car's own lamps: where, and which way it points
         uTailP: { value: new THREE.Vector3() },
@@ -103,6 +107,9 @@ export class Puffs {
           float side = dot(aN.xyz, uSunDir);
           vS = vec3(mix(.45, 1.1, smoothstep(-.9, .7, side)), mix(.6, 1.08, smoothstep(-.1, 1.5, vW.y - aC.w)), aV.w);
           vS.x *= mix(.72, 1.06, smoothstep(-.1, 1.4, vW.y - aC.w));
+          #ifdef SELF
+            vS.x = mix(vS.x, 1., .7); // the map from the sun knows better
+          #endif
           // light that comes through the smoke when looking towards the sun
           vec3 e = normalize(vW - cameraPosition);
           vS.x *= .86 + .75 * pow(max(dot(e, uSunDir), 0.), 5.);
@@ -119,6 +126,15 @@ export class Puffs {
         uniform sampler2D tA, tB, uDepth; uniform sampler3D tN;
         uniform vec3 uSunCol, uSkyCol, uGndCol, uFogCol; uniform vec2 uFxRes; uniform float uTime, uFogDen, uDepthOn;
         varying vec2 vT; varying vec3 vL, vU, vW, vC; varying vec4 vD; varying vec3 vS, vE;
+        #ifdef SELF
+          uniform sampler2D uSmokeMap; uniform mat4 uSmokeMat; uniform float uSmokeOn;
+          // how much sun gets through the smoke in front of this point; part of it always arrives, scattered
+          float through(vec3 w){
+            vec3 q = (uSmokeMat * vec4(w, 1.)).xyz; vec4 m = texture2D(uSmokeMap, q.xy); float t = clamp(q.z, 0., 1.) * 4.;
+            float od = t < 1. ? m.g * t : t < 2. ? mix(m.g, m.b, t - 1.) : t < 3. ? mix(m.b, m.a, t - 2.) : mix(m.a, m.r, t - 3.);
+            return .3 + .82 * exp(-3.2 * od);
+          }
+        #endif
         // lit from direction l; part of the light is even, or every puff would stand out as its own ball
         float six(vec3 l, vec3 a, vec3 b){ vec3 p = max(l, 0.), n = max(-l, 0.); return .42 + .46 * (dot(p * p, a) + dot(n * n, b)); }
         void main(){
@@ -139,7 +155,11 @@ export class Puffs {
           #ifdef FINE
             if (uDepthOn > .5) al *= smoothstep(0., 1., (texture2D(uDepth, gl_FragCoord.xy / uFxRes).r - vD.z + (b.a - .5) * .7) / .8);
           #endif
-          vec3 c = vC * (.32 * (uSunCol * six(vL, a.rgb, b.rgb) * vS.x + (uSkyCol * six(vU, a.rgb, b.rgb) + uGndCol * six(-vU, a.rgb, b.rgb)) * vS.y) + vE);
+          float sun = vS.x;
+          #ifdef SELF
+            if (uSmokeOn > 0.) sun *= through(vW);
+          #endif
+          vec3 c = vC * (.32 * (uSunCol * six(vL, a.rgb, b.rgb) * sun + (uSkyCol * six(vU, a.rgb, b.rgb) + uGndCol * six(-vU, a.rgb, b.rgb)) * vS.y) + vE);
           float f = uFogDen * vD.z; c = mix(uFogCol, c, exp(-f * f));
           gl_FragColor = vec4(c, 1.);
           #include <tonemapping_fragment>
@@ -152,6 +172,7 @@ export class Puffs {
     this.mesh.matrixAutoUpdate = false;
     this.scene.add(this.mesh);
     this.scene.matrixWorldAutoUpdate = false;
+    this.sun = level > 1 ? new SunMap(g) : null;
   }
 
   // K: kind (see KINDS in particles.js); pre: seconds since it really left the tyre; (nx, ny, nz): side of the trail it is on
@@ -317,6 +338,8 @@ export class Puffs {
     this.thin += (want - this.thin) * Math.min(1, dt * 5);
     this.geo.instanceCount = m;
     this.mesh.visible = m > 0;
+    if (!m) shared('uSmokeOn').value = 0;
+    this.sun?.fit(O, m, cx, cy, cz);
     if (m) {
       this.ib.clearUpdateRanges();
       this.ib.addUpdateRange(0, m * F);
@@ -330,8 +353,11 @@ export class Puffs {
     this.geo.instanceCount = 0;
     this.mesh.visible = false;
     this.wake.on = false;
+    shared('uSmokeOn').value = 0;
   }
   dispose() {
+    shared('uSmokeOn').value = 0;
+    this.sun?.dispose();
     this.geo.dispose();
     this.mat.dispose();
   }
