@@ -303,7 +303,7 @@ export class Game {
         this.scene.remove(this.ghostM.root);
         this.ghostM.dispose();
       }
-      const M = (this.ghostM = buildCar(this.spec, { level: 0, livery: 'chalk' }));
+      const M = (this.ghostM = buildCar(this.spec, { level: 0, ghost: true }));
       this.ghostK = this.spec.id;
       const gm = (this.ghostMat = new THREE.MeshLambertMaterial({
         color: '#cfe6f5',

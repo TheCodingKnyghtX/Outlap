@@ -4,9 +4,9 @@ import { Clouds, DOME_GLSL } from './clouds.js';
 import { TIMES } from '../sim/weather.js';
 const D2R = Math.PI / 180;
 const PAL = {
-  midday: { zen: '#2f6fb8', hor: '#b9d3e4', sun: '#fff3df', gnd: '#7a786c', int: 3.7, amb: 1.0, glow: 1.45 },
-  morning: { zen: '#4a7fb5', hor: '#e9d6bf', sun: '#ffdcae', gnd: '#75715f', int: 3.0, amb: 0.85, glow: 1.5 },
-  evening: { zen: '#4f789f', hor: '#edc29a', sun: '#ffcb94', gnd: '#7a6f5a', int: 4.4, amb: 1.15, glow: 1.6 },
+  midday: { zen: '#2f6fb8', hor: '#b9d3e4', sun: '#fff3df', gnd: '#7a786c', int: 3.7, amb: 1.35, glow: 1.45 },
+  morning: { zen: '#4a7fb5', hor: '#e9d6bf', sun: '#ffdcae', gnd: '#75715f', int: 3.0, amb: 1.6, glow: 1.5 },
+  evening: { zen: '#4f789f', hor: '#edc29a', sun: '#ffcb94', gnd: '#7a6f5a', int: 4.4, amb: 2.7, glow: 1.6 },
   night: { zen: '#050913', hor: '#18212f', sun: '#b9cdf5', gnd: '#2b2f33', int: 3.4, amb: 2.6 },
 };
 export class Sky {
@@ -54,7 +54,9 @@ export class Sky {
         }
         vec4 k=clouds(d); c=c*k.a+k.rgb;
         if(uEnv<.5) c+=uSunC*smoothstep(.99988,.99993,sd)*24.*k.a*k.a*k.a*day*(1.-uGray);
-        if(uRain>.02){ float w=smoothstep(.42,.75,texture2D(uNoise,vec2(atan(d.x,d.z)*.9,.13+y*.12)).b); c*=1.-.3*uRain*w*smoothstep(.0,.05,y)*smoothstep(.34,.08,y); }
+        if(uRain>.02){ // showers in the distance: slanting curtains hung from the cloud base, a paler sky between them
+          vec2 q=normalize(d.xz+1e-4)+vec2(y*.35,-y*.25); float w=texture2D(uNoise,q*.47+.11).b*.65+texture2D(uNoise,q*1.3).b*.35, s=texture2D(uNoise,q*3.7).g;
+          float k=uRain*smoothstep(.36,.2,y+(w-.5)*.12)*smoothstep(-.01,.05,y); c*=1.+k*(mix(.28,-.5,smoothstep(.42,.6,w))+(s-.5)*.5); }
         c+=uFlash*vec3(.7,.8,1.)*(.25+.75*(1.-k.a));
         // what shiny things mirror near the horizon: a dark line of land, not the bright haze
         if(uEnv>.5) c=mix(c,uGnd*.8,smoothstep(.1,.0,d.y)*.75);
@@ -213,9 +215,10 @@ export class Sky {
     this.sun.intensity = P.int * lit * mix(1, night ? 0.35 : 0.07, g);
     // by night the eye reads blue-grey shade, not black
     if (night) this.hemi.color.set('#46608f');
-    else this.hemi.color.copy(this.u.uZen.value).lerp(this.u.uHor.value, 0.55);
+    // shade is lit by the blue overhead, so it stays cool against a warm sun
+    else this.hemi.color.copy(this.u.uZen.value).lerp(this.u.uHor.value, mix(0.38, 0.55, g));
     this.hemi.groundColor.set(night ? '#1c2433' : P.gnd);
-    this.hemi.intensity = night ? 0.75 : P.amb * (1 + g * 0.6);
+    this.hemi.intensity = night ? 0.75 : P.amb * (1 + g * 0.7) * (1 + 0.45 * w.rain);
     this.amb = this.hemi.intensity;
     this.u.uGnd.value.set(P.gnd).multiplyScalar(0.6);
     this.fog.color.copy(this.u.uHor.value);

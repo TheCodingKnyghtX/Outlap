@@ -864,8 +864,9 @@ export function buildWorld(track, scene, q, renderer) {
       place(i, lat, 0);
       g.applyMatrix4(M4);
       hd.push(g);
-      V.set(-sg * 1.7, H - 0.2, 0).applyMatrix4(M4);
-      ctx.lamps.push({ x: V.x, y: V.y, z: V.z, color: street ? '#ffd9a6' : '#eaf1ff', reach: street ? 30 : 52, power: street ? 1 : 0.55 });
+      // floodlights are aimed at the road: count them from a little further in, so the land behind them stays dark
+      V.set(-sg * (street ? 1.7 : 6), H - 0.2, 0).applyMatrix4(M4);
+      ctx.lamps.push({ x: V.x, y: V.y, z: V.z, color: street ? '#ffd9a6' : '#c6daff', reach: street ? 30 : 44, power: street ? 1 : 0.5 });
     }
     root.add(new THREE.Mesh(merge(hd), new THREE.MeshBasicMaterial({ color: night ? new THREE.Color(street ? '#ffe2b8' : '#f3f7ff').multiplyScalar(10) : '#9aa2a6' })));
   }
@@ -1038,7 +1039,8 @@ export function buildWorld(track, scene, q, renderer) {
         Object.assign(s.uniforms, U);
         s.fragmentShader = s.fragmentShader.replace(
           '#include <normal_fragment_begin>',
-          '#include <normal_fragment_begin>\nnormal = normalize(vNormal);',
+          // leaves let most lamp light through: by night the forest is a dark shape
+          '#include <normal_fragment_begin>\nnormal = normalize(vNormal);\n#if NUM_DIR_LIGHTS == 3\nlampVis = .22;\n#endif',
         );
       };
       return { g, m, list: [] };

@@ -33,11 +33,12 @@ float field(vec3 p,bool fine){ float h=(p.y-uShape.y)/uShape.z; if(h<-.2||h>1.) 
   vec3 a=textureLod(uVol,p/(TILE/4.),0.).rgb; float top=mix(mix(.35,.62,w.g),1.,smoothstep(.1,.9,c));
   // undersides sag and lift, most of all under a closed sky
   h+=(a.r-.6)*mix(.09,.42,uShape2.z)+(w.g-.5)*.2*uShape2.z; if(h<0.) return 0.; float k=h/top;
-  float f=c-k*k*.95+(a.r-.52)*mix(.5,1.5,min(1.,h*3.))-.06; if(f<-.35) return 0.;
-  if(fine){ vec3 b=textureLod(uVol,p/(TILE/18.)+.37,0.).rgb; f+=(b.g-.5)*mix(.3,.62,min(1.,h*4.))+(b.b-.5)*(.12+.5*uShape2.y);
-    f-=.22*(1.-textureLod(uVol,p/(TILE/60.),0.).g)*smoothstep(.7,.0,f); h+=(b.g-.55)*.09; }
+  float f=c-k*k*.95+(a.r-.52)*mix(.5,1.5,min(1.,h*3.))-.06; if(f<-.14) return 0.;
+  // detail bites into a cloud and curls its rim, but never leaves crumbs floating beside it
+  if(fine){ float body=smoothstep(-.14,.12,f); vec3 b=textureLod(uVol,p/(TILE/18.)+.37,0.).rgb; f+=((b.g-.55)*mix(.26,.54,min(1.,h*4.))+(b.b-.5)*(.12+.3*uShape2.y))*(.35+.65*body);
+    f-=.12*(1.-textureLod(uVol,p/(TILE/60.),0.).g)*smoothstep(.7,.0,f); h+=(b.g-.55)*.09; }
   return clamp(f*uShape.w,0.,1.)*smoothstep(0.,.05,h); }`;
-const MARCH = `varying vec2 v; ${FIELD} uniform vec2 uOff; uniform vec3 uSun,uSunC,uTop,uLow,uHaze; uniform float uSteps,uJit,uStreak;
+const MARCH = `varying vec2 v; ${FIELD} uniform vec2 uOff; uniform vec3 uSun,uSunC,uTop,uLow,uHaze; uniform float uSteps,uJit,uStreak,uScud;
 float hg(float c,float g){ float k=1.+g*g-2.*g*c; return (1.-g*g)/(k*sqrt(k)); }
 void main(){ float az=(v.x-.5)*6.2831853, y=max(v.y*v.y,.002), r=sqrt(1.-y*y); vec3 d=vec3(sin(az)*r,y,cos(az)*r); float c=dot(d,uSun);
   float t0=uShape.y/y, t1=min((uShape.y+uShape.z)/y,t0+uShape.z*7.); float T=1.; vec3 L=vec3(0.); float far=0.,sum=0.;
@@ -48,10 +49,17 @@ void main(){ float az=(v.x-.5)*6.2831853, y=max(v.y*v.y,.002), r=sqrt(1.-y*y); v
       if(q>0.&&!on){ on=true; miss=0; t-=dt-fine; continue; }
       if(q>0.){ miss=0; float o=0., s=14.; vec3 e=p; for(int k=0;k<6;k++){ e+=uSun*s; o+=field(e,k<3)*s; s*=1.9; } o*=uShape2.x;
         float h=clamp((p.y-uShape.y)/uShape.z,0.,1.); vec3 S=uSunC*(exp(-o)*p1+.55*exp(-o*.3)*p2+.28*exp(-o*.08)*p3)*.62*mix(1.,1.-exp(-q*3.-h*6.),.5);
-        S+=mix(uLow,uTop,smoothstep(0.,.75,h))*(1.12-.72*field(p+vec3(uSun.x*-40.,mix(-75.,60.,smoothstep(.1,.5,h)),uSun.z*-40.),true)); float a=exp(-q*uShape2.x*fine); vec3 g=S*T*(1.-a); L+=g; float w=T*(1.-a); far+=w*t; sum+=w; T*=a; }
+        S+=mix(uLow,uTop,smoothstep(0.,.75,h))*(1.12-mix(.72,.3,uShape2.z)*field(p+vec3(uSun.x*-40.,mix(-75.,60.,smoothstep(.1,.5,h)),uSun.z*-40.),true)); float a=exp(-q*uShape2.x*fine); vec3 g=S*T*(1.-a); L+=g; float w=T*(1.-a); far+=w*t; sum+=w; T*=a; }
       else if(on&&++miss>5) on=false;
       t+=on?fine:dt; }
     if(sum>0.){ far/=sum; float f=1.-exp(-pow(far/17000.,1.7)); L=mix(L,uHaze*(1.-T),f); T=mix(T,1.,f*f*.6); L*=mix(1.,.4+.6*(1.-f*f),f*f); } }
+  // under a closed sky the light comes through in bands: bright where the deck is thin, dark where it hangs deep
+  if(uShape2.z>0.){ vec2 q=(d.xz*(uShape.y/max(y,.03))+uOff); q=mat2(.8,.6,-.6,.8)*q; vec3 w=textureLod(uPlan,q*vec2(.55,1.5)/TILE,0.).rgb, m=textureLod(uVol,vec3(q*vec2(1.,2.1)/5200.,.4).xzy,0.).rgb;
+    float k=smoothstep(.2,.85,w.g*.42+w.r*.3+m.r*.38); L*=mix(1.,mix(1.5,.5,k),uShape2.z*(.3+.7*uScud)*smoothstep(.02,.12,y)); }
+  // torn dark shreds that drift below the rain clouds
+  if(uScud>0.) for(int i=0;i<2;i++){ float H=uShape.y*(i==0?.72:.5); vec3 p=vec3(d.xz*(H/max(y,.03))+uOff*(i==0?1.:1.3),H).xzy; vec2 e=mat2(.8,.6,-.6,.8)*p.xz;
+    vec3 a=textureLod(uVol,vec3(e.x/4600.,.21+float(i)*.4,e.y/2100.),0.).rgb, b=textureLod(uVol,vec3(e.x/1300.,.6,e.y/760.),0.).rgb; float g=a.r*.62+a.b*.3+(b.b-.5)*.34+(b.g-.5)*.2;
+    float t=smoothstep(.5,.78,g)*uScud*smoothstep(.03,.14,y)*(i==0?.75:.6); L=mix(L,uLow*mix(.95,.5,smoothstep(.5,.95,g)),t); T*=1.-t; }
   // thin ice streaks, far above everything
   if(uStreak>0.){ vec2 q=(d.xz*(7000./max(y,.05))+uOff*.4); q=mat2(.8,.6,-.6,.8)*q; float m=textureLod(uPlan,q*vec2(1.,.28)/TILE,0.).b, n=textureLod(uPlan,q*vec2(3.7,.9)/TILE+.3,0.).b;
     float a=smoothstep(.62,1.15,m*.85+n*.34)*uStreak*smoothstep(.05,.3,y); L+=T*a*(uSunC*(.34+.1*hg(c,.7))+uTop*.5); T*=1.-a*.75; }
@@ -64,7 +72,7 @@ uniform sampler2D uDomeA,uDomeB,uNoise; uniform vec3 uSlideA,uSlideB; uniform fl
 vec4 domeAt(sampler2D m,vec3 d,vec3 s){ vec3 e=normalize(vec3(d.xz+s.xy*d.y,d.y).xzy); return textureLod(m,vec2(atan(e.x,e.z)*.15915494+.5,sqrt(max(e.y,0.))),0.); }
 vec4 clouds(vec3 d){ if(uDomeOn<=0.||d.y<=0.) return vec4(0.,0.,0.,1.);
   // the map is coarser than the screen: small billows of its own break up the edges
-  vec2 q=(d.xz+uSlideB.xy*d.y)/(d.y+.12); vec3 n=vec3(texture2D(uNoise,q*1.9).rg+texture2D(uNoise,q*4.7).rg*.5-.75,0.)*.0032; d=normalize(d+n.xzy);
+  vec2 q=(d.xz+uSlideB.xy*d.y)/(d.y+.12); vec3 n=vec3(texture2D(uNoise,q*1.9).rg+texture2D(uNoise,q*4.7).rg*.5-.75,0.)*.0016; d=normalize(d+n.xzy);
   vec4 a=domeAt(uDomeA,d,uSlideA), b=domeAt(uDomeB,d,uSlideB); return mix(a,b,uDomeMix); }`;
 
 export class Clouds {
@@ -95,6 +103,7 @@ export class Clouds {
       uSteps: { value: this.steps },
       uJit: { value: 1 },
       uStreak: { value: 0 },
+      uScud: { value: 0 },
     };
     // what the sky shader reads
     this.out = {
@@ -176,15 +185,16 @@ export class Clouds {
       mix(mix(0.28, 0.52, clamp(k / 0.6, 0, 1)), 1.05, deck) + R * 0.2,
       mix(1250, 900, deck) - 260 * R,
       mix(1150, 1000, deck) + 350 * R,
-      mix(7, 3, deck),
+      mix(5.5, 3, deck),
     );
-    u.uShape2.value.set(mix(0.05, 0.022, deck) + 0.01 * R, 0.25 * deck + 0.6 * R, deck);
+    u.uShape2.value.set(mix(0.05, 0.022, deck) + 0.01 * R, 0.25 * deck + 0.15 * R, deck);
     u.uSun.value.copy(o.sun);
     u.uSunC.value.copy(o.sunC);
     u.uTop.value.copy(o.top);
     u.uLow.value.copy(o.low);
     u.uHaze.value.copy(o.haze);
     u.uStreak.value = o.streak * (1 - deck);
+    u.uScud.value = deck * clamp(R * 1.6, 0, 1);
     this.stale = true;
     if (now) this.whole();
   }
