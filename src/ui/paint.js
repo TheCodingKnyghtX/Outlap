@@ -3,7 +3,7 @@ import { LIVERIES, liveryOf, cardPicture } from '../render/car/liveries.js';
 import { CARS } from '../sim/cars.js';
 import { el } from './menu.js';
 
-const LOCK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2M3 7h10v7H3z"/></svg>';
+const LOCK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path class="bow" d="M5 7.5V5a3 3 0 0 1 6 0v2.5"/><path d="M3 7h10v7H3z"/></svg>';
 export const paintName = (id) => liveryOf(id).name;
 
 // each car keeps its own paint; a car that never had one takes the paint you were driving
@@ -83,7 +83,9 @@ export function paintRow(menu, number) {
 }
 export function openPaint(menu) {
   menu.tab = 'paint';
+  menu.painting = true;
   menu.draw();
+  document.getElementById('mboard').hidden = true; // the times would cover the car
   menu.root.querySelector('.pcard[aria-pressed=true]')?.focus({ preventScroll: true });
 }
 // leaving puts the chosen paint back on the car and marks what was new as seen
@@ -97,6 +99,8 @@ export function closePaint(menu) {
 }
 export function leavePaint(menu) {
   clearTimeout(menu.paintT);
+  menu.painting = false;
+  document.getElementById('mboard').hidden = menu.paused;
   menu.app.prog.see(menu.app.prog.fresh());
   if (menu.shown && menu.shown !== menu.cfg.livery) menu.app.game.tryPaint(menu.cfg.livery);
   menu.shown = null;

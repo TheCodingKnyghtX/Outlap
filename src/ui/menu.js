@@ -165,7 +165,7 @@ export class Menu {
           ['records', 'Records'],
         ];
     const top = keep ? this.root.querySelector('.page')?.scrollTop : 0;
-    if (this.tab !== 'paint' && this.shown) leavePaint(this);
+    if (this.tab !== 'paint' && this.painting) leavePaint(this);
     if (!tabs.some((t) => t[0] === this.tab) && (this.paused || this.tab !== 'paint')) this.tab = tabs[0][0];
     const on = this.tab === 'paint' ? 'drive' : this.tab; // the picker is a page of Drive
     this.root.replaceChildren(

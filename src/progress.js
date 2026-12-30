@@ -47,7 +47,7 @@ export const RULES = {
     have: (p) => (p.dist.marrow || 0) / MILE,
     text: (mph) => `Drive ${mph ? '10 miles' : '16 km'} at Marrow Bay, clean or not`,
     why: (mph) => `${mph ? '10 miles' : '16 km'} at Marrow Bay`,
-    show: (v, mph) => (mph ? `${v.toFixed(1)} of 10 miles` : `${(v * 1.609344).toFixed(1)} of 16 km`),
+    show: (v, mph) => (mph ? `${+v.toFixed(1)} of 10 miles` : `${+(v * 1.609344).toFixed(1)} of 16 km`),
   },
   drawing: {
     need: Object.keys(CARS).length,
