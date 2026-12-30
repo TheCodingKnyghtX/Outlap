@@ -13,6 +13,7 @@ const V = (x = 0, y = 0, z = 0) => ({ value: new THREE.Vector3(x, y, z) }),
   C = () => ({ value: new THREE.Color(0) });
 Object.assign(U, {
   uExposure: { value: 1.02 },
+  uGrade: C4(), // cool shadows, warm highlights, rain desaturation, bloom strength
   // half-size scene depth in metres, only while the soft smoke is drawn
   uDepth: { value: null },
   uDepthOn: { value: 0 },

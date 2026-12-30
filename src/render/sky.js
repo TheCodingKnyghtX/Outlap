@@ -32,6 +32,7 @@ export class Sky {
     };
     const m = new THREE.ShaderMaterial({
       uniforms: this.u,
+      defines: q.level ? {} : { SIMPLE_SKY: 1 },
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
@@ -48,15 +49,18 @@ export class Sky {
         if(uEnv<.5){
           if(uNight>.5){ // stars in cells of a cube, bright ones rare; the moon with a hint of its seas
             vec3 a=abs(d); vec2 q=a.y>max(a.x,a.z)?d.xz/a.y:a.x>a.z?d.zy/a.x+3.:d.xy/a.z+7.; q*=46.; vec2 i=floor(q), f=fract(q)-.5; float k=h(i); vec2 o=vec2(h(i+3.7),h(i+9.1))-.5; float r=length(f-o*.7);
-            c+=mix(vec3(1.,.86,.72),vec3(.78,.88,1.),h(i+5.3))*step(.72,k)*smoothstep(.085,.02,r)*pow((k-.72)*3.5,4.)*1.6*smoothstep(.02,.3,d.y);
-            float e=acos(min(sd,1.))/.0125; if(e<1.2){ vec2 g=(d-uSun*dot(d,uSun)).xz*60.; c=mix(c,vec3(1.9,2.,2.1)*(.72+.45*texture2D(uNoise,g*.35+.2).b),smoothstep(1.04,.96,e)); }
+            c+=mix(vec3(1.,.86,.72),vec3(.78,.88,1.),h(i+5.3))*step(.72,k)*(1.-smoothstep(.02,.085,r))*pow((k-.72)*3.5,4.)*1.6*smoothstep(.02,.3,d.y);
+            float e=acos(min(sd,1.))/.0125; if(e<1.2){ vec2 g=(d-uSun*dot(d,uSun)).xz*60.; c=mix(c,vec3(1.9,2.,2.1)*(.72+.45*texture2D(uDomeNoise,g*.35+.2).b),(1.-smoothstep(.96,1.04,e))); }
           }
         }
         vec4 k=clouds(d); c=c*k.a+k.rgb;
         if(uEnv<.5) c+=uSunC*smoothstep(.99988,.99993,sd)*24.*k.a*k.a*k.a*day*(1.-uGray);
-        if(uRain>.02){ // showers in the distance: slanting curtains hung from the cloud base, a paler sky between them
-          vec2 q=normalize(d.xz+1e-4)+vec2(y*.35,-y*.25); float w=texture2D(uNoise,q*.47+.11).b*.65+texture2D(uNoise,q*1.3).b*.35, s=texture2D(uNoise,q*3.7).g;
-          float k=uRain*(1.-smoothstep(.1,.24,y+(w-.5)*.12))*smoothstep(-.01,.05,y); c*=1.+k*(mix(.13,-.27,smoothstep(.4,.62,w))+(s-.5)*.16); }
+        if(uRain>.02 && d.y>0. && y<.3){ // showers in the distance: slanting curtains hung from the cloud base, a paler sky between them
+          vec2 a=normalize(d.xz), q=a+vec2(a.y,-a.x)*(y*.38)+uTime*vec2(.0013,-.0009);
+          float w=textureLod(uDomeNoise,q*.8+.11,0.).b*.58+textureLod(uDomeNoise,q*1.8,0.).b*.42, s=textureLod(uDomeNoise,q*3.7,0.).g;
+          float veil=sqrt(uRain)*(1.-smoothstep(.075,.22,y+(w-.5)*.14))*smoothstep(0.,.035,y);
+          float wall=smoothstep(.4,.61,w);
+          c*=1.+veil*(mix(.25,-.36,wall)+(s-.5)*(.08+.31*wall)); }
         c+=uFlash*vec3(.7,.8,1.)*(.25+.75*(1.-k.a));
         // what shiny things mirror near the horizon: a dark line of land, not the bright haze
         if(uEnv>.5) c=mix(c,uGnd*.8,(1.-smoothstep(.0,.1,d.y))*.75);
@@ -191,6 +195,7 @@ export class Sky {
       c = w.cloud,
       night = w.tod === 'night' ? 1 : 0;
     U.uNight.value = night;
+    U.uRain.value = w.rain;
     // another time of day: the sun stands elsewhere, so the still shadow maps are out of date
     if (this.w && this.night !== undefined && this.lastTod !== w.tod) {
       this.farDone = false;
@@ -202,6 +207,16 @@ export class Sky {
     this.dir = new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
     this.u.uSun.value.copy(this.dir);
     const g = clamp((c - 0.45) / 0.5, 0, 1);
+    // Expose the circuit, not the brightest light in view. A passing headlamp must never dim the road.
+    const dawn = w.tod === 'morning',
+      dusk = w.tod === 'evening';
+    this.renderer.toneMappingExposure = U.uExposure.value = night ? 1.14 : (dusk ? 0.98 : 1.02) + 0.08 * g;
+    U.uGrade.value.set(
+      night ? 0.072 : (dusk ? 0.11 : dawn ? 0.075 : 0.02) + g * 0.025,
+      (dusk ? 0.075 : dawn ? 0.044 : 0) * (1 - g),
+      0.03 * g + 0.055 * w.rain,
+      0.075 + 0.095 * night + 0.045 * w.rain,
+    );
     this.u.uCloud.value = c;
     this.u.uGray.value = g * (1 - night * 0.5);
     const dark = 1 - 0.34 * g - 0.16 * w.rain;
@@ -330,9 +345,9 @@ export class Sky {
         this.onThunder?.(0.6 + Math.random() * 3);
       }
     }
-    this.flash = Math.max(0, this.flash - dt * (Math.random() > 0.8 ? 0.5 : 5));
+    if (this.flash > 0) this.flash = Math.max(0, this.flash - dt * (Math.random() > 0.8 ? 0.5 : 5));
     this.u.uFlash.value = this.flash * this.flash * 0.7;
-    if (this.flash > 0) this.hemi.intensity = this.amb * (1 + this.flash * 2);
+    this.hemi.intensity = this.amb * (1 + this.flash * 2);
   }
   // the window sits ahead of the view and is redrawn after 20 m; the circuit only when the sun has moved
   stillMaps(focus, cam) {
@@ -389,7 +404,7 @@ export class Sky {
     // these belonged to the old context: let go of them, freeing them now would be an error
     this.rt = this.map = this.skyKey = null;
     this.clouds.restore();
-    if (this.world) this.bake(this.world, this.track);
+    if (this.world && this.three) this.bake(this.world, this.track);
     else if (this.w) this.apply(this.w, true);
   }
   dispose() {

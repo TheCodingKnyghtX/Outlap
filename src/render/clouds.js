@@ -8,7 +8,7 @@ const TILE = 13200; // metres after which the cloud field repeats
 const VS = 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }';
 // level: dome width and height, marching steps, noise volume size
 const SIZE = [
-  [1024, 192, 40, 48],
+  [512, 192, 24, 32],
   [2048, 448, 56, 64],
   [3072, 640, 64, 96],
   [4096, 832, 72, 96],
@@ -35,13 +35,13 @@ float field(vec3 p,bool fine){ float h=(p.y-uShape.y)/uShape.z; if(h<-.2||h>1.) 
   h+=(a.r-.6)*mix(.09,.42,uShape2.z)+(w.g-.5)*.2*uShape2.z; if(h<0.) return 0.; float k=h/top;
   float f=c-k*k*.95+(a.r-.52)*mix(.5,1.5,min(1.,h*3.))-.06; if(f<-.14) return 0.;
   // detail bites into a cloud and curls its rim, but never leaves crumbs floating beside it
-  if(fine){ float body=smoothstep(-.14,.12,f); vec3 b=textureLod(uVol,p/(TILE/18.)+.37,0.).rgb; f+=((b.g-.55)*mix(.26,.54,min(1.,h*4.))+(b.b-.5)*(.12+.3*uShape2.y))*(.35+.65*body);
-    f-=.12*(1.-textureLod(uVol,p/(TILE/60.),0.).g)*smoothstep(.7,.0,f); h+=(b.g-.55)*.09; }
+  if(fine){ float body=smoothstep(-.07,.16,f); vec3 b=textureLod(uVol,p/(TILE/18.)+.37,0.).rgb; f+=((b.g-.55)*mix(.23,.48,min(1.,h*4.))+(b.b-.5)*(.12+.3*uShape2.y))*(.18+.82*body);
+    f-=.1*(1.-textureLod(uVol,p/(TILE/60.),0.).g)*(1.-smoothstep(0.,.7,f)); h+=(b.g-.55)*.09; }
   return clamp(f*uShape.w,0.,1.)*smoothstep(0.,.05,h); }`;
 const MARCH = `varying vec2 v; ${FIELD} uniform vec2 uOff; uniform vec3 uSun,uSunC,uTop,uLow,uHaze; uniform float uSteps,uJit,uStreak,uScud;
 float hg(float c,float g){ float k=1.+g*g-2.*g*c; return (1.-g*g)/(k*sqrt(k)); }
 void main(){ float az=(v.x-.5)*6.2831853, y=max(v.y*v.y,.002), r=sqrt(1.-y*y); vec3 d=vec3(sin(az)*r,y,cos(az)*r); float c=dot(d,uSun);
-  float t0=uShape.y/y, t1=min((uShape.y+uShape.z)/y,t0+uShape.z*7.); float T=1.; vec3 L=vec3(0.); float far=0.,sum=0.;
+  float t0=(uShape.y-.18*uShape.z*uShape2.z)/y, t1=min((uShape.y+uShape.z)/y,t0+uShape.z*7.); float T=1.; vec3 L=vec3(0.); float far=0.,sum=0.;
   if(t0<42000.){
     float dt=(t1-t0)/uSteps, fine=dt*.25, t=t0+fine*uJit*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); bool on=false; int miss=0;
     float p1=mix(hg(c,.78),hg(c,-.2),.35), p2=mix(hg(c,.4),hg(c,-.1),.4), p3=1.;
@@ -55,11 +55,11 @@ void main(){ float az=(v.x-.5)*6.2831853, y=max(v.y*v.y,.002), r=sqrt(1.-y*y); v
     if(sum>0.){ far/=sum; float f=1.-exp(-pow(far/17000.,1.7)); L=mix(L,uHaze*(1.-T),f); T=mix(T,1.,f*f*.6); L*=mix(1.,.4+.6*(1.-f*f),f*f); } }
   // under a closed sky the light comes through in bands: bright where the deck is thin, dark where it hangs deep
   if(uShape2.z>0.){ vec2 q=(d.xz*(uShape.y/max(y,.03))+uOff); q=mat2(.8,.6,-.6,.8)*q; vec3 w=textureLod(uPlan,q*vec2(.55,1.5)/TILE,0.).rgb, m=textureLod(uVol,vec3(q*vec2(1.,2.1)/5200.,.4).xzy,0.).rgb;
-    float k=smoothstep(.2,.85,w.g*.42+w.r*.3+m.r*.38); L*=mix(1.,mix(1.5,.5,k),uShape2.z*(.3+.7*uScud)*smoothstep(.02,.12,y)); }
+    float k=smoothstep(.3,.74,w.g*.42+w.r*.3+m.r*.38); L*=mix(1.,mix(1.72,.44,k),uShape2.z*(.32+.68*uScud)*smoothstep(.02,.12,y)); }
   // torn dark shreds that drift below the rain clouds
   if(uScud>0.) for(int i=0;i<2;i++){ float H=uShape.y*(i==0?.72:.5); vec3 p=vec3(d.xz*(H/max(y,.03))+uOff*(i==0?1.:1.3),H).xzy; vec2 e=mat2(.8,.6,-.6,.8)*p.xz;
-    vec3 a=textureLod(uVol,vec3(e.x/4600.,.21+float(i)*.4,e.y/2100.),0.).rgb, b=textureLod(uVol,vec3(e.x/1300.,.6,e.y/760.),0.).rgb; float g=a.r*.62+a.b*.3+(b.b-.5)*.34+(b.g-.5)*.2;
-    float t=smoothstep(.5,.78,g)*uScud*smoothstep(.03,.14,y)*(i==0?.75:.6); L=mix(L,uLow*mix(.95,.5,smoothstep(.5,.95,g)),t); T*=1.-t; }
+    vec3 a=textureLod(uVol,vec3(e.x/3050.,.21+float(i)*.4,e.y/1800.),0.).rgb, b=textureLod(uVol,vec3(e.x/1300.,.6,e.y/760.),0.).rgb; float g=a.r*.58+a.b*.42+(b.b-.5)*.43+(b.g-.5)*.22;
+    float t=smoothstep(.5,.71,g)*uScud*smoothstep(.03,.14,y)*(i==0?.75:.6); L=mix(L,uLow*mix(.98,.37,smoothstep(.5,.85,g)),t); T*=1.-t; }
   // thin ice streaks, far above everything
   if(uStreak>0.){ vec2 q=(d.xz*(7000./max(y,.05))+uOff*.4); q=mat2(.8,.6,-.6,.8)*q; float m=textureLod(uPlan,q*vec2(1.,.28)/TILE,0.).b, n=textureLod(uPlan,q*vec2(3.7,.9)/TILE+.3,0.).b;
     float a=smoothstep(.62,1.15,m*.85+n*.34)*uStreak*smoothstep(.05,.3,y); L+=T*a*(uSunC*(.34+.1*hg(c,.7))+uTop*.5); T*=1.-a*.75; }
@@ -68,11 +68,15 @@ const SHADE = `varying vec2 v; ${FIELD} uniform vec3 uSun; void main(){ float o=
 
 // For the sky shader: light of the clouds in rgb and what passes through them in a
 export const DOME_GLSL = `
-uniform sampler2D uDomeA,uDomeB,uNoise; uniform vec3 uSlideA,uSlideB; uniform float uDomeMix,uDomeOn;
+uniform sampler2D uDomeA,uDomeB,uDomeNoise; uniform vec3 uSlideA,uSlideB; uniform float uDomeMix,uDomeOn;
 vec4 domeAt(sampler2D m,vec3 d,vec3 s){ vec3 e=normalize(vec3(d.xz+s.xy*d.y,d.y).xzy); return textureLod(m,vec2(atan(e.x,e.z)*.15915494+.5,sqrt(max(e.y,0.))),0.); }
 vec4 clouds(vec3 d){ if(uDomeOn<=0.||d.y<=0.) return vec4(0.,0.,0.,1.);
+  #ifdef SIMPLE_SKY
+    if(uDomeMix>=1.) return domeAt(uDomeB,d,uSlideB);
+  #else
   // the map is coarser than the screen: small billows of its own break up the edges
-  vec2 q=(d.xz+uSlideB.xy*d.y)/(d.y+.12); vec3 n=vec3(texture2D(uNoise,q*1.9).rg+texture2D(uNoise,q*4.7).rg*.5-.75,0.)*.0016; d=normalize(d+n.xzy);
+  vec2 q=(d.xz+uSlideB.xy*d.y)/(d.y+.12); vec3 n=vec3(texture2D(uDomeNoise,q*1.9).rg+texture2D(uDomeNoise,q*4.7).rg*.5-.75,0.)*.0016; d=normalize(d+n.xzy);
+  #endif
   vec4 a=domeAt(uDomeA,d,uSlideA), b=domeAt(uDomeB,d,uSlideB); return mix(a,b,uDomeMix); }`;
 
 export class Clouds {
@@ -83,7 +87,7 @@ export class Clouds {
     const x = r.getContext().getExtension('WEBGL_debug_renderer_info'),
       n = x ? String(r.getContext().getParameter(x.UNMASKED_RENDERER_WEBGL)) : '';
     this.soft = /swiftshader|llvmpipe|software/i.test(n) && !globalThis.fullSky;
-    [this.w, this.h, this.steps, this.n] = this.soft ? [768, 176, 36, 32] : SIZE[level];
+    [this.w, this.h, this.steps, this.n] = this.soft && level ? [768, 176, 36, 32] : SIZE[level];
     this.type = hdr ? THREE.HalfFloatType : THREE.UnsignedByteType;
     this.drift = new THREE.Vector2();
     this.eye = new THREE.Vector2();
@@ -113,7 +117,7 @@ export class Clouds {
       uSlideB: { value: new THREE.Vector3() },
       uDomeMix: { value: 1 },
       uDomeOn: { value: 0 },
-      uNoise: U.uNoise,
+      uDomeNoise: { value: null },
     };
     const mat = (fragmentShader, uniforms = this.u) =>
       new THREE.ShaderMaterial({ uniforms, vertexShader: VS, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false });
@@ -138,7 +142,7 @@ export class Clouds {
       b = mk(PLAN);
     vol.texture.wrapR = THREE.RepeatWrapping;
     this.plan = new THREE.WebGLRenderTarget(256, 256, { ...rep, type: this.type, depthBuffer: false });
-    this.shadow = new THREE.WebGLRenderTarget(256, 256, { ...rep, format: THREE.RedFormat, depthBuffer: false });
+    this.shadow = this.level ? new THREE.WebGLRenderTarget(256, 256, { ...rep, format: THREE.RedFormat, depthBuffer: false }) : null;
     this.dome = [0, 1, 2].map(() => {
       const t = new THREE.WebGLRenderTarget(this.w, this.h, {
         ...rep,
@@ -159,6 +163,7 @@ export class Clouds {
     b.dispose();
     this.u.uVol.value = vol.texture;
     this.u.uPlan.value = this.plan.texture;
+    this.out.uDomeNoise.value = U.uNoise.value || this.plan.texture;
     this.row = -1;
     this.first = true;
   }
@@ -177,6 +182,7 @@ export class Clouds {
   }
   // o: cover 0..1, rain 0..1, sun direction and colours. now: finish a whole dome before returning.
   set(o, now) {
+    this.out.uDomeNoise.value = U.uNoise.value || this.plan.texture;
     const u = this.u,
       k = o.cover,
       deck = clamp((k - 0.6) / 0.3, 0, 1),
@@ -199,6 +205,7 @@ export class Clouds {
     if (now) this.whole();
   }
   shadowMap() {
+    if (!this.shadow) return;
     this.draw(this.shade, this.shadow);
     U.uCloudMap.value = this.shadow.texture;
   }
@@ -233,15 +240,12 @@ export class Clouds {
     this.slide();
   }
   slide() {
-    const o = this.out,
-      [a, b] = this.dome;
-    for (const [t, m, s] of [
-      [a, o.uDomeA, o.uSlideA],
-      [b, o.uDomeB, o.uSlideB],
-    ]) {
-      m.value = t.texture;
-      const k = 1 / t.at.base;
-      s.value.set(
+    const o = this.out;
+    for (let i = 0; i < 2; i++) {
+      const t = this.dome[i],
+        k = 1 / t.at.base;
+      (i ? o.uDomeB : o.uDomeA).value = t.texture;
+      (i ? o.uSlideB : o.uSlideA).value.set(
         (this.eye.x - t.at.eye.x - this.drift.x + t.at.drift.x) * k,
         (this.eye.y - t.at.eye.y - this.drift.y + t.at.drift.y) * k,
         0,
@@ -258,10 +262,10 @@ export class Clouds {
     const b = this.dome[1].at;
     const gone = Math.hypot(this.eye.x - b.eye.x - this.drift.x + b.drift.x, this.eye.y - b.eye.y - this.drift.y + b.drift.y);
     if (this.mix < 1) this.mix = Math.min(1, this.mix + dt / (this.level ? 0.7 : 1.5));
-    if (this.row >= 0) {
+    if (this.row >= 0 && dt > 0) {
       if (this.mix >= 1 || this.row + 12 < this.h)
         this.rows(this.soft ? 6 : clamp(Math.ceil((this.h * dt) / (this.level ? 1.6 : 4)), 1, 12));
-    } else if (this.mix >= 1 && (this.stale || gone > (this.level ? 45 : 160))) {
+    } else if (this.row < 0 && this.mix >= 1 && (this.stale || gone > (this.level ? 45 : 160))) {
       if (this.stale) this.shadowMap();
       this.begin();
     }
