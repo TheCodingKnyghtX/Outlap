@@ -79,9 +79,19 @@ export function wheelMesh(r, w, spec, i, M, comp) {
     emissive: '#ff4a10',
     emissiveIntensity: 0,
   });
-  spin.add(new THREE.Mesh(disc, dm));
+  const rotor = new THREE.Mesh(disc, dm);
   const cal = new THREE.Mesh(at(box(0.075, rim * 0.62, 0.08), out * hw * 0.1, 0.0, (front ? -1 : 1) * rim * 0.7), M.cal);
-  g.add(spin, cal);
-  g.userData = { spin, disc: dm, r, tyre: tm, band: bm };
+  // disc and caliper stay on the car when the wheel comes off
+  g.add(spin, rotor, cal);
+  g.userData = {
+    spin,
+    disc: dm,
+    r,
+    tyre: tm,
+    band: bm,
+    show(on) {
+      spin.visible = on;
+    },
+  };
   return g;
 }
