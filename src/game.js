@@ -326,14 +326,10 @@ export class Game {
   resetModel() {
     const m = this.model;
     for (const k in m.parts) m.parts[k].visible = true;
-    for (const w of m.wheels) w.visible = true;
+    m.wheels.forEach((w, i) => m.showWheel(i, true));
     deformCar(this.car, m);
     this.defAt = 0;
-    m.M.band.color.set(COMPOUNDS[this.car.compound].color);
-    if (this.spec.id === 'club')
-      m.wheels.forEach((w) => {
-        w.userData.band.visible = false;
-      });
+    m.setCompound(COMPOUNDS[this.car.compound]);
   }
 
   pose(model, x, y, z, qx, qy, qz, qw, delta, wheels, spec) {
@@ -357,7 +353,10 @@ export class Game {
       );
       const st = f ? Math.atan(t / (1 - (sg * k * t * spec.trackF) / 2 / Lw)) : 0;
       w.rotation.set(0, st + (s ? s.bend || 0 : 0), -sg * ((f ? spec.align.camF : spec.align.camR) + (s ? s.camD || 0 : 0)), 'YZX');
-      if (s) w.userData.spin.rotation.x = s.ang;
+      if (s) {
+        w.userData.spin.rotation.x = s.ang;
+        w.userData.speed?.(s.om);
+      }
     }
   }
   // ---- frame --------------------------------------------------------------------
@@ -409,7 +408,7 @@ export class Game {
     m.blob.visible = true;
     if (this.ghostM) this.ghostM.root.visible = false;
     if (this.ribbon) this.ribbon.mesh.visible = false;
-    for (const w of m.wheels) w.visible = true;
+    m.wheels.forEach((w, i) => m.showWheel(i, true));
     for (const k in m.parts) m.parts[k].visible = true;
     const a = yaw - p.side * (Math.PI * 0.5 - Math.sin(this.menuT * 0.12 + 0.6) * 0.8),
       W = innerWidth,
@@ -657,8 +656,8 @@ export class Game {
   // parts that go back on
   refit(e) {
     const m = this.model;
-    for (const w of m.wheels) w.visible = true;
-    if (e.compound) m.M.band.color.set(COMPOUNDS[e.compound].color);
+    m.wheels.forEach((w, i) => m.showWheel(i, true));
+    if (e.compound) m.setCompound(COMPOUNDS[e.compound]);
     if (e.type === 'repaired') {
       for (const k in m.parts) m.parts[k].visible = true;
       deformCar({ spec: this.spec, hull: this.car.hull.map((h) => ({ o: h.o, p: h.o, zone: h.zone })) }, m);
@@ -669,14 +668,15 @@ export class Game {
       v = [vel[0] * 0.75 + (Math.random() - 0.5) * 4, 2.5 + Math.random() * 3, vel[2] * 0.75 + (Math.random() - 0.5) * 4];
     if (e.part === 'wheel') {
       const w = m.wheels[e.wheel];
-      if (!w.visible) return;
+      if (!w.userData.spin.visible) return;
+      w.userData.speed?.(0);
       w.updateMatrixWorld(true);
       const o = w.userData.spin.clone();
       o.applyMatrix4(w.matrixWorld);
       this.scene.add(o);
       this.debris.add(o, v, [6 + Math.random() * 14, Math.random() * 6 - 3, Math.random() * 8 - 4], 0.32);
       this.debris.list[this.debris.list.length - 1].wheel = true;
-      w.visible = false;
+      m.showWheel(e.wheel, false);
     } else {
       const p = m.parts[e.part];
       if (!p || !p.visible) return;
@@ -929,8 +929,8 @@ export class Game {
     this.skids.last = [null, null, null, null];
     m.parts.frontWing.visible = !c.dmg.wingF;
     m.parts.rearWing.visible = !c.dmg.wingR;
-    m.wheels.forEach((w, i) => (w.visible = !c.wheels[i].off));
-    m.M.band.color.set(COMPOUNDS[c.compound].color);
+    m.wheels.forEach((w, i) => m.showWheel(i, !c.wheels[i].off));
+    m.setCompound(COMPOUNDS[c.compound]);
     deformCar(c, m);
     const q = c.q;
     this.pose(m, c.pos[0], c.pos[1], c.pos[2], q[0], q[1], q[2], q[3], c.delta, c.wheels, this.spec);

@@ -7,7 +7,7 @@ import { coupe } from './car/coupe.js';
 import { paintMap, inkPanels } from './car/sheet.js';
 import { LIVERIES, paintCar } from './car/liveries.js';
 import { deformCar, remember } from './car/damage.js';
-import { wheelMesh } from './car/wheels.js';
+import { wheelMesh, tyreSheet, tyreMat, discMaps, treadOf } from './car/wheels.js';
 import { formula } from './car/formula.js';
 import { trimMat } from './car/trim.js';
 import { coupeCockpit, formulaCockpit, driverAndWheel } from './car/cockpit.js';
@@ -94,8 +94,7 @@ export function buildCar(spec, opt = {}) {
       opacity: 0.66,
       depthWrite: false,
     }),
-    tyre: new THREE.MeshStandardMaterial({ color: '#191a1b', roughness: 0.88 }),
-    band: new THREE.MeshStandardMaterial({ color: '#f2c417', roughness: 0.7 }),
+    band: new THREE.MeshStandardMaterial({ color: '#f2c417', roughness: 0.7 }), // only its colour counts: the compound marks on the tyres
     rim: new THREE.MeshStandardMaterial({ color: spec.id === 'club' ? '#c7ccd0' : '#3a3f44', metalness: 0.85, roughness: 0.32 }),
     rimIn: new THREE.MeshStandardMaterial({ color: '#1b1d1f', metalness: 0.5, roughness: 0.6, side: THREE.DoubleSide }),
     nut: new THREE.MeshStandardMaterial({ color: '#c12a1d', metalness: 0.6, roughness: 0.35 }),
@@ -125,6 +124,10 @@ export function buildCar(spec, opt = {}) {
     helmet: P({ color: L.b }),
     visor: new THREE.MeshStandardMaterial({ color: '#0b0d0f', roughness: 0.05, metalness: 0.6 }),
   };
+  const rubber = ghost ? null : tyreSheet();
+  M.tyre = ghost ? new THREE.MeshStandardMaterial({ color: '#191a1b' }) : tyreMat(rubber, M.band);
+  const discs = ghost ? [] : discMaps();
+  Object.defineProperty(M, 'discMaps', { value: discs }); // not a material: kept out of loops over M
   const out = {
     root,
     body,
@@ -201,7 +204,7 @@ export function buildCar(spec, opt = {}) {
   // wheels
   for (let i = 0; i < 4; i++) {
     const fr = i < 2,
-      w = wheelMesh(fr ? spec.wheel.rF : spec.wheel.rR, fr ? spec.wheel.wF : spec.wheel.wR, spec, i, M);
+      w = wheelMesh(fr ? spec.wheel.rF : spec.wheel.rR, fr ? spec.wheel.wF : spec.wheel.wR, spec, i, M, ghost ? 0 : (opt.level ?? 2));
     root.add(w);
     out.wheels.push(w);
   }
@@ -278,6 +281,15 @@ export function buildCar(spec, opt = {}) {
   out.soft.forEach(remember);
   // wheel i on or off the car; the group itself stays so other code can still hide everything
   out.showWheel = (i, on) => out.wheels[i].userData.show(on);
+  // tread and marks for a tyre compound; road tyres carry no marks
+  out.setCompound = (c) => {
+    M.band.color.set(c.color);
+    const u = M.tyre.userData;
+    if (!u.uTread) return;
+    u.uTread.value = treadOf(c.id, spec.id === 'club');
+    u.uMark.value = spec.id === 'club' ? 0 : 1;
+  };
+  out.setCompound({ id: 'medium', color: '#f2c417' });
   out.dispose = () => {
     root.traverse((o) => {
       o.geometry?.dispose();
@@ -290,7 +302,9 @@ export function buildCar(spec, opt = {}) {
     mt?.dispose();
     out.dash?.tx.dispose();
     for (const k in M) M[k].dispose();
-    for (const w of out.wheels) w.userData.disc.dispose();
+    for (const w of out.wheels) w.userData.dispose();
+    rubber?.dispose();
+    discs.forEach((t) => t.dispose());
   };
   return out;
 }
