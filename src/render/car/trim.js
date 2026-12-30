@@ -39,7 +39,8 @@ export function setWindows(u, list) {
   });
 }
 
-const VERT = `attribute vec4 surf; varying vec4 vSurf; varying vec3 vCar, vObj, vObjN, vCarN; uniform mat4 uCarInv;`,
+const VERT = `attribute vec4 surf; varying vec4 vSurf; varying vec3 vCar, vObj, vObjN, vCarN; uniform mat4 uCarInv;
+`,
   FRAG = `varying vec4 vSurf; varying vec3 vCar, vObj, vObjN, vCarN;
 uniform mat4 uCarInv; uniform vec3 uSunW; uniform vec4 uWin[20]; uniform float uLamp[${LAMPS}]; uniform float uBack; uniform vec4 uSpill; uniform vec3 uSpillC;
 #ifdef CABIN
