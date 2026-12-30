@@ -724,6 +724,9 @@ function market(k, R, o) {
         k.box(-5, 5, a0 + 0.3, a0 + 1.55, 0.1, 0.35, IRON, 'k');
         k.pic(sign('FISH MARKET'), -4.8, 4.8, a0 + 0.38, a0 + 1.5, 0.38);
         k.wash(0);
+        // Recess the lamps under the canopy so they light the stalls
+        // without bleaching the ironwork or the road ahead.
+        for (const x of [-6, 0, 6]) k.light(x, 3.6, -1.4, '#ffc37c', 8, 0.68);
         // glass gable, a fan of bars
         k.glow = 4 * 15 + 1;
         const L = EXTRA.lattice,

@@ -12,9 +12,9 @@ import { Plan, layStreets } from './town/streets.js';
 import { place, draw, beamMesh } from './town/landmarks.js';
 import { lampPosts, trees } from './town/dress.js';
 
-const SECTORS = 16;
 export function buildTown(ctx) {
   const { t, N, L, q, root } = ctx;
+  const SECTORS = q.level === 0 ? 8 : 16;
   const lamps = (ctx.lamps ||= []),
     bulbs = ctx.bulbs,
     mat = ctx.tiles,
