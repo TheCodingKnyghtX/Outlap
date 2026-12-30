@@ -84,14 +84,28 @@ export function buildWorld(track, scene, q, renderer) {
     const lat = (x - t.x[i]) * t.tz[i] - (z - t.z[i]) * t.tx[i];
     return lat < 0;
   };
+  // the land beside the bay goes down to a shore instead of ending in a cliff: metres from here to the line where
+  // the sea begins, given the nearest road samples on land (k) and by the sea (ks) with their squared distances
+  const shore = (x, z, k, m, ks, ms) => {
+    const i = ks * 18;
+    if ((x - t.x[i]) * t.tz[i] - (z - t.z[i]) * t.tx[i] > 0) return 1e3;
+    return (ms - m) / (2 * Math.hypot(cs[k][0] - cs[ks][0], cs[k][1] - cs[ks][1]) + 1);
+  };
+  const bySea = cs.map((_, k) => !!seaR && k * 18 * t.ds >= seaR[0] && k * 18 * t.ds <= seaR[1]);
   const T = (x, z) => {
     let w = 0,
       y = 0,
       m = 1e18,
-      k = 0;
+      k = 0,
+      ms = 1e18,
+      ks = 0;
     for (let i = 0; i < cs.length; i++) {
       const a = cs[i],
         d = (a[0] - x) ** 2 + (a[1] - z) ** 2 + 60;
+      if (d < ms && bySea[i]) {
+        ms = d;
+        ks = i;
+      }
       if (d < m) {
         m = d;
         k = i;
@@ -103,8 +117,12 @@ export function buildWorld(track, scene, q, renderer) {
     y /= w;
     const d = Math.sqrt(m);
     if (street) {
-      if (isSea(x, z, d, k * 18)) return mix(y - 0.1, Math.min(y - 7.6, -6), smooth(24, 30, d));
-      return y - 0.15 + smooth(90, 420, d) * (fbm(x * 0.006, z * 0.006) * 46);
+      // the quay's own paving covers the step, see town/quay.js
+      const bed = Math.min(y - 7.6, -6);
+      if (isSea(x, z, d, k * 18)) return mix(y - 0.1, bed, k * 18 * t.ds < seaR[0] + 100 ? smooth(24, 30, d) : smooth(11, 16, d));
+      const land = y - 0.15 + smooth(90, 420, d) * (fbm(x * 0.006, z * 0.006) * 46),
+        e = d < 26 || bySea[k] ? 1e3 : shore(x, z, k, m, ks, ms);
+      return e > 110 ? land : mix(land, mix(bed, land, smooth(0, 110, e + 14 * (fbm(x * 0.03, z * 0.03) - 0.5))), smooth(26, 40, d));
     }
     return (
       y -

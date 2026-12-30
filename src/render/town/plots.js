@@ -882,7 +882,7 @@ export function house(k, R, W, D, st, o) {
   }
   // how high this house hides the wall next to it
   const shoulder = H + (/side|mansard|saw/.test(type) ? (top - H) * 0.62 : /parapet/.test(type) ? 1 : 0.3);
-  return { col, H, D, top, floors, shoulder, layer, trim, win: WIN[nWin] };
+  return { col, H, D, top, floors, shoulder, layer, trim, win: WIN[nWin], ground, upper, gh };
 }
 // the party wall of a tall house beside a low one: small windows, a chimney breast or an old painted advert.
 // h is the house as house() returned it, side -1 left or 1 right, y0 the height from which it can be seen
