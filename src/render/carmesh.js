@@ -151,7 +151,7 @@ export function buildCar(spec, opt = {}) {
       const { D, Hf, rf, bf, skin, C, gt } = shape;
       coupeCockpit({ out, M, D, Hf, rf, gt, spec, interior, cab: { C, bf, rf, skin } });
     }
-    driverAndWheel({ out, M, body, interior, open });
+    driverAndWheel({ out, M, body, interior, open, level: opt.level || 0 });
   }
   // wheels
   for (let i = 0; i < 4; i++) {
@@ -186,6 +186,7 @@ export function buildCar(spec, opt = {}) {
     }
     M.solid.color.set(l.base);
     M.acc.color.set(l.a);
+    out.redress?.(l);
     M.cal.color.set(l.cal || l.a);
     M.rim.color.set(l.rim || (spec.id === 'club' ? '#c7ccd0' : '#3a3f44'));
     M.helmet.color.set(l.b);
