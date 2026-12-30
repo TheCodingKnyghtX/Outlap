@@ -80,8 +80,9 @@ export const KINDS = {
     s0: [0.24, 0.5],
     s1: [1.2, 2.9],
     life: [1.5, 3.6],
-    a: 0.72,
-    ero: [0, 0.8],
+    a: 0.95,
+    thick: 0.35,
+    ero: [-0.2, 0.85],
     drag: 1.9,
     lift: 0.18,
     grow: 1.9,
@@ -116,15 +117,16 @@ export const KINDS = {
     long: 1,
   },
   // wet road: a dense plume off each tyre, and the mist the car leaves hanging
+  // colours above 1: thin water scatters light forward, it is brighter than any paint
   spray: {
     ...base,
     row: 1,
     mix: 0.35,
-    col: [0.95, 0.97, 1],
-    s0: [0.3, 0.55],
+    col: [1.3, 1.33, 1.37],
+    s0: [0.36, 0.62],
     s1: [1, 2.4],
     life: [0.9, 2.1],
-    a: 0.72,
+    a: 0.85,
     thick: 0.35,
     ero: [-0.1, 0.8],
     drag: 2.1,
@@ -139,7 +141,7 @@ export const KINDS = {
     ...base,
     row: 0,
     mix: 0.4,
-    col: [0.95, 0.97, 1],
+    col: [1.3, 1.33, 1.37],
     s0: [0.6, 1],
     s1: [2.4, 4.4],
     life: [2.6, 5],
@@ -500,7 +502,7 @@ export function emitEffects(G, dt, W, vel, c) {
         wetAir = Math.max(wetAir, k1);
         for (let k = 0; k < n; k++) {
           const l = lumps(fx.q[k * 5 + 4] * 1.4 + i * 9),
-            carry = 0.35 + 0.4 * r(); // some of it is dragged along close behind the car
+            carry = 0.5 + 0.4 * r(); // some of it is dragged along close behind the car
 
           // behind the car the two rear plumes are joined by what the floor and the diffuser throw up
           if (!w.front && k & 1) {
