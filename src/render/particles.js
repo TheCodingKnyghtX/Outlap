@@ -126,7 +126,7 @@ export const KINDS = {
     s0: [0.36, 0.62],
     s1: [1, 2.4],
     life: [0.9, 2.1],
-    a: 0.85,
+    a: 0.72,
     thick: 0.35,
     ero: [-0.1, 0.8],
     drag: 2.1,
@@ -135,7 +135,7 @@ export const KINDS = {
     stretch: 0.03,
     wake: 1.3,
     soft: 1.1,
-    long: 1.4,
+    long: 1.1,
   },
   mist: {
     ...base,
@@ -413,7 +413,7 @@ export function emitEffects(G, dt, W, vel, c) {
     blink = rainOn && (U.uTime.value * 4) % 1 < 0.5,
     u = fx.puffs.mat.uniforms,
     L = G.model.lamps,
-    red = (brake ? 1.1 : G.lights ? 0.4 : 0) + (blink ? 0.8 : 0);
+    red = (brake ? 1.1 : G.lights ? 0.4 : 0) + (blink ? 0.4 : 0);
   u.uAhead.value.set(e[8], e[9], e[10]);
   u.uTailP.value.set(0, L?.tail ? L.tail[0][1] : form ? 0.35 : 0.72, rear - 0.15).applyMatrix4(R.matrixWorld);
   // full sun drowns the lamps; under cloud and at night they carry
@@ -497,12 +497,12 @@ export function emitEffects(G, dt, W, vel, c) {
         // water: the tread lifts it, the wake takes it up and leaves it hanging
         const k1 = wet * clamp((sp - 5) / 32, 0.08, 1.15),
           heavy = w.front ? 0.6 : 1,
-          n = fx.lay(t + 2, C, dt, (w.front ? 0.9 : 0.4) + sp * 0.005, 0),
+          n = fx.lay(t + 2, C, dt, w.front ? 0.9 + sp * 0.005 : 0.3 + sp * 0.003, 0),
           lift = 0.8 + sp * 0.065;
         wetAir = Math.max(wetAir, k1);
         for (let k = 0; k < n; k++) {
           const l = lumps(fx.q[k * 5 + 4] * 1.4 + i * 9),
-            carry = 0.5 + 0.4 * r(); // some of it is dragged along close behind the car
+            carry = (w.front ? 0.25 : 0.48) + 0.35 * r(); // some of it is dragged along close behind the car
 
           // behind the car the two rear plumes are joined by what the floor and the diffuser throw up
           if (!w.front && k & 1) {
