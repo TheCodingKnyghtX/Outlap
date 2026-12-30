@@ -109,12 +109,13 @@ export function layStreets(ctx, plan, kitFor, farKit) {
     }
     return b;
   });
+  const dry = Math.min(...t.y) - 0.6; // nobody builds below the high-water mark
   const ok = (x, z, m) => {
     if (keepOut(x, z) || !clear(x, z, m)) return false;
     const [d, k] = near(x, z);
-    return !isSea(x, z, d, k);
+    return !isSea(x, z, d, k) && (d < 40 || T(x, z) > dry);
   };
-  const stats = { near: 0, mid: 0, far: 0 };
+  const stats = { near: 0, mid: 0, far: 0, houses: [] };
   const walk = (sg, off, smooth, each) => {
     const P = line(t, sg, off, smooth),
       n = P.length;
@@ -275,6 +276,21 @@ export function layStreets(ctx, plan, kitFor, farKit) {
       advert: (openL || openR) && R() < 0.4 ? advert++ : undefined,
     });
     stats.near++;
+    stats.houses.push({
+      s,
+      sg,
+      x: p.mx,
+      y,
+      z: p.mz,
+      yaw: p.yaw,
+      W: p.W,
+      H: last.H,
+      floors: last.floors,
+      ground: last.ground,
+      upper: last.upper,
+      gh: last.gh,
+      g: 'street' + Math.floor(s / 260),
+    });
     const me = { ...last, sg, y, k, f: [p.mx, y, p.mz, p.yaw], W: p.W };
     if (hi && was && was.sg === sg && !o.first) {
       const d = me.y - was.y;

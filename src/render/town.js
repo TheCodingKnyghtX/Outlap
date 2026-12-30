@@ -3,15 +3,18 @@
 //   t track, N samples, L length, q quality, at(s) sample index, T(x, z) land height, near(x, z) [distance, sample]
 //   clear(x, z, m) true when m metres clear of every barrier, keepOut(x, z) pits and stands, isSea(x, z, d, i)
 //   st: push vertex-coloured solids here, they become one draw call. put(geo, s, lat, yaw, f) places one by track position
-import { THREE, U, mix, rnd, merge, tint, box, cyl } from './shared.js';
+import { THREE, U } from './shared.js';
+import { townMaterial } from './town/tiles.js';
 import { Kit } from './town/kit.js';
+import { streetLife } from './town/life.js';
+import { buildQuay } from './town/quay.js';
 import { Plan, layStreets } from './town/streets.js';
 import { place, draw, beamMesh } from './town/landmarks.js';
 import { lampPosts, trees } from './town/dress.js';
 
 const SECTORS = 16;
 export function buildTown(ctx) {
-  const { t, N, L, q, root, at, T, seaR, M4, Q, V, S1, Y, st } = ctx;
+  const { t, N, L, q, root } = ctx;
   const lamps = (ctx.lamps ||= []),
     bulbs = ctx.bulbs,
     mat = ctx.tiles,
@@ -43,7 +46,10 @@ export function buildTown(ctx) {
   trees(ctx, plan, kitFor, farKit);
   let ymin = 1e9;
   for (let i = 0; i < N; i++) ymin = Math.min(ymin, t.y[i]);
-  const beams = draw(ctx, marks, kitFor, own, bulbs, ymin - 3.2);
+  const beams = draw(ctx, marks, kitFor, own, bulbs, ymin - 1.9);
+  buildQuay(ctx, kitFor, townMaterial(q, undefined, mat), ymin - 1.9);
+  streetLife(ctx, stats.houses, marks, kitFor);
+  delete stats.houses;
   if (beams.length && (ctx.night || q.level > 0)) root.add(beamMesh(...beams));
   for (const list of [kits, fars, Object.values(alone)])
     for (const k of list) {
@@ -66,7 +72,7 @@ export function buildTown(ctx) {
     }),
   );
   sea.rotation.x = -Math.PI / 2;
-  sea.position.y = ymin - 3.2;
+  sea.position.y = ymin - 1.9;
   sea.material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader
@@ -83,33 +89,4 @@ export function buildTown(ctx) {
       );
   };
   root.add(sea);
-  // boats and quay furniture
-  for (let k = 0; k < 46; k++) {
-    const s = mix(seaR[0] + 60, seaR[1] - 60, rnd()),
-      i = at(s),
-      lat = -(t.wallR[i] + 34 + rnd() * rnd() * 150),
-      x = t.x[i] + t.tz[i] * lat,
-      z = t.z[i] - t.tx[i] * lat,
-      l = 8 + rnd() * 18;
-    const hull = new THREE.BoxGeometry(l * 0.26, l * 0.16, l, 2, 1, 6),
-      P = hull.attributes.position;
-    for (let a = 0; a < P.count; a++) {
-      const zz = P.getZ(a) / l + 0.5;
-      P.setX(a, P.getX(a) * (zz > 0.5 ? 1 - (zz - 0.5) * 1.7 : 1) * (P.getY(a) < 0 ? 0.7 : 1));
-    }
-    hull.computeVertexNormals();
-    tint(hull, ['#f2f1ec', '#e9ebea', '#1f3b57', '#f2f1ec'][k % 4]);
-    const parts = [
-      hull,
-      box(l * 0.2, l * 0.09, l * 0.4, 0, l * 0.12, -l * 0.06, '#f6f5f0'),
-      box(l * 0.18, l * 0.04, l * 0.3, 0, l * 0.13, -l * 0.02, '#22333c'),
-    ];
-    if (k % 3 === 0) parts.push(cyl(0.06, 0.08, l * 0.95, 5, 0, l * 0.5, 0, '#d5d8d9'));
-    const g = merge(parts);
-    V.set(x, sea.position.y + l * 0.05, z);
-    Q.setFromAxisAngle(Y, rnd() * 6.28);
-    M4.compose(V, Q, S1);
-    g.applyMatrix4(M4);
-    st.push(g);
-  }
 }

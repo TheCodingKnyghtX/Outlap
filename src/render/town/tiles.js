@@ -827,8 +827,8 @@ function paint(size, use) {
     }
     box(0, 372, 512, 7, '#b9b5a8', 0);
     // nets hung up, and planked topsides
-    box(0, 384, 256, 128, '#3f5a52', 0);
-    g.strokeStyle = 'rgba(214,150,80,.8)';
+    box(0, 384, 256, 128, '#56756b', 0);
+    g.strokeStyle = 'rgba(222,205,170,.7)';
     g.lineWidth = 2;
     for (let i = -8; i < 24; i++) {
       g.beginPath();
@@ -871,7 +871,7 @@ function paint(size, use) {
 
 // the last painted set is kept, because changing the weather or the time of day builds the world again
 let kept = null;
-export function townMaterial(q, use = [...Array(LAYERS).keys()]) {
+function tiles(q, use) {
   const size = q.level > 1 ? 512 : q.level > 0 ? 256 : 128,
     key = size + ':' + use.length;
   if (kept?.key !== key) kept = { key, data: paint(size, use) };
@@ -884,24 +884,39 @@ export function townMaterial(q, use = [...Array(LAYERS).keys()]) {
   tex.generateMipmaps = true;
   tex.anisotropy = q.level > 1 ? 8 : q.level > 0 ? 4 : 2;
   tex.needsUpdate = true;
+  return tex;
+}
+// afloat: a second material on the same tiles whose instances rock on the water
+export function townMaterial(q, use = [...Array(LAYERS).keys()], afloat = null) {
+  const tex = afloat ? afloat.userData.tiles : tiles(q, use);
   const m = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.85,
   });
-  m.addEventListener('dispose', () => tex.dispose());
+  if (!afloat) m.addEventListener('dispose', () => tex.dispose());
+  // the shader text depends on these, and the renderer must not mix them up
+  m.customProgramCacheKey = () => ['town', use.length, q.level > 0, !!afloat].join();
   m.userData.tiles = tex;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, { uTiles: { value: tex } });
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute vec4 tile; varying vec2 vTuv; varying vec2 vTk; varying vec3 vTglow; varying vec3 vTw; varying float vTs; varying float vTd; uniform float uNight;\n' +
+        '#include <common>\nattribute vec4 tile; varying vec2 vTuv; varying vec2 vTk; varying vec3 vTglow; varying vec3 vTw; varying float vTs; varying float vTd; uniform float uNight,uTime;\n' +
           `const float LAYER[${LAYERS}]=float[](${[...Array(LAYERS).keys()].map((l) => Math.max(0, use.indexOf(l)).toFixed(1)).join()});`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        afloat
+          ? `vec3 transformed=position; vec3 bp=instanceMatrix[3].xyz; float bt=uTime, bs=bp.x*.7+bp.z*1.3, big=1./(1.+abs(position.z)*.02);
+        float ro=(sin(bt*.9+bs)+.5*sin(bt*1.7+bs*2.))*.022*big, pt=sin(bt*.7+bs*1.6)*.009;
+        transformed.xy=mat2(cos(ro),sin(ro),-sin(ro),cos(ro))*transformed.xy; transformed.y+=transformed.z*pt+sin(bt*.8+bs*.5)*.06;`
+          : '#include <begin_vertex>',
       )
       .replace(
         '#include <project_vertex>',
         `#include <project_vertex>
-        vTuv=uv; vTk=vec2(LAYER[int(tile.x+.5)],tile.z/255.); vTs=tile.w<127.5?tile.w/127.*uNight:(tile.w-128.)/127.*(.3+.7*uNight); vTd=(tile.x<17.5||tile.x>19.5)?.13:0.; vTw=(modelMatrix*vec4(transformed,1.)).xyz;
+        vTuv=uv; vTk=vec2(LAYER[int(tile.x+.5)],tile.z/255.); vTs=tile.w<127.5?tile.w/127.*uNight:(tile.w-128.)/127.*(.3+.7*uNight); vTd=tile.x>11.5&&tile.x<14.5?-1.:(tile.x<17.5||tile.x>19.5)?.1:0.; vTw=(modelMatrix*vec4(transformed,1.)).xyz;
         float hue=mod(tile.y,4.); vTglow=(hue<.5?vec3(1.,.62,.28):hue<1.5?vec3(1.,.74,.44):hue<2.5?vec3(1.,.52,.2):vec3(.62,.78,1.))*floor(tile.y/4.)/16.;`,
       );
     s.fragmentShader = s.fragmentShader
@@ -920,7 +935,9 @@ export function townMaterial(q, use = [...Array(LAYERS).keys()]) {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(vTk.y*(1.-.35*uWet),.07,tM);')
       .replace(
         '#include <emissivemap_fragment>',
-        'totalEmissiveRadiance+=vTglow*tM*uNight*(tT.rgb*2.3+vTd)+diffuseColor.rgb*vec3(1.,.9,.74)*vTs;',
+        `{ // windows: squared, so that what stands in them keeps its contrast; shops are lit from the top of the window
+        float tV=fract(vTuv.y*2.), tL=vTd<0.?.3+1.25*smoothstep(.15,.95,tV):1.;
+        totalEmissiveRadiance+=vTglow*tM*uNight*(tT.rgb*tT.rgb*5.*tL+max(vTd,.03))+diffuseColor.rgb*vec3(1.,.9,.74)*vTs; }`,
       );
   };
   return m;
