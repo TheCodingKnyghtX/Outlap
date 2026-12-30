@@ -12,7 +12,8 @@ import { Particles } from '../src/render/particles.js';
 import { buildTrack, WALL } from '../src/sim/track.js';
 import { Car } from '../src/sim/car.js';
 import { TRACKS } from '../src/sim/trackdata.js';
-import { CARS } from '../src/sim/cars.js';
+import { CARS, COMPOUNDS } from '../src/sim/cars.js';
+import { stop } from './crew/sim.mjs';
 import { Weather } from '../src/sim/weather.js';
 const QL = [
   { level: 0, shadow: 1024, step: 3, terrain: 18, trees: 520, parts: 260 },
@@ -94,6 +95,21 @@ S.driverView = (m, on = true) => {
 };
 // the crew at the box on a circuit already built with studio.world; P is a pit state like the game's
 S.crew = (livery = 'petrol') => (S.pc = new PitCrew(S.w, S.track, LIVERIES.find((l) => l.id === livery)));
+// a whole pit stop on the circuit built with studio.world, without the game. S.stop.to('in' | 'svc' | 'out', n) moves it on
+S.pitStop = (o = {}) => {
+  if (S.stop) {
+    S.stop.crew.dispose();
+    S.scene.remove(S.stop.model.root, S.stop.model.blob);
+  }
+  S.stop = stop({ THREE, CARS, COMPOUNDS, LIVERIES, PitCrew, buildCar }, { world: S.w, track: S.track, level: S.q.level, ...o });
+  S.scene.add(S.stop.model.root, S.stop.model.blob);
+  return S.stop;
+};
+// seen from a point in the plan of the box: x to the car's left, z towards its nose. on = 'car' moves with the car
+S.pitLook = (e, a, fov = 45, on = 'box') => {
+  const g = S.stop.crew.g, w = (p) => new THREE.Vector3(p[0] + (on === 'car' ? S.stop.x : 0), p[1], p[2] + (on === 'car' ? S.stop.z : 0)).applyQuaternion(g.quaternion).add(g.position).toArray();
+  return S.look(w(e), w(a), fov);
+};
 // people on the flat floor of studio.garage: [{ pose, x, z, yaw, scale, girth, head, ... }]
 S.people = (list, o = {}) => {
   const kit = new SuitKit(o.level ?? 2), c = new Cast(kit, o.level ?? 2, list);

@@ -8,7 +8,7 @@ import path from 'path';
 const root = path.resolve(import.meta.dirname, '../..');
 const BUNDLE = `/tmp/crew_preview_${process.pid}.mjs`;
 globalThis.document = { createElement: () => ({ getContext: () => new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => ({ addColorStop() {} })), set: (t, k, v) => ((t[k] = v), true) }), style: {} }) };
-buildSync({ stdin: { contents: `export * from './src/render/crew/figure.js'; export * from './src/render/crew/rig.js'; export * from './src/render/crew/cast.js'; export * from './src/render/crew/poses.js'; export * from './src/render/crew/suit.js'; export { PitCrew } from './src/render/crew.js'; export { buildCar, LIVERIES } from './src/render/carmesh.js'; export { CARS } from './src/sim/cars.js'; export { THREE } from './src/render/shared.js';`, resolveDir: root }, bundle: true, format: 'esm', outfile: BUNDLE, logLevel: 'error', external: [] });
+buildSync({ stdin: { contents: `export * from './src/render/crew/figure.js'; export * from './src/render/crew/rig.js'; export * from './src/render/crew/cast.js'; export * from './src/render/crew/poses.js'; export * from './src/render/crew/suit.js'; export { PitCrew } from './src/render/crew.js'; export { buildCar, LIVERIES } from './src/render/carmesh.js'; export { CARS, COMPOUNDS } from './src/sim/cars.js'; export { THREE } from './src/render/shared.js';`, resolveDir: root }, bundle: true, format: 'esm', outfile: BUNDLE, logLevel: 'error', external: [] });
 const C = await import(BUNDLE);
 const scene = (await import(pathToFileURL(path.resolve(process.argv[2])))).default, out = process.argv[3] || '/tmp/preview.png';
 const [W, H] = scene.size || [1100, 620], SS = 2, w = W * SS, h = H * SS;

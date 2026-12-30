@@ -12,7 +12,7 @@ export const POSE = {
   // knees bent, eyes on the pit entry, ready to go
   ready: makePose({ py: 0.76, pz: -0.05, pp: 0.42, sp: 0.38, hp: -0.55, LR: { f: [0.22, 0.12, 0.28], h: [0.2, -0.36, 0.33], a: [-0.2, -0.5, 1], g: [-0.3, 0.8, 0.4], p: [0.9, -0.2, -0.6], c: 0.35 } }),
   // one knee down beside a wheel, both hands on the gun
-  kneel: makePose({ py: 0.5, pp: 0.12, sp: 0.26, hp: 0.05, L: { f: [0.15, 0.44, 0.16], h: [0.02, -0.12, 0.42], a: [0, 0, 1], g: [0, 1, 0], p: [0.8, -0.7, -0.3], c: FIST }, R: { f: [0.13, -0.33, 0.05, 1.12], h: [0.06, -0.14, 0.4], a: [0, 0, 1], g: [0, 1, 0], p: [0.8, -0.6, -0.4], c: FIST } }),
+  kneel: makePose({ py: 0.47, pp: 0.3, sp: 0.4, hp: -0.1, L: { f: [0.15, 0.44, 0.16], h: [0.02, -0.12, 0.42], a: [0, 0, 1], g: [0, 1, 0], p: [0.8, -0.7, -0.3], c: FIST }, R: { f: [0.13, -0.33, 0.05, 1.12], h: [0.06, -0.14, 0.4], a: [0, 0, 1], g: [0, 1, 0], p: [0.8, -0.6, -0.4], c: FIST } }),
   // low squat, a wheel between the knees
   squat: makePose({ py: 0.46, pz: -0.12, pp: 0.42, sp: 0.42, hp: -0.4, LR: { f: [0.4, 0.1, 0.8, 0.1], h: [0.24, -0.33, 0.36], a: [-0.1, -0.4, 1], g: [0, 0.3, -0.6], p: [1, -0.1, -0.4], c: 0.6 } }),
   // walking or standing with a wheel against the belly

@@ -4,7 +4,7 @@ import path from 'path';
 import { stop } from './sim.mjs';
 const root = path.resolve(import.meta.dirname, '../..'), out = `/tmp/crew_test_${process.pid}.mjs`;
 globalThis.document = { createElement: () => ({ getContext: () => new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => ({ addColorStop() {} })), set: (t, k, v) => ((t[k] = v), true) }), style: {} }) };
-buildSync({ stdin: { contents: `export { PitCrew } from './src/render/crew.js'; export { buildCar, LIVERIES } from './src/render/carmesh.js'; export { CARS } from './src/sim/cars.js'; export { THREE } from './src/render/shared.js'; export * from './src/render/crew/figure.js';`, resolveDir: root }, bundle: true, format: 'esm', outfile: out, logLevel: 'error' });
+buildSync({ stdin: { contents: `export { PitCrew } from './src/render/crew.js'; export { buildCar, LIVERIES } from './src/render/carmesh.js'; export { CARS, COMPOUNDS } from './src/sim/cars.js'; export { THREE } from './src/render/shared.js'; export * from './src/render/crew/figure.js';`, resolveDir: root }, bundle: true, format: 'esm', outfile: out, logLevel: 'error' });
 const C = await import(out), verbose = process.argv[2] === '-v'; let bad = 0;
 const hand = new Float64Array(12);
 for (const car of ['formula', 'gt', 'club']) for (const side of [-1, 1]) for (const o of [{}, { fuel: 6 }, { x: 0.9, z: 1.6, yaw: 0.08, fuel: 3 }, { tyres: 0, fuel: 4 }, { penalty: 5 }]) {

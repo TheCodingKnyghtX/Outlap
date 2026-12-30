@@ -83,16 +83,15 @@ export class PitCrew {
     this.cues = [];
     this.car = { x: 0, y: 0, z: 0, yaw: 0, c: 1, s: 0, v: 0, px: 0, pz: 0, ok: false };
     this.mark = { x: 0, z: 0, yaw: 0, c: 1, s: 0 }; // where the car is worked on: the box at first, then the car itself
+    this.gone = null;
     world.root.add(g);
     this.dress(livery, o.spec, o.number);
   }
   // new paint or a different car: repaint the suits, and change the team if the car needs another one
   dress(livery, spec, number) {
     this.kit.dress(livery, number || '27');
-    if (!spec || (this.cast && spec.id === this.spec.id)) {
-      if (this.cast) return;
-      return;
-    }
+    if (!spec || (this.cast && spec.id === this.spec.id)) return;
+    this.model = null;
     this.spec = spec;
     const T = (this.team = TEAM[spec.id] || TEAM.gt),
       things = {},
@@ -127,7 +126,9 @@ export class PitCrew {
     this.M = this.cast.M;
     this.reset();
   }
+  // everybody back to the garage at once: a restart, or a replay that begins or ends
   reset() {
+    if (this.model) this.restore(this.model);
     this.stage = 'idle';
     this.since = 0;
     this.worked = false;
@@ -135,9 +136,9 @@ export class PitCrew {
     this.fired = {};
     this.cues.length = 0;
     this.gunning = false;
-    this.lf = { y: 0, v: 0 }; // front, rear and one-sided lift
-    this.lr = { y: 0, v: 0 };
-    this.ls = { y: 0, v: 0, side: 1 };
+    this.lf ||= { y: 0, v: 0 }; // front, rear and one-sided lift
+    this.lr ||= { y: 0, v: 0 };
+    this.ls ||= { y: 0, v: 0, side: 1 };
     this.car.ok = false;
     this.brd = this.trn = 0;
     this.gone = [false, false, false, false]; // car wheel hidden by me
@@ -174,6 +175,10 @@ export class PitCrew {
   // P is the pit state of session.js (or the one recorded for a replay), model the car as it was posed this frame
   update(dt, P, car, model) {
     if (!this.cast) return;
+    if (model) {
+      this.model = model;
+      this.at = model.pit;
+    }
     this.find(dt, model);
     const c = this.car,
       far = Math.hypot(c.x, c.z);
@@ -215,6 +220,7 @@ export class PitCrew {
   }
   // a stop that was cut short must not leave the car without wheels
   restore(model) {
+    if (!this.gone) return;
     for (let i = 0; i < 4; i++) if (this.gone[i]) this.show(model, i, true);
     this.lf.y = this.lr.y = this.ls.y = this.lf.v = this.lr.v = this.ls.v = 0;
   }
@@ -289,7 +295,7 @@ export class PitCrew {
       ax = work ? c.x : m.x;
       az = work ? c.z : m.z;
       ay = work ? c.yaw : m.yaw;
-    } else if (st === 'call' && P.dist < 28) ax = clamp(this.sd * P.latErr, -0.9, 0.9);
+    } else if (st === 'call' && P.dist < 28) ax = clamp(this.sd * (P.latErr || 0), -0.9, 0.9);
     const k = 1 - Math.exp(-dt * (work ? 12 : 4));
     m.x += (ax - m.x) * k;
     m.z += (az - m.z) * k;
@@ -351,8 +357,8 @@ export class PitCrew {
   // raise the picture of the car; the physics never hears about it
   heave(model) {
     const { lf, lr, ls } = this,
-      F = model.out?.pit?.jackF ?? this.spec.dims.front - 0.35,
-      R = model.out?.pit?.jackR ?? -this.spec.dims.rear + 0.3,
+      F = model.pit?.jackF ?? this.spec.dims.front - 0.35,
+      R = model.pit?.jackR ?? -this.spec.dims.rear + 0.3,
       r = model.root,
       pitch = Math.atan2(lf.y - lr.y, F - R),
       roll = Math.atan2(ls.y, this.spec.dims.wid * 0.9) * ls.side;
@@ -731,7 +737,7 @@ export class PitCrew {
   jack(p, n, e, t, hasT) {
     const T = this.team,
       D = this.spec.dims,
-      pit = this.pit || {},
+      pit = this.at || {},
       side = e > 0 ? -this.sd : this.sd,
       turn = e > 0 ? 0.62 : 0.95,
       z0 = e > 0 ? (pit.jackF ?? D.front - 0.5) : (pit.jackR ?? -D.rear + 0.05),
@@ -836,7 +842,7 @@ export class PitCrew {
   }
   fuel(p, r, k, t, hasT, model) {
     const P = this.P,
-      list = model?.out?.pit?.fuel || model?.pit?.fuel || [[(this.sd * this.spec.dims.wid) / 2.4, 0.8, -1.55]],
+      list = model?.pit?.fuel || [[(this.sd * this.spec.dims.wid) / 2.4, 0.8, -1.55]],
       f = list.find((q) => q[0] * this.sd > 0) || list[0],
       out = Math.sign(f[0]),
       open = this.spec.id === 'formula',
@@ -894,7 +900,7 @@ export class PitCrew {
   // GT: works the air line that raises the car, then stands by with the extinguisher while fuel goes in
   ext(p, r, k, t, hasT, model) {
     const D = this.spec.dims,
-      air = model?.out?.pit?.air || model?.pit?.air || [0.3, 0.47, -D.rear],
+      air = model?.pit?.air || [0.3, 0.47, -D.rear],
       s = Math.sign(air[0]) || 1,
       T = this.team,
       busy = hasT && t < T.drop + 0.35;

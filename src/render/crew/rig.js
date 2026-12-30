@@ -417,10 +417,11 @@ export class Person {
       pz = q[I.pz],
       bob = walk * mix(0.012, 0.03, run) * Math.cos(2 * a + mix(3.6, 0.9, run));
     let py = q[I.py] - 0.02 * walk - 0.035 * run + bob + br * 0.0015;
-    turn(M, 0, ROOT, 0, q[I.pp] + 0.07 * run + this.lean * 0.45, q[I.pw] - ca * mix(0.1, 0.16, run), q[I.pr] - sh * 0.035 * walk + sway * 0.015);
     M[9] = this.x + (ROOT[0] * px + ROOT[6] * pz) * s;
     M[11] = this.z + (ROOT[2] * px + ROOT[8] * pz) * s;
     M[10] = py * s;
+    this.trunk(run, ca, br, sway, sh * walk, 0);
+    this.reach(run, ca, br, sway, sh * walk);
     // feet decide how high the hips can be
     let drop = 0;
     for (let k = 0; k < 2; k++) {
@@ -445,24 +446,7 @@ export class Person {
       }
     }
     M[10] -= Math.min(drop, 0.3);
-    // ---- trunk
-    const S1 = B.spine * 12,
-      C = B.chest * 12,
-      N = B.neck * 12,
-      H = B.head * 12,
-      sp1 = q[I.sp] + 0.1 * run + this.lean * 0.5 + br * 0.006,
-      tw = q[I.st] + ca * mix(0.14, 0.3, run),
-      sr = q[I.sr] - sway * 0.02;
-    turn(M, S1, M, 0, sp1 * 0.5, tw * 0.45, sr * 0.5);
-    put(M, S1, 0, 0, D.spine * s, 0);
-    turn(M, C, M, S1, sp1 * 0.5, tw * 0.55, sr * 0.5);
-    put(M, C, S1, 0, D.spine * 0 + D.chest * s, 0);
-    const hp = q[I.hp] - (q[I.sp] + q[I.pp] + 0.17 * run + this.lean) * 0.55 * (1 - this.look.now),
-      hy = q[I.hy];
-    turn(M, N, M, C, hp * 0.4, hy * 0.4, q[I.hr] * 0.4);
-    put(M, N, C, 0, D.neckY * s, D.neckZ * s);
-    turn(M, H, M, N, hp * 0.6, hy * 0.6, q[I.hr] * 0.6);
-    put(M, H, N, 0, D.headY * s, D.headZ * s);
+    this.stack();
     // ---- legs
     for (let k = 0; k < 2; k++) {
       const f = F[k],
@@ -488,6 +472,87 @@ export class Person {
     }
     // ---- arms
     for (let k = 0; k < 2; k++) this.arm(k, k ? RS : LS, run, walk, ca);
+  }
+  // hips, spine, chest and head turn as the pose says; lean bends the whole back further forward
+  trunk(run, ca, br, sway, sh, lean) {
+    const M = this.M,
+      q = this.q,
+      S1 = B.spine * 12,
+      C = B.chest * 12,
+      N = B.neck * 12,
+      H = B.head * 12,
+      sp1 = q[I.sp] + 0.1 * run + this.lean * 0.5 + br * 0.006 + lean * 0.6,
+      tw = q[I.st] + ca * mix(0.14, 0.3, run),
+      sr = q[I.sr] - sway * 0.02;
+    turn(M, 0, ROOT, 0, q[I.pp] + 0.07 * run + this.lean * 0.45 + lean * 0.5, q[I.pw] - ca * mix(0.1, 0.16, run), q[I.pr] - sh * 0.035 + sway * 0.015);
+    turn(M, S1, M, 0, sp1 * 0.5, tw * 0.45, sr * 0.5);
+    turn(M, C, M, S1, sp1 * 0.5, tw * 0.55, sr * 0.5);
+    const hp = q[I.hp] - (q[I.sp] + q[I.pp] + 0.17 * run + this.lean + lean) * 0.55 * (1 - this.look.now) - lean * 0.4 * this.look.now,
+      hy = q[I.hy];
+    turn(M, N, M, C, hp * 0.4, hy * 0.4, q[I.hr] * 0.4);
+    turn(M, H, M, N, hp * 0.6, hy * 0.6, q[I.hr] * 0.6);
+    this.stack();
+  }
+  stack() {
+    const M = this.M,
+      s = this.s,
+      S1 = B.spine * 12,
+      C = B.chest * 12,
+      N = B.neck * 12;
+    put(M, S1, 0, 0, D.spine * s, 0);
+    put(M, C, S1, 0, D.chest * s, 0);
+    put(M, N, C, 0, D.neckY * s, D.neckZ * s);
+    put(M, B.head * 12, N, 0, D.headY * s, D.headZ * s);
+  }
+  // a hand that has to be somewhere takes the body along: first bend the back, then move the hips
+  reach(run, ca, br, sway, sh) {
+    const g = this.grab;
+    if (g[0].now <= 0 && g[1].now <= 0) return;
+    this.short();
+    const f = RE[0] * ROOT[6] + RE[2] * ROOT[8],
+      lean = clamp(Math.max(0, f) * 1.5 + Math.max(0, -RE[1]) * 1.1, 0, 0.62);
+    if (lean > 0.001) {
+      this.trunk(run, ca, br, sway, sh, lean);
+      this.short();
+    }
+    const l = Math.hypot(RE[0], RE[1], RE[2]),
+      k = l > 0.36 ? 0.36 / l : 1,
+      M = this.M;
+    if (l < 1e-5) return;
+    M[9] += RE[0] * k;
+    M[10] = Math.max(0.2 * this.s, M[10] + RE[1] * k);
+    M[11] += RE[2] * k;
+    this.stack();
+  }
+  // how far the shoulders would have to come for both hands to get there
+  short() {
+    const M = this.M,
+      s = this.s,
+      C = B.chest * 12,
+      max = (D.ua + D.fa) * s * 0.965;
+    RE[0] = RE[1] = RE[2] = 0;
+    for (let n = 0; n < 5; n++) {
+      let ok = true;
+      for (let k = 0; k < 2; k++) {
+        const g = this.grab[k],
+          w = g.now * g.now * (3 - 2 * g.now);
+        if (w <= 0) continue;
+        const al = (D.gripY * s) / (Math.hypot(g.ax, g.ay, g.az) || 1),
+          sx = (k ? -1 : 1) * (D.clX + D.shX) * s,
+          sy = (D.clY + D.shY) * s,
+          x = g.x - g.ax * al - M[C + 9] - M[C] * sx - M[C + 3] * sy - RE[0],
+          y = g.y - g.ay * al - M[C + 10] - M[C + 1] * sx - M[C + 4] * sy - RE[1],
+          z = g.z - g.az * al - M[C + 11] - M[C + 2] * sx - M[C + 5] * sy - RE[2],
+          d = Math.hypot(x, y, z),
+          e = ((d - max) / d) * w;
+        if (e <= 0.002) continue;
+        ok = false;
+        RE[0] += x * e;
+        RE[1] += y * e;
+        RE[2] += z * e;
+      }
+      if (ok) break;
+    }
   }
   // ankle of a foot that pivots on its ball, or on its heel when the toes are up
   ankle(f, s) {
@@ -630,6 +695,7 @@ export class Person {
   }
 }
 const SP = new Float64Array(3),
+  RE = new Float64Array(3),
   AN = new Float64Array(3),
   ROOT = new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1]),
   ROOT2 = new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);

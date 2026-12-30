@@ -281,10 +281,10 @@ export function person(clay, base, who, level) {
       };
     clay.tube(
       [
-        R(0.835, 0.03, 0.03, 0.04, { ao: 0.35 }),
-        R(0.85, 0.055, 0.062, 0.078, { ao: 0.45 }),
-        R(0.895, 0.105, 0.083, 0.108, { ao: 0.7 }),
-        R(0.95, 0.158, 0.103, 0.132, { ao: 0.95 }),
+        R(0.835, 0.03, 0.03, 0.04, { ao: 0.5 }),
+        R(0.85, 0.055, 0.05, 0.07, { ao: 0.6 }),
+        R(0.895, 0.1, 0.07, 0.1, { ao: 0.8 }),
+        R(0.95, 0.156, 0.099, 0.13, { ao: 0.95 }),
         R(1.0, 0.165, 0.11, 0.126),
         R(1.035, 0.154, 0.107, 0.11, { ao: 0.7 }),
         R(1.06, 0.146, 0.101, 0.1, { ao: 0.5 }),
@@ -294,11 +294,12 @@ export function person(clay, base, who, level) {
         R(1.23, 0.169, 0.123, 0.116),
         R(1.31, 0.182, 0.129, 0.127),
         R(1.375, 0.19, 0.125, 0.133),
-        R(1.42, 0.187, 0.112, 0.13),
-        R(1.45, 0.173, 0.098, 0.12),
-        R(1.475, 0.144, 0.084, 0.107),
-        R(1.495, 0.108, 0.073, 0.092, { ao: 0.9 }),
-        R(1.514, 0.076, 0.064, 0.076, { ao: 0.6 }),
+        R(1.42, 0.186, 0.115, 0.131),
+        R(1.452, 0.174, 0.104, 0.123),
+        R(1.48, 0.146, 0.092, 0.111),
+        R(1.503, 0.114, 0.08, 0.097),
+        R(1.522, 0.074, 0.06, 0.07, { ao: 0.9 }),
+        R(1.534, 0.05, 0.045, 0.05, { ao: 0.6 }),
       ],
       {
         n: lo ? 10 : hi ? 22 : 16,
@@ -311,13 +312,13 @@ export function person(clay, base, who, level) {
       },
     );
     // collar: a stand-up band with an open throat
-    const co = (y, r, o = {}) => ({ c: [0, y, 0.002 + (y - 1.49) * 0.12], X: XA, Z: ZA, rx: r * g, rf: r * 0.98 * g, rb: r * 1.05 * g, b: [B.chest, B.neck, 0.35], ...o });
-    clay.tube([co(1.492, 0.088, { ao: 0.7 }), co(1.52, 0.081), co(1.548, 0.079, { hard: 1 }), co(1.549, 0.07, { hard: 1, ao: 0.6 }), co(1.515, 0.064, { ao: 0.2 })], {
-      n: lo ? 8 : 14, mid: Math.PI, uv: sw('a'), k: SURF.cloth, e: 1,
+    const co = (y, r, o = {}) => ({ c: [0, y, -0.003 + (y - 1.5) * 0.12], X: XA, Z: ZA, rx: r * g, rf: r * 0.98 * g, rb: r * 1.05 * g, b: [B.chest, B.neck, 0.35], ...o });
+    clay.tube([co(1.508, 0.09, { ao: 0.6 }), co(1.528, 0.076, { ao: 0.9 }), co(1.546, 0.071, { hard: 1 }), co(1.546, 0.0712, { uv: sw('b') }), co(1.553, 0.0705, { uv: sw('b'), hard: 1 }), co(1.554, 0.063, { hard: 1, ao: 0.6 }), co(1.53, 0.058, { ao: 0.2 })], {
+      n: lo ? 8 : 14, mid: Math.PI, uv: sw('base'), k: SURF.cloth, e: 1,
     }); // prettier-ignore
     // neck in a fireproof balaclava
     clay.tube(
-      [1.5, 1.56, 1.62].map((y, i) => ({ c: [0, y, -0.002 + i * 0.006], X: XA, Z: ZA, rx: 0.056, rf: 0.056, rb: 0.06, b: [B.neck, B.head, i * 0.5], ao: 0.6 })),
+      [1.5, 1.56, 1.62].map((y, i) => ({ c: [0, y, -0.002 + i * 0.006], X: XA, Z: ZA, rx: 0.052, rf: 0.053, rb: 0.056, b: [B.neck, B.head, i * 0.5], ao: 0.6 })),
       { n: lo ? 7 : 10, mid: 0, uv: sw(who.head === 'open' ? 'pale' : 'black'), k: SURF.cloth },
     );
     // belt and buckle
@@ -334,7 +335,7 @@ export function person(clay, base, who, level) {
       // shoulder straps, the ones used to pull somebody out by
       for (const s of [1, -1]) {
         const st = (d, h, w) => ({ c: [s * (0.1 + d) * g, h, -0.004], X: [0, 0, 1], Z: [s * 0.25, 1, 0], rx: 0.017, rf: 0.006, rb: 0.006, b: [B.chest, B.cl + (s > 0 ? 0 : ARM), w] });
-        clay.tube([st(-0.018, 1.499, 0.1), st(0.02, 1.488, 0.3), st(0.06, 1.476, 0.5), st(0.095, 1.458, 0.7)], { n: 6, mid: F, uv: sw('b'), k: SURF.cloth });
+        clay.tube([st(-0.012, 1.526, 0.1), st(0.022, 1.515, 0.3), st(0.056, 1.505, 0.5), st(0.086, 1.493, 0.7)], { n: 6, mid: F, uv: sw('b'), k: SURF.cloth });
       }
       if (who.radio) {
         clay.solid(new THREE.BoxGeometry(0.058, 0.1, 0.034), B.hip, sw('black'), SURF.plastic, at(-0.11 * g, 1.035, -0.118 * g, 0.5));
@@ -345,7 +346,7 @@ export function person(clay, base, who, level) {
       // a bib over the suit, open at the sides
       for (const f of [1, -1]) {
         const T = (y, rx, r) => ({ ...R(y, rx, r + 0.012, r + 0.012), z: 0, ao: y < 1.15 ? 0.95 : 1 });
-        clay.tube([T(1.02, 0.176, 0.12), T(1.1, 0.176, 0.124), T(1.2, 0.18, 0.126), T(1.31, 0.192, 0.131), T(1.375, 0.199, 0.13), T(1.42, 0.196, 0.12), T(1.45, 0.182, 0.107), T(1.476, 0.15, 0.092)], {
+        clay.tube([T(1.02, 0.176, 0.12), T(1.1, 0.176, 0.124), T(1.2, 0.18, 0.126), T(1.31, 0.192, 0.131), T(1.375, 0.199, 0.13), T(1.42, 0.195, 0.123), T(1.452, 0.183, 0.112), T(1.482, 0.155, 0.1), T(1.505, 0.124, 0.088)], {
           n: 10, from: f * F - 0.95, to: f * F + 0.95, mid: Math.PI, ch: CH.bib, k: SURF.cloth, u1: 2,
         }); // prettier-ignore
       }
@@ -385,19 +386,19 @@ function arm(clay, s, ko, who, level, g, seg) {
       const r = { c: at(d, 0, q.dz || 0), X, Z: ZA, rx: x * g, rf: z * g, rb: (q.rb || z) * g, b: bone(d), v: d, ...q };
       if (d < 0) {
         // the sleeve head bends inwards along the shoulder instead of running on up the line of the arm
-        const a = mix((40 * Math.PI) / 180, 1.6, smooth(0, -0.08, d));
-        r.c = [o[0] + s * d * 0.92, o[1] - d * 0.16, 0];
+        const a = mix((40 * Math.PI) / 180, 1.45, smooth(0.01, -0.07, d));
+        r.c = [o[0] + s * d * 0.92, o[1] + 0.0565 - x - d * 0.36, 0];
         r.X = [Math.cos(a), s * Math.sin(a), 0];
       }
       return r;
     };
   const L = [
-    R(-0.1, 0.028, 0.06, { ao: 0.8 }),
-    R(-0.06, 0.044, 0.078),
-    R(-0.02, 0.058, 0.083),
-    R(0.025, 0.067, 0.08),
-    R(0.08, 0.067, 0.075),
-    R(0.145, 0.063, 0.07),
+    R(-0.12, 0.045, 0.045, { ao: 0.9 }),
+    R(-0.075, 0.056, 0.064),
+    R(-0.03, 0.062, 0.076),
+    R(0.022, 0.063, 0.077),
+    R(0.08, 0.0635, 0.074),
+    R(0.145, 0.062, 0.07),
     R(0.205, 0.06, 0.065),
     R(0.25, 0.061, 0.066),
     R(0.285, 0.06, 0.065),
@@ -418,10 +419,10 @@ function arm(clay, s, ko, who, level, g, seg) {
     G = { k: SURF.glove, uv: swatch('glove') };
   clay.tube(
     [
-      H(-0.062, 0.05, 0.054, { ao: 0.7, b: [B.fa + ko, B.fa + ko, 0], hard: 1 }),
-      H(-0.06, 0.054, 0.058, { b: [B.fa + ko, B.fa + ko, 0], uv: swatch('a') }),
-      H(-0.035, 0.05, 0.054, { b: [B.fa + ko, B.ha + ko, 0.2], uv: swatch('a'), hard: 1 }),
-      H(-0.034, 0.05, 0.054, { b: [B.fa + ko, B.ha + ko, 0.2] }),
+      H(-0.066, 0.052, 0.056, { ao: 0.7, b: [B.fa + ko, B.fa + ko, 0], hard: 1 }),
+      H(-0.063, 0.06, 0.064, { b: [B.fa + ko, B.fa + ko, 0], uv: swatch('a') }),
+      H(-0.035, 0.055, 0.059, { b: [B.fa + ko, B.ha + ko, 0.2], uv: swatch('a'), hard: 1 }),
+      H(-0.034, 0.053, 0.057, { b: [B.fa + ko, B.ha + ko, 0.2] }),
       H(-0.008, 0.036, 0.042, { ao: 0.8 }),
       H(0.022, 0.03, 0.045, {}),
       H(0.05, 0.03, 0.052, { px: 0.001 }),
@@ -550,14 +551,14 @@ function leg(clay, s, kl, who, level, g, seg) {
   );
 }
 
-// head pivot is at the base of the skull; the shell is 6 percent over life size so it reads from the chase camera
+// head pivot is at the base of the skull; the shell is a few percent over life size so it reads from the chase camera
 function head(clay, who, level) {
   const lo = level < 1,
-    y0 = D.hipY + D.spine + D.chest + D.neckY + D.headY + 0.1,
+    y0 = D.hipY + D.spine + D.chest + D.neckY + D.headY + 0.096,
     z0 = D.neckZ + D.headZ + 0.004,
     n = lo ? 12 : level > 1 ? 26 : 18,
     b = [B.head, B.head, 0],
-    S = 1.05,
+    S = 0.98,
     H = (y, rx, rf, rb, q = {}) => ({ c: [0, y0 + y * S, z0], X: XA, Z: ZA, rx: rx * S, rf: rf * S, rb: rb * S, b, v: y, ...q });
   if (who.head !== 'open') {
     clay.tube(

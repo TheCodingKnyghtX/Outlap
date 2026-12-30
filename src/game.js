@@ -97,7 +97,11 @@ export class Game {
       this.tv = this.makeTv();
       this.ghostK = null;
       this.lineK = null;
-      this.crew = new PitCrew(this.world, this.track, LIVERIES.find((l) => l.id === sel.livery) || LIVERIES[0]);
+      this.crew = new PitCrew(this.world, this.track, LIVERIES.find((l) => l.id === sel.livery) || LIVERIES[0], {
+        spec: CARS[sel.car],
+        number: sel.number,
+        level: this.q.level,
+      });
     }
     if (carK !== this.carK) {
       this.carK = carK;
@@ -109,6 +113,7 @@ export class Game {
       this.model = buildCar(this.spec, { level: this.q.level, livery: sel.livery, number: sel.number });
       this.scene.add(this.model.root, this.model.blob);
       this.lights = null;
+      this.crew.dress(LIVERIES.find((l) => l.id === sel.livery) || LIVERIES[0], this.spec, sel.number);
     }
     this.sel = { ...sel };
     this.setLights(sel);
@@ -125,6 +130,7 @@ export class Game {
       this.ghostM.dispose();
       this.ghostM = null;
     }
+    this.crew.dispose();
     this.world.dispose();
     this.sky.dispose();
     this.scene = null;
@@ -536,7 +542,7 @@ export class Game {
     }
     if (this.ribbon) this.ribbon.mesh.visible = this.cfg.line;
     this.crew.g.visible = true;
-    this.crew.update(dt, S.pit);
+    this.crew.update(dt, S.pit, c, m);
     this.view(dt, input, c.pos, q, c.vel, c.loc, c);
     this.after(dt, this.v[4].set(...c.vel), m.root.position);
     this.debris.update(dt);
