@@ -5,7 +5,7 @@ import { Post, makeRenderer } from './render/post.js';
 import { buildWorld } from './render/world.js';
 import { buildCar, deformCar, LIVERIES } from './render/carmesh.js';
 import { Skids, Rain, Debris, LineRibbon } from './render/effects.js';
-import { Particles, emitEffects, emitPop, emitImpact } from './render/particles.js';
+import { Particles, emitEffects, emitPop, emitImpact, emitCue } from './render/particles.js';
 import { PitCrew } from './render/crew.js';
 import { drawDash } from './render/car/cockpit.js';
 import { buildTrack, groundHeight, SURF } from './sim/track.js';
@@ -509,6 +509,7 @@ export class Game {
     if (this.ribbon) this.ribbon.mesh.visible = this.cfg.line;
     this.crew.g.visible = true;
     this.crew.update(dt, S.pit, c, m);
+    this.pitCues();
     this.view(dt, input, c.pos, q, c.vel, c.loc, c);
     this.after(dt, this.v[4].set(...c.vel), m.root.position);
     this.debris.update(dt);
@@ -957,6 +958,7 @@ export class Game {
     drawDash(this, c.gear, c.fwdSpeed, c.rpm, P.timer);
     this.crew.g.visible = true;
     this.crew.update(ds, P.pit, c, m);
+    this.pitCues();
     this.sound.update(c, {
       active: true,
       replay: true,
@@ -970,6 +972,13 @@ export class Game {
     this.debris.update(ds);
     this.fx.update(ds, this.weather.windX * 0.5, this.weather.windZ * 0.5, this.cam, CAMS[this.camI][0]);
     if (this.ghostM) this.ghostM.root.visible = false;
+  }
+  // what the crew did this frame: heard by sound, seen as sparks and dust
+  pitCues() {
+    for (const q of this.crew.cues || []) {
+      this.sound.pit?.(q.name, q.i, q.d);
+      emitCue(this, q.name, q.x, q.y, q.z, q.d);
+    }
   }
   pitGun(p) {
     const t = p.t - p.penalty;
