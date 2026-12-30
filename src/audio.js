@@ -168,6 +168,8 @@ export class Sound {
     e.limit = this.limH > 0 && thr > 0.2;
     e.slip = car.tcOn && thr > 0.05;
     e.sick = clamp((0.75 - (car.engHealth ?? 1)) * 1.6, 0, 0.7);
+    // slow motion: everything takes longer and sinks
+    e.slow = this.pops.slow = o.rate ?? 1;
     this.eng.update(e);
     if (!car.replay) this.pops.update(car.engineOn ? thr : 0, share, (car.engHeat ?? 90) > 60, dt, this.onPop);
     const v = car.speed,
@@ -193,7 +195,7 @@ export class Sound {
     }
     const wet = clamp(film * 4, 0, 1),
       sq = clamp(slip * 0.34, 0, 1) * (1 - wet * 0.85),
-      f0 = 820 + 260 * clamp(v / 50, 0, 1) - lock * 110;
+      f0 = (820 + 260 * clamp(v / 50, 0, 1) - lock * 110) * (o.rate ?? 1);
     set(this.sq1.b.frequency, f0 + Math.sin(c.currentTime * 31) * 18, 0.02);
     set(this.sq2.b.frequency, f0 * 1.63, 0.02);
     set(this.sq1.g.gain, sq * 1.5 * H.tyre, 0.03);
@@ -205,8 +207,8 @@ export class Sound {
     set(this.wind.b.frequency, 300 + v * 14, 0.1);
     set(this.road.g.gain, clamp(v / 60, 0, 1) * 0.42 * H.tyre * (tar ? 1 : 0.2), 0.08);
     set(this.kerb.g.gain, kb ? (clamp(v / 30, 0, 1) * 0.26 * Math.min(2, kb)) / 2 + 0.05 : 0, 0.012);
-    set(this.kerb.o.frequency, clamp(v * 1.34, 12, 130), 0.02);
-    set(this.dirt.g.gain, clamp(((dirt / 4) * v) / 18, 0, 1) * 0.75, 0.04);
+    set(this.kerb.o.frequency, clamp(v * 1.34, 12, 130) * (o.rate ?? 1), 0.02);
+    set(this.dirt.g.gain, clamp(((dirt / 4) * v) / 18, 0, 1) * 0.62 * H.tyre, 0.04);
     set(this.rainN.g.gain, o.w.rain * (name === 'cockpit' ? 0.12 : 0.17), 0.3);
     set(this.hiss.g.gain, wet * clamp(v / 45, 0, 1) * 0.3, 0.08);
     set(this.scr.g.gain, clamp(car.scrape / 22, 0, 1) * 0.32 * H.tyre, 0.02);

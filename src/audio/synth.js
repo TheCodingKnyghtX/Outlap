@@ -6,6 +6,8 @@ export const rng = (s) => () => {
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
+// sounds are made at 44 or 48 kHz whatever the sound card runs at: four times the samples would only cost four times the loading
+export const baseRate = (sr) => (sr > 150000 ? sr / 4 : sr > 60000 ? sr / 2 : sr);
 const TAU = Math.PI * 2;
 let tw = null; // twiddles, kept for the largest size used
 export function fft(re, im, inv) {
@@ -76,19 +78,27 @@ export function engineLoop(v, rpm, power, n, sr, seed) {
     turn = cyc / 720; // samples per degree of crank
   const t1 = P.width * turn + P.widthT * sr,
     t2 = t1 * (P.edge[0] + (P.edge[1] - P.edge[0]) * hi),
-    hiss = P.hiss;
+    hiss = P.hiss,
+    air = 1 - Math.exp((-TAU * 1500) / sr),
+    fall = Math.exp(-1 / t1);
   for (let c = 0; c < C; c++)
     for (let k = 0; k < cyl; k++) {
       const pos = (c + k / cyl) * cyc + (R() - 0.5) * late * turn * 2 + (v.lag?.[k] || 0) * turn,
         amp = v.amp[k] * (1 + (R() - 0.5) * 2 * vary),
         ch = v.bank[k] ? im : re;
       click(ch, pos, amp);
-      // gas noise rides on each pulse
+      // gas noise rides on each pulse: breath, not rumble, so only what lies above 1.5 kHz
       if (hiss) {
         const len = Math.min(n, (t1 * 5) | 0);
-        let p = Math.floor(pos);
-        for (let i = 0; i < len; i++, p++) {
-          ch[((p % n) + n) % n] += (R() - 0.5) * hiss * amp * Math.exp(-i / t1);
+        let p = ((Math.floor(pos) % n) + n) % n,
+          low = 0,
+          e = hiss * amp;
+        for (let i = 0; i < len; i++) {
+          const x = R() - 0.5;
+          low += (x - low) * air;
+          ch[p] += (x - low) * e;
+          e *= fall;
+          if (++p === n) p = 0;
         }
       }
     }

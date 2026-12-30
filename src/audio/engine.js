@@ -1,5 +1,5 @@
 // The engine: dry pulse loops, kept in step with each other, played through fixed pipes.
-import { engineLoop, pipe, clipCurve } from './synth.js';
+import { engineLoop, pipe, clipCurve, baseRate } from './synth.js';
 import { VOICES } from './voices.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v),
   lerp = (a, b, u) => a + (b - a) * u;
@@ -22,8 +22,9 @@ export class Engine {
     Object.assign(this, { ctx, E, V, spec });
     const n = level > 0 ? 65536 : 32768,
       N = level > 0 ? V.layers : 4,
+      lite = level === 0, // phones: one short pipe, plain filters for the intake
       key = spec.id + n + '@' + ctx.sampleRate;
-    const set = (this.set = cache[key] ||= this.build(V, E, N, n, ctx.sampleRate));
+    const set = (this.set = cache[key] ||= this.build(V, E, N, n, ctx.sampleRate, lite));
     // power and coast, then ignition cuts, then the pipes
     this.on = g();
     this.off = g(0.4);
@@ -57,7 +58,7 @@ export class Engine {
     const ex = conv(set.pipes),
       clip = ctx.createWaveShaper();
     clip.curve = set.curve;
-    clip.oversample = '2x';
+    clip.oversample = lite ? 'none' : '2x';
     this.post = g(0.5);
     this.tone = ctx.createBiquadFilter();
     this.tone.type = 'lowpass';
@@ -70,32 +71,51 @@ export class Engine {
     sc.connect(clip);
     clip.connect(this.post);
     this.post.connect(this.tone);
-    // each ear hears both pipes, one a little more
-    const sp = ctx.createChannelSplitter(2),
-      mg = ctx.createChannelMerger(2),
-      a = 0.5 + V.width / 2,
-      w = [g(a), g(1 - a), g(1 - a), g(a)];
-    this.tone.connect(sp);
-    for (let i = 0; i < 4; i++) {
-      sp.connect(w[i], i >> 1);
-      w[i].connect(mg, 0, i & 1);
-    }
     this.exOut = g(0);
-    mg.connect(this.exOut);
+    this.nodes = [];
+    if (lite) this.tone.connect(this.exOut);
+    else {
+      // each ear hears both pipes, one a little more
+      const sp = ctx.createChannelSplitter(2),
+        mg = ctx.createChannelMerger(2),
+        a = 0.5 + V.width / 2,
+        w = [g(a), g(1 - a), g(1 - a), g(a)];
+      this.tone.connect(sp);
+      for (let i = 0; i < 4; i++) {
+        sp.connect(w[i], i >> 1);
+        w[i].connect(mg, 0, i & 1);
+      }
+      mg.connect(this.exOut);
+      this.nodes.push(sp, mg, ...w);
+    }
     this.exOut.connect(out.ex);
     // air going in: all cylinders share it, and the throttle plate opens and shuts it
     const mono = g(1);
     mono.channelCount = 1;
     mono.channelCountMode = 'explicit';
     this.plate = g(0);
-    const ic = conv([set.intake]);
     this.inOut = g(0);
     this.on.connect(mono);
     mono.connect(this.plate);
-    this.plate.connect(ic);
-    ic.connect(this.inOut);
+    // on a phone the two strongest notes of the intake stand for all of it
+    const air = lite
+      ? V.intake.modes.slice(0, 2).map(([f, tau, a]) => {
+          const b = ctx.createBiquadFilter(),
+            v = g(a * f * tau * Math.PI);
+          b.type = 'bandpass';
+          b.frequency.value = f;
+          b.Q.value = Math.PI * f * tau;
+          b.connect(v);
+          return [b, v];
+        })
+      : [[conv([set.intake])]];
+    for (const c of air) {
+      this.plate.connect(c[0]);
+      c[c.length - 1].connect(this.inOut);
+      this.nodes.push(...c);
+    }
     this.inOut.connect(out.in);
-    this.nodes = [
+    this.nodes.push(
       this.on,
       this.off,
       this.cut,
@@ -106,17 +126,13 @@ export class Engine {
       clip,
       this.post,
       this.tone,
-      sp,
-      mg,
-      ...w,
       this.exOut,
       mono,
       this.plate,
-      ic,
       this.inOut,
       this.beatF,
       this.beatG,
-    ];
+    );
     // all loops start at the same moment at matching speeds, or they would be out of step for good
     const t0 = ctx.currentTime + 0.02;
     this.rate = 1;
@@ -137,18 +153,27 @@ export class Engine {
     });
     this.load = 0;
   }
-  build(V, E, N, n, sr) {
-    const buf = (l) => {
-      const b = this.ctx.createBuffer(2, n, sr);
-      b.copyToChannel(l.A, 0);
-      b.copyToChannel(l.B, 1);
-      return { buf: b, rpm: l.rpm };
-    };
+  build(V, E, N, n, rate, lite) {
+    const sr = baseRate(rate),
+      buf = (l) => {
+        const b = this.ctx.createBuffer(lite ? 1 : 2, n, sr);
+        if (lite) {
+          // both pipes in one, as loud as the two together
+          b.copyToChannel(
+            l.A.map((a, i) => (a + l.B[i]) * 0.72),
+            0,
+          );
+          return { buf: b, rpm: l.rpm };
+        }
+        b.copyToChannel(l.A, 0);
+        b.copyToChannel(l.B, 1);
+        return { buf: b, rpm: l.rpm };
+      };
     const lo = E.idle * 0.92,
       hi = E.limit;
     return {
-      pipes: [pipe(V.pipe, 0, sr), pipe(V.pipe, 1, sr)],
-      intake: pipe(V.intake, 0, sr),
+      pipes: lite ? [pipe({ ...V.pipe, len: 0.0213 }, 0, rate)] : [pipe(V.pipe, 0, rate), pipe(V.pipe, 1, rate)],
+      intake: lite ? null : pipe(V.intake, 0, rate),
       curve: clipCurve(),
       loops: Array.from({ length: N }, (_, i) => {
         const rpm = lo * Math.pow(hi / lo, i / (N - 1));
@@ -186,7 +211,7 @@ export class Engine {
     steer(c, this.tone.frequency, lerp(V.tone[0], V.tone[1], Math.pow(load, 0.8) * 0.75 + 0.25 * hi), 0.03);
     steer(c, this.plate.gain, Math.pow(clamp(s.plate, 0, 1), 1.4) * (0.4 + 0.6 * hi) * 2.4, 0.018);
     const deep = s.limit ? V.limiter[1] : s.slip ? 0.4 : s.sick || 0;
-    steer(c, this.beat.frequency, s.limit ? V.limiter[0] : s.slip ? 27 : 11, 0.005);
+    steer(c, this.beat.frequency, (s.limit ? V.limiter[0] : s.slip ? 27 : 11) * (s.slow || 1), 0.005);
     steer(c, this.beatG.gain, deep / 2, 0.006);
     steer(c, this.lim.gain, 1 - deep / 2, 0.006);
     // off the throttle an engine is clearly quieter, not only duller
