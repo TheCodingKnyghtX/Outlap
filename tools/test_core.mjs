@@ -109,6 +109,8 @@ const A = {
   padCurve: 1.5,
   wheelRange: 540,
 };
+const mk0 = (t) =>
+  new Session({ track: t, spec: CARS.gt, weather: 'clear', tod: 'midday', compound: 'medium', fuel: 20, start: 'grid', seed: 3, aids: A });
 const keys = (f) => ({ mode: 'keys', steer: 0, throttle: 0, brake: 0, ...f }),
   straight = (f) => ({ mode: 'direct', delta: 0, throttle: 0, brake: 0, ...f });
 for (const tid in TRACKS) {
@@ -225,6 +227,60 @@ for (const tid in TRACKS) {
       );
     }
   }
+}
+// ---- crash events carry the force of the crash ----
+{
+  const t = buildTrack(TRACKS.marrow);
+  for (const id in CARS)
+    for (const h of [0.001, 0.002]) {
+      const mk = () =>
+        new Session({
+          track: t,
+          spec: CARS[id],
+          weather: 'clear',
+          tod: 'midday',
+          compound: 'medium',
+          fuel: 20,
+          start: 'grid',
+          seed: 3,
+          aids: A,
+        });
+      let worst = 1,
+        most = 0,
+        line = [];
+      for (const [v, yaw] of [
+        [8, 0.4],
+        [20, 0.3],
+        [45, 0.2],
+        [45, 0.9],
+      ]) {
+        const S = mk(),
+          o = [];
+        S.car.place(300, 0, v, yaw);
+        for (let k = 0; k < 3 / h; k++) {
+          S.update(h, keys());
+          for (const e of S.events.splice(0)) if (e.type === 'impact') o.push(e.g);
+        }
+        worst = Math.min(worst, Math.max(0, ...o) / S.car.peakG);
+        most = Math.max(most, o.length);
+        line.push(`${Math.max(0, ...o).toFixed(0)}/${S.car.peakG.toFixed(0)}`);
+      }
+      say(
+        `${id}, ${h * 1000} ms steps: impact events report the real peak`,
+        worst > 0.8 && most < 12,
+        `${line.join(', ')} g, at most ${most} events`,
+      );
+    }
+  const S = mk0(t);
+  S.car.place(t.length - 250, -t.hwL[0] + 0.5, 30, -0.08);
+  let n = 0,
+    on = 0;
+  for (let k = 0; k < 6000; k++) {
+    S.update(0.001, straight({ delta: -0.03, throttle: 0.5 }));
+    if (S.car.wCont) on++;
+    for (const e of S.events.splice(0)) if (e.type === 'impact') n++;
+  }
+  say('leaning on a wall is not a string of crashes', on > 1000 && n < 10, `${n} events in ${(on / 1000).toFixed(1)} s of contact`);
 }
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);
