@@ -106,6 +106,10 @@ export class Sound {
     this.level = level;
     // phones do without the echo
     if (level !== 0) this.room ||= new Room(this.ctx, this.car, this.master);
+    else if (this.room) {
+      this.room.dispose();
+      this.room = null;
+    }
     this.eng?.stop();
     this.eng = new Engine(this.ctx, spec, level ?? 2, this);
     this.pops = new Pops(this.eng, this.ex);
@@ -224,7 +228,8 @@ export class Sound {
     set(this.scr.g.gain, clamp(car.scrape / 22, 0, 1) * 0.32 * H.tyre, 0.02);
     set(this.scr.b.frequency, 1500 + v * 26, 0.05);
     // until the crew sends its own cues, guns go by the clock of the stop
-    if (o.gun !== this.gunWas && !this.cued) this.pit(o.gun ? 'gun' : 'nut', this.k++, 0.4);
+    if (o.gun && !this.gunWas && !this.cued) this.pit('gun', this.k++, 0.4);
+    if (!o.gun && this.gunWas && !this.cued) this.pit('nut', this.k++, 0.4);
     this.gunWas = o.gun;
     if (car.pitLimiter && v < 28) this.pits.warm();
     set(this.crowd.g.gain, o.crowd || 0, 0.4);
@@ -285,6 +290,7 @@ export class Sound {
     if (!this.pits) return;
     let near = 0.7,
       pan = i & 1 ? 0.4 : -0.4;
+    if (at) this.cued = true;
     if (at && this.eye) {
       const dx = at.x - this.eye.x,
         dy = at.y - this.eye.y,
@@ -293,7 +299,6 @@ export class Sound {
       near = 1 / (1 + r / 5);
       // which side it is on, seen along the car
       if (this.fwd) pan = (dz * this.fwd[0] - dx * this.fwd[1]) / Math.max(2, r);
-      this.cued = true;
     }
     this.pits.play(name, i, d, near * (this.shut ? 0.55 : 1), pan, this.loaded === 'gt');
   }

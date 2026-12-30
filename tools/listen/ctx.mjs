@@ -121,9 +121,9 @@ class Node {
     (this.to ||= []).push(d);
     return d;
   }
-  disconnect() {
-    for (const d of this.to || []) d.in = d.in.filter((x) => x.of !== this);
-    this.to = [];
+  disconnect(dest) {
+    for (const d of this.to || []) if (!dest || d === dest) d.in = d.in.filter((x) => x.of !== this);
+    this.to = dest ? (this.to || []).filter(d => d !== dest) : [];
   }
   // sum of inputs with up-mixing
   mix(t) {

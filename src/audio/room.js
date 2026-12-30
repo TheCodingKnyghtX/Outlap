@@ -38,6 +38,14 @@ export class Room {
       return { d: d.delayTime, g: g.gain, lp: lp.frequency };
     });
     both.connect(to);
+    // Release both returns on a switch to Low. Muting a connected
+    // convolver still leaves its input processing audio every block.
+    this.dispose = () => {
+      from.disconnect(mono);
+      both.disconnect();
+      this.under.disconnect();
+      this.vault.disconnect();
+    };
     const n = Math.round(0.42 * ctx.sampleRate),
       ir = [0, 1].map((k) => {
         const R = rng(300 + k),

@@ -47,7 +47,7 @@ const BOX = {
       ],
       noise: [0.8, 0.0012, 1],
     },
-    thump: { len: 0.13, modes: [[310, 0.012, 0.25]], thump: [74, 0.034, 1], soft: 0.002 },
+    thump: { len: 0.10, modes: [[310, 0.007, 0.12]], thump: [74, 0.021, 1], soft: 0.003 },
     level: 0.42,
   },
   // road box with a lever: helical gears, nearly silent, and a string of small mechanical sounds
@@ -211,8 +211,10 @@ export class Box {
     this.nag = 0;
     if (this.kind === 'dog') {
       if (e.to === 0) return this.play('clack', t, 0.5, 1.1);
-      this.play('air', t, 0.13);
-      this.play('clack', at(e.up ? 0.6 : 0.8), e.up ? 1 : 0.8, e.up ? 1 : 0.93);
+      // A short pneumatic lead before the dogs seat. Keep the initial tick
+      // and load transfer much closer together on the seamless box.
+      this.play('air', t, 0.085);
+      this.play('clack', at(e.up ? 0.83 : 0.8), e.up ? 1 : 0.8, e.up ? 1 : 0.93);
     } else if (this.kind === 'seamless') {
       this.play('tick', t, e.up ? 1 : 0.85);
       if (e.to === 0) return;

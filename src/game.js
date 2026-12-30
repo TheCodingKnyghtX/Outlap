@@ -537,7 +537,7 @@ export class Game {
     if (this.ribbon) this.ribbon.mesh.visible = this.cfg.line;
     this.crew.g.visible = true;
     this.crew.update(dt, S.pit);
-    for (const q of this.crew.cues?.splice(0) || []) this.sound.pit?.(q.name, q.i, q.d, q);
+    for (const q of this.crew.cues || []) this.sound.pit?.(q.name, q.i, q.d, q);
     this.view(dt, input, c.pos, q, c.vel, c.loc, c);
     this.after(dt, this.v[4].set(...c.vel), m.root.position);
     this.debris.update(dt);
