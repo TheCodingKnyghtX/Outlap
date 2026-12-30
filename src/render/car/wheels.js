@@ -1,6 +1,6 @@
 // Tyres, rims, brakes. Everything is built once per axle with the outer face towards +x; the right-hand wheels are turned
 // round, not mirrored, so the lettering always reads.
-import { THREE, mix, smooth, canvasTex } from '../shared.js';
+import { THREE, U, mix, smooth, canvasTex } from '../shared.js';
 import { loft, dress, block, prism } from './kit.js';
 import { join, at } from './geo.js';
 
@@ -126,7 +126,7 @@ export function tyreMat(sheet, band) {
   const m = new THREE.MeshStandardMaterial({ map: sheet, roughness: 0.86 });
   m.userData = { uTread: { value: 0 }, uSmear: { value: 0 }, uMark: { value: 1 } };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, m.userData, { uBand: { value: band.color } });
+    Object.assign(s.uniforms, U, m.userData, { uBand: { value: band.color } });
     s.vertexShader = s.vertexShader
       .replace('void main() {', 'uniform float uTread;\nvoid main() {')
       .replace('#include <uv_vertex>', `#include <uv_vertex>\nif (uv.y < ${(1 - STRIP / ROWS).toFixed(3)}) vMapUv.y -= uTread * ${(STRIP / ROWS).toFixed(4)};`); // prettier-ignore
