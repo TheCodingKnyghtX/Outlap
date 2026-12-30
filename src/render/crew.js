@@ -45,9 +45,11 @@ const TEAM = {
   club: {
     tyres: 14,
     roles: [{ job: 'both', c: [0, 1], pads: true, ...Bb }, { job: 'both', c: [2, 3], pads: true, ...A }, { job: 'jackS', ...Cc }, fueller, chief],
-    corner: [{ t0: 1.1, dur: 4.2 }, { t0: 6.3, dur: 4.2 }, { t0: 1.2, dur: 4.2 }, { t0: 6.3, dur: 4.2 }],
-    at: { lo0: 0.05, lo1: 0.16, off0: 0.25, off1: 0.33, as1: 0.47, in0: 0.57, in1: 0.68, on1: 0.76, ga: 0.86, ti0: 0.89, ti1: 0.99 },
-    lift: [0.1, 0.1],
+    corner: [{ t0: 0.3, dur: 4.1 }, { t0: 6.35, dur: 4.15 }, { t0: 0.4, dur: 4.1 }, { t0: 6.35, dur: 4.15 }],
+    at: { lo0: 0.05, lo1: 0.17, off0: 0.27, off1: 0.35, as1: 0.48, in0: 0.57, in1: 0.67, on1: 0.75, ga: 0.86, ti0: 0.89, ti1: 0.99 },
+    lift: [0.095, 0.095],
+    pump: [0.45, 5.95], // first stroke on either side
+    down: 4.5,
     raise: 0.4,
     drop: 11.2,
   },
@@ -114,7 +116,7 @@ export class PitCrew {
     things.nozzle = K.nozzle;
     hoses.fuel = [hi ? 14 : 8, 0.034];
     if (spec.id === 'formula') Object.assign(things, { jfB: K.quickBase, jfL: K.quickLever, jrB: K.quickBase, jrL: K.quickLever });
-    if (spec.id === 'club') Object.assign(things, { jsB: K.trolleyBase, jsA: K.trolleyArm, jsL: K.trolleyLever });
+    if (spec.id === 'club') for (const n of ['ja', 'jb']) Object.assign(things, { [n + 'B']: K.trolleyBase, [n + 'A']: K.trolleyArm, [n + 'L']: K.trolleyLever });
     if (spec.id === 'gt') Object.assign(things, { lance: K.lance, ext: K.extinguisher });
     if (this.cast) {
       this.g.remove(this.cast.mesh);
@@ -147,7 +149,7 @@ export class PitCrew {
       p.lookAt(0, 1.2, 0, 0);
       p.place(h.x, h.z, h.yaw);
       p.next = 3 + k * 1.3;
-      p.hop = 0;
+      p.lug = 0; // 1 while a wheel is up against the body
     });
     for (const h of this.hub) {
       h.lift = 0;
@@ -161,9 +163,10 @@ export class PitCrew {
     const n = this.team.roles.length,
       sd = this.sd,
       u = n > 1 ? k / (n - 1) : 0.5,
-      z = mix(3.9, -3.9, u),
-      x = sd * (2.75 + (k % 2) * 0.55 + (k % 3) * 0.08);
-    if (r.job === 'chief') return { x: sd * 2.2, z: 3.6, yaw: Math.PI - sd * 0.5, pose: 'stand' };
+      w = Math.min(5.3, n * 0.46),
+      z = mix(w, -w, u),
+      x = sd * (2.7 + (k % 2) * 0.5 + (k % 3) * 0.07);
+    if (r.job === 'chief') return { x: sd * 1.9, z: w + 0.9, yaw: Math.PI - sd * 0.5, pose: 'stand' };
     return { x, z, yaw: -sd * HALF + ((k * 37) % 7) * 0.09 - 0.27, pose: ['wait', 'folded', 'hips', 'stand'][k % 4] };
   }
 
@@ -200,6 +203,14 @@ export class PitCrew {
   }
   fresh() {
     this.fired = {};
+    for (const p of this.cast.people) {
+      p.lug = 0;
+      p.stowed = false;
+    }
+    for (let i = 0; i < 4; i++) {
+      this.cast.hide('old' + i);
+      this.parked(i, 'new' + i);
+    }
     this.gone.fill(false);
   }
   // a stop that was cut short must not leave the car without wheels
@@ -289,11 +300,14 @@ export class PitCrew {
     const drop = hasT ? T.drop : 0,
       air = hasT && t > T.raise && t < drop;
     if (this.spec.id === 'club') {
+      // the garage side first, then the other; three strokes of the jack each
       const L = this.ls,
-        first = t < 6;
-      const on = hasT && ((t > 0.5 && t < 5.45) || (t > 6.0 && t < drop));
-      if (L.y < 0.005) L.side = first ? 1 : -1;
-      this.spring(L, on ? T.lift[0] : 0, dt);
+        k = t < T.pump[1] - 0.2 ? 0 : 1,
+        n = hasT && t < (k ? drop : T.down) ? clamp(Math.floor((t - T.pump[k]) / 0.24) + 1, 0, 3) : 0;
+      if (L.y < 0.003) L.side = k ? -this.sd : this.sd;
+      this.spring(L, (T.lift[0] * n) / 3, dt);
+      for (let q = 1; q <= n; q++) this.cue('up' + k + q, 'jackUp', q - 1, this.X(L.side, 0), 0.15, this.Z(L.side, 0));
+      if (hasT && !k && t > T.down) this.cue('down0', 'jackDrop', 0, this.X(L.side, 0), 0.05, this.Z(L.side, 0));
     } else {
       this.spring(this.lf, air ? T.lift[0] : 0, dt);
       this.spring(this.lr, air && t > T.raise + 0.04 ? T.lift[1] : 0, dt);
@@ -310,7 +324,7 @@ export class PitCrew {
       h.yaw = m.yaw - h.out * HALF; // looking at the car
     });
     if (hasT) {
-      if (T.lift && air) this.cue('up', 'jackUp', 0, this.X(0, 0), 0.2, this.Z(0, 0));
+      if (!T.pump && air) this.cue('up', 'jackUp', 0, this.X(0, 0), 0.2, this.Z(0, 0));
       if (t > drop) this.cue('down', 'jackDrop', 0, this.X(0, 0), 0.05, this.Z(0, 0));
       this.kit.band[1].set(COMPOUNDS[P.order.compound]?.color || '#eef0ea');
     }
@@ -327,9 +341,10 @@ export class PitCrew {
       else if (st === 'go') this.after(p, r, i, dt);
       else this[r.job](p, r, i, t, hasT, model, dt);
     });
+    this.loose(dt);
     if (st !== 'work') this.dodge();
     this.cast.update(dt);
-    this.tools(dt);
+    this.tools();
     this.cast.write();
     if (model && (work || st === 'go' || this.lf.y || this.lr.y || this.ls.y)) this.heave(model);
   }
@@ -476,9 +491,9 @@ export class PitCrew {
     p.pace = 4;
     if (this.penalty || idle || done || (call && !close)) {
       // on the mark, up and out of the way
-      p.goal = POSE.ready;
+      p.goal = this.rest(k, done ? u - 1.03 : 0);
       this.stand(p, h, done ? 1.55 : 1.35, -0.1 * h.dz, 0, call ? 3.6 : 3.4);
-      this.lowGun(p, k);
+      p.free(-1);
       return;
     }
     const back = call ? 1 : u < q.lo0 ? 1 - ease(u, -0.03, q.lo0) : u < q.lo1 ? 0 : u < q.ga ? ease(u, q.lo1, q.lo1 + 0.06) * (1 - ease(u, q.ga - 0.07, q.ga)) : 1 - ease(u, q.ga - 0.07, q.ga),
@@ -487,7 +502,7 @@ export class PitCrew {
     this.stand(p, h, K.GUN.ahead + 0.36 + (call ? 0.25 : 0.03), -0.12 * h.dz, 0, 4.6);
     p.goal = p.far < 0.7 ? POSE.kneel : POSE.ready;
     if (p.far < 0.9) this.aim(p, k, h, Math.max(back, after), hit);
-    else this.lowGun(p, k);
+    else p.free(-1);
     if (hasT) {
       const dur = this.team.corner[i].dur * (this.P.times.tyres / this.team.tyres);
       if (hit) this.gunning = true;
@@ -497,9 +512,10 @@ export class PitCrew {
       p.lookAt(h.gx, h.y, h.gz, 0.8);
     }
   }
-  // gun carried across the body
-  lowGun(p) {
-    p.free(-1);
+  // how somebody waits: crouched while it matters, at ease when it does not
+  rest(k, done = 0) {
+    if (this.penalty || (this.stage === 'work' && !(this.P.times.tyres > 0))) return [POSE.folded, POSE.hips, POSE.wait, POSE.stand][k % 4];
+    return this.spec.id !== 'formula' && done > 0.25 + (k % 3) * 0.1 ? [POSE.hips, POSE.stand, POSE.wait][k % 3] : POSE.ready;
   }
   gaze(p) {
     const c = this.car;
@@ -513,7 +529,7 @@ export class PitCrew {
     this.gaze(p);
     if (!hasT || u < -0.02) {
       const close = this.stage === 'call' && this.P.dist < 45;
-      p.goal = close || this.stage === 'work' ? (this.penalty || (this.stage === 'work' && !hasT) ? POSE.ready : POSE.squat) : POSE.ready;
+      p.goal = this.penalty || (this.stage === 'work' && !hasT) ? this.rest(k) : close || this.stage === 'work' ? POSE.squat : POSE.ready;
       p.free(-1);
       this.stand(p, h, this.stage === 'work' && hasT ? 0.5 : 1.0, 0.62, 0, 3.6);
       return;
@@ -561,10 +577,10 @@ export class PitCrew {
       y = mix(h.r, h.y, ease(u, q.in0, q.in0 + 0.1));
     if (this.P.done?.tyres && u > q.on1) this.cast.hide(n);
     else this.setWheel(n, h.gx + h.ox * oa + h.fx * fb, y, h.gz + h.oz * oa + h.fz * fb, h.ox, h.oz);
-    this.stand(p, h, oa + 0.53, fb + Math.sign(from) * 0.5 * a, side * 0.3, 4.4);
+    if (p) this.stand(p, h, oa + 0.53, fb + Math.sign(from) * 0.5 * a, side * 0.3, 4.4);
     return side;
   }
-  on(p, r, k, t, hasT, model) {
+  on(p, r, k, t, hasT, model, dt) {
     const i = r.c[0],
       h = this.hub[i],
       q = this.team.at,
@@ -582,26 +598,55 @@ export class PitCrew {
       return;
     }
     const side = this.on_(p, i, h, hasT ? u : -1, q, model, from);
-    if (call && p.far > 0.5) return this.lug(p, i, h);
+    if (this.carrying(p, i, h, call, 'new' + i, dt)) return;
+    if (this.penalty || (!hasT && !call)) {
+      p.goal = this.rest(k);
+      p.free(-1);
+      return;
+    }
     p.goal = POSE.squat;
     this.onTyre(p, 'new' + i, h.r, side, 1, 0.35);
-    void k;
   }
-  // running with a wheel held against the body
-  lug(p, i, h, name = 'new' + i) {
-    p.goal = POSE.carry;
-    const fx = Math.sin(p.yaw),
+  // on the way with a wheel held against the body. The wheel has just been given its place on the ground; p.lug blends between the two
+  carrying(p, i, h, go, name, dt) {
+    const far = go && p.far > 0.45;
+    p.lug = clamp(p.lug + (far ? dt * 2.6 : -dt * 3.2), 0, 1);
+    if (p.lug <= 0) return false;
+    const M = this.M,
+      o = this.cast.at(name),
+      e = smooth(0, 1, p.lug),
+      fx = Math.sin(p.yaw),
       fz = Math.cos(p.yaw),
-      d = 0.33 + h.hw;
-    this.setWheel(name, p.x + fx * d, 0.86 * p.s, p.z + fz * d, -fx, -fz, -0.12);
-    this.onTyre(p, name, h.r, 0, 1, 0.4);
+      d = 0.31 + h.hw;
+    // the outside face looks at whoever carries it, as it will at the car
+    let ax = M[o],
+      az = M[o + 2];
+    const l = Math.hypot(ax, az) || 1;
+    ax = mix(ax / l, -fx, e);
+    az = mix(az / l, -fz, e);
+    const n = 1 / (Math.hypot(ax, az) || 1);
+    this.setWheel(name, mix(M[o + 9], p.x + fx * d, e), mix(M[o + 10], 0.86 * p.s, e), mix(M[o + 11], p.z + fz * d, e), ax * n, az * n, -0.1 * e);
+    p.goal = far || p.lug > 0.6 ? POSE.carry : POSE.squat;
+    this.onTyre(p, name, h.r, 0, smooth(0.0, 0.35, far ? p.lug : 1), 0.4);
+    return true;
+  }
+  // a wheel waiting by the garage
+  parked(i, name) {
+    const h = this.hub[i],
+      sd = this.sd;
+    this.setWheel(name, sd * 3.42, h.r, this.spotZ(i), -sd * 0.96, 0.28);
+  }
+  spotZ(i) {
+    const T = this.team.roles,
+      k = T.findIndex((r) => r.c?.[0] === i && r.job !== 'gun' && r.job !== 'off');
+    return this.cast.people[k < 0 ? i : k].home.z + 0.42;
   }
   // GT: one person a corner takes the old wheel off and puts the new one on
-  wheel(p, r, k, t, hasT, model) {
-    let i = r.c[0];
-    const h = this.hub[i],
+  wheel(p, r, k, t, hasT, model, dt) {
+    const i = r.c[0],
+      h = this.hub[i],
       q = this.team.at,
-      first = this.sd > 0 ? i : i ^ 1,
+      first = this.sd > 0 ? i : i ^ 1, // corners are numbered from the garage side
       u = this.share(first, t, hasT),
       from = 0.84;
     this.gaze(p);
@@ -612,16 +657,16 @@ export class PitCrew {
     }
     if (hasT && u > q.on1 + 0.03) {
       p.free(-1);
-      p.goal = u > 1.05 ? POSE.ready : POSE.squat;
+      p.goal = u > 0.9 ? this.rest(k, u - 0.9) : POSE.squat;
       this.stand(p, h, 1.3, 0.75, 0, 2.6);
       if (this.P.done?.tyres) this.cast.hide('new' + i);
       else this.setWheel('new' + i, h.gx, h.y, h.gz, h.ox, h.oz);
       return;
     }
     const side = this.on_(p, i, h, hasT ? u : -1, q, model, from);
-    if (this.stage === 'call' && p.far > 0.5) return this.lug(p, i, h);
+    if (this.carrying(p, i, h, this.stage === 'call', 'new' + i, dt)) return;
     if (this.penalty || (this.stage === 'work' && !hasT)) {
-      p.goal = POSE.ready;
+      p.goal = this.rest(k);
       p.free(-1);
       this.stand(p, h, 1.3, 0.9, 0, 2);
       return;
@@ -629,8 +674,52 @@ export class PitCrew {
     p.goal = POSE.squat;
     this.onTyre(p, 'new' + i, h.r, side, hasT ? ease(u, q.as1 + 0.02, q.in0) : 1, 0.35);
   }
+  // coupe: one person does the nut and the wheel, and puts the gun down in between
   both(p, r, k, t, hasT, model) {
-    this.gun(p, r, k, t, hasT, model);
+    const q = this.team.at,
+      swap = this.sd < 0 ? 1 : 0,
+      a = r.c[0],
+      two = this.share(a, t, hasT) > 1.02,
+      n = two ? r.c[1] : a,
+      i = n ^ swap,
+      u = this.share(n, t, hasT),
+      h = this.hub[i],
+      from = 0.84;
+    // the other wheels wait where they are
+    for (const c of r.c) {
+      const j = c ^ swap,
+        w = this.share(c, t, hasT);
+      if (j !== i) {
+        if (w < 0) this.on_(null, j, this.hub[j], -1, q, model, from);
+        else if (this.P.done?.tyres) this.cast.hide('new' + j);
+        else this.setWheel('new' + j, this.hub[j].gx, this.hub[j].y, this.hub[j].gz, this.hub[j].ox, this.hub[j].oz);
+      }
+    }
+    p.down = 0;
+    const wheel = hasT && u > q.lo1 + 0.05 && u < q.on1 + 0.04;
+    if (!wheel) {
+      if (u < q.lo1 + 0.06) this.on_(null, i, h, -1, q, model, from);
+      else if (this.P?.done?.tyres) this.cast.hide('new' + i);
+      else this.setWheel('new' + i, h.gx, h.y, h.gz, h.ox, h.oz);
+      this.gun(p, r, k, t, hasT);
+      // down to the ground and up again
+      p.down = u > q.lo1 && u < q.ga ? (u < 0.5 ? ease(u, q.lo1 + 0.01, q.lo1 + 0.05) : 1 - ease(u, q.on1 + 0.04, q.on1 + 0.09)) : 0;
+    } else {
+      this.gaze(p);
+      p.down = 1;
+      if (u < q.as1 + 0.02) {
+        this.on_(null, i, h, -1, q, model, from);
+        this.pull(p, i, h, u, q, model, true);
+      } else {
+        const side = this.on_(p, i, h, u, q, model, from);
+        p.goal = POSE.squat;
+        this.onTyre(p, 'new' + i, h.r, side, ease(u, q.as1 + 0.02, q.in0), 0.35);
+      }
+    }
+    p.dx = h.gx + h.ox * (h.hw + 0.62) - h.fx * 0.62;
+    p.dz = h.gz + h.oz * (h.hw + 0.62) - h.fz * 0.62;
+    p.dox = h.ox;
+    p.doz = h.oz;
   }
   jackF(p, r, k, t, hasT) {
     this.jack(p, 'jf', 1, t, hasT);
@@ -683,20 +772,162 @@ export class PitCrew {
     M.set([fz, 0, -fx, 0, 1, 0, fx, 0, fz, x, 0, z], b);
     M.set([fz, 0, -fx, fx * s, c, fz * s, fx * c, -s, fz * c, x - fx * 0.16, 0.07, z - fz * 0.16], l);
   }
-  jackS(p) {
+  // coupe: a trolley jack on either side, pumped by the same person
+  jackS(p, r, k, t, hasT) {
+    const T = this.team,
+      sd = this.sd,
+      second = hasT && t > T.down + 0.25;
     this.gaze(p);
-    p.goal = POSE.ready;
+    for (let n = 0; n < 2; n++) {
+      const side = n ? -sd : sd,
+        t0 = T.pump[n],
+        t1 = n ? T.drop : T.down,
+        inn = hasT ? ease(t, t0 - 0.5, t0 - 0.15) * (1 - ease(t, t1 + 0.12, t1 + 0.5)) : 0,
+        lift = hasT && this.ls.side === side ? this.ls.y : 0,
+        stroke = hasT && t > t0 - 0.12 && t < t0 + 0.72 ? 0.5 - 0.5 * Math.cos(((t - t0 + 0.12) / 0.24) * Math.PI * 2) : 0,
+        x = side * (this.spec.dims.wid / 2 - 0.1 + (1 - inn) * 0.62),
+        cx = this.X(x, -0.05),
+        cz = this.Z(x, -0.05),
+        a = this.mark.yaw - side * HALF,
+        th = mix(0.95, 0.35, stroke);
+      this.trolley(n ? 'jb' : 'ja', cx, cz, Math.sin(a), Math.cos(a), 0.14 + inn * 0.035 + lift * 0.95, th);
+      if (n !== (second ? 1 : 0)) continue;
+      const fx = Math.sin(a),
+        fz = Math.cos(a),
+        len = 0.62 + Math.cos(th) * 0.96,
+        hy = 0.13 + Math.sin(th) * 0.96,
+        bx = cx - fx * len,
+        bz = cz - fz * len;
+      p.goal = stroke > 0.05 || inn < 0.95 ? POSE.jack : POSE.ready;
+      this.walk(p, bx - fx * 0.44, bz - fz * 0.44, a, 4.4);
+      if (p.far < 0.8 && (inn > 0.02 || this.stage === 'call' || !second)) {
+        for (let s = 1, q = 0; q < 2; s = -1, q++) {
+          const g = q ? 0.06 : -0.05;
+          p.hold(q, bx + fx * Math.cos(th) * g + fz * s * 0.012, hy - Math.sin(th) * g, bz + fz * Math.cos(th) * g - fx * s * 0.012, -s * fz, 0, s * fx, fx * 0.8, -0.5, fz * 0.8);
+          p.grab[q].c = 1;
+        }
+      } else p.free(-1);
+    }
   }
-  fuel(p) {
-    this.gaze(p);
-    p.goal = POSE.ready;
-    p.free(-1);
-    this.walk(p, this.X(this.sd * 2.1, -1.5), this.Z(this.sd * 2.1, -1.5), this.mark.yaw - this.sd * HALF, 2.6);
+  trolley(n, x, z, fx, fz, h, th) {
+    const M = this.M,
+      a = Math.asin(clamp((h - 0.1) / 0.3, -0.4, 0.9)),
+      c = Math.cos(a),
+      s = Math.sin(a),
+      ct = Math.cos(th),
+      st = Math.sin(th),
+      bx = x - fx * 0.3 * c, // base follows the saddle, which stays under the sill
+      bz = z - fz * 0.3 * c;
+    M.set([fz, 0, -fx, 0, 1, 0, fx, 0, fz, bx + fx * 0.05, 0, bz + fz * 0.05], this.cast.at(n + 'B'));
+    M.set([fz, 0, -fx, -fx * s, c, -fz * s, fx * c, s, fz * c, x, h, z], this.cast.at(n + 'A'));
+    M.set([fz, 0, -fx, fx * st, ct, fz * st, fx * ct, -st, fz * ct, bx - fx * 0.32, 0.13, bz - fz * 0.32], this.cast.at(n + 'L'));
   }
-  ext(p) {
+  // nozzle: right hand on the grip, left on the bar in front of it, pushed home along (nx, ny, nz)
+  coupling(p, x, y, z, nx, ny, nz) {
+    const l = Math.hypot(nx, nz) || 1,
+      ux = (-nx * ny) / l,
+      uy = l,
+      uz = (-nz * ny) / l, // up, square to the nozzle
+      rx = nz / -l,
+      rz = nx / l; // to the right of whoever holds it
+    p.hold(1, x, y, z, ux, uy, uz, nx, ny, nz);
+    p.hold(0, x + ux * 0.25 + nx * 0.03, y + uy * 0.25 + ny * 0.03, z + uz * 0.25 + nz * 0.03, -nx, -ny, -nz, rx, 0, rz);
+    p.grab[0].c = p.grab[1].c = 1;
+  }
+  fuel(p, r, k, t, hasT, model) {
+    const P = this.P,
+      list = model?.out?.pit?.fuel || model?.pit?.fuel || [[(this.sd * this.spec.dims.wid) / 2.4, 0.8, -1.55]],
+      f = list.find((q) => q[0] * this.sd > 0) || list[0],
+      out = Math.sign(f[0]),
+      open = this.spec.id === 'formula',
+      T = this.stage === 'work' ? P.times : null,
+      want = T ? T.fuel > 0 : P?.order?.fuel > 0,
+      clock = T ? P.t - P.penalty : -9,
+      t0 = T ? (open ? 0.3 : T.tyres + 0.6) : 0,
+      t1 = T ? (open ? T.fuel - 0.75 : T.tyres + T.fuel - 0.45) : 0,
+      c = T && want ? ease(clock, t0 - 0.55, t0 - 0.05) * (1 - ease(clock, t1, t1 + 0.4)) : 0,
+      near = T && want && clock > t0 - (open ? 2 : 1.6) && clock < t1 + 0.5;
     this.gaze(p);
-    p.goal = POSE.ready;
-    this.walk(p, this.X(this.sd * 2.2, -2.7), this.Z(this.sd * 2.2, -2.7), this.mark.yaw - this.sd * HALF, 2.6);
+    this.flow = c > 0.98 && clock > t0 && clock < t1;
+    if (!want) {
+      // not needed this time: watches from the garage door
+      p.goal = POSE.hips;
+      this.walk(p, p.home.x, p.home.z, p.home.yaw, 1.5);
+      return p.free(-1);
+    }
+    // into the open car from ahead and above, into the closed ones square to the flank
+    const nx = out * (open ? -0.62 : -0.95),
+      ny = open ? -0.6 : -0.22,
+      nz = open ? -0.5 : 0.18,
+      l = 1 / Math.hypot(nx, ny, nz),
+      m = this.mark,
+      gx = (nx * m.c + nz * m.s) * l,
+      gy = ny * l,
+      gz = (-nx * m.s + nz * m.c) * l,
+      hl = Math.hypot(gx, gz),
+      back = 0.05 + (1 - c) * 0.34,
+      lift = (this.lf.y + this.lr.y) / 2 + (this.ls.side === out ? this.ls.y : 0),
+      // palm: behind the tip and below the barrel
+      x = this.X(f[0], f[2]) - gx * (0.36 + back) + ((gx * gy) / hl) * 0.1,
+      y = f[1] + lift - gy * (0.36 + back) - hl * 0.1,
+      z = this.Z(f[0], f[2]) - gz * (0.36 + back) + ((gz * gy) / hl) * 0.1,
+      hx = gx / hl,
+      hz = gz / hl,
+      off = near ? 0.4 : 1.35;
+    this.walk(p, x - hx * off + hz * 0.13, z - hz * off - hx * 0.13, Math.atan2(hx, hz), near ? 2.8 : 2.4);
+    if (near && p.far < 0.6) {
+      p.goal = POSE.fuel;
+      this.coupling(p, x, y, z, gx, gy, gz);
+    } else {
+      p.goal = POSE.ready;
+      const fx = Math.sin(p.yaw),
+        fz = Math.cos(p.yaw);
+      this.coupling(p, p.x + fx * 0.36 - fz * 0.12, 0.86 * p.s, p.z + fz * 0.36 + fx * 0.12, fx * 0.9, -0.43, fz * 0.9);
+    }
+    if (T) {
+      const px = this.X(f[0], f[2]),
+        pz = this.Z(f[0], f[2]);
+      if (clock > t0 - 0.05) this.cue('fon', 'fuelOn', 0, px, f[1], pz, t1 - t0);
+      if (clock > t1) this.cue('foff', 'fuelOff', 0, px, f[1], pz);
+    }
+  }
+  // GT: works the air line that raises the car, then stands by with the extinguisher while fuel goes in
+  ext(p, r, k, t, hasT, model) {
+    const D = this.spec.dims,
+      air = model?.out?.pit?.air || model?.pit?.air || [0.3, 0.47, -D.rear],
+      s = Math.sign(air[0]) || 1,
+      T = this.team,
+      busy = hasT && t < T.drop + 0.35;
+    this.gaze(p);
+    if (busy || (this.stage === 'call' && this.P.order?.tyres !== false)) {
+      const c = hasT ? ease(t, -0.1, T.raise - 0.1) * (1 - ease(t, T.drop, T.drop + 0.3)) : 0,
+        m = this.mark,
+        nx = -s * 0.8,
+        nz = 0.6,
+        gx = nx * m.c + nz * m.s,
+        gz = -nx * m.s + nz * m.c,
+        b = 0.36 + (1 - c) * 0.3,
+        x = this.X(air[0], air[2]) - gx * b,
+        z = this.Z(air[0], air[2]) - gz * b;
+      this.walk(p, x - gx * 0.47 - gz * -0.16, z - gz * 0.47 - gx * 0.16, Math.atan2(gx, gz), 3.4);
+      p.goal = p.far < 0.8 && this.stage === 'work' ? POSE.fuel : POSE.ready;
+      if (p.far < 0.6 && this.stage === 'work') p.hold(1, x, air[1] + this.lr.y - 0.06, z, 0, 1, 0, gx, 0, gz);
+      else p.hold(1, p.x + gx * 0.35 - gz * 0.2, 0.85, p.z + gz * 0.35 + gx * 0.2, 0, 1, 0, gx, 0, gz);
+      this.bottle(p);
+      return;
+    }
+    p.goal = this.flow ? POSE.stand : POSE.wait;
+    const x = this.sd * 2.35;
+    this.walk(p, this.X(x, -2.75), this.Z(x, -2.75), this.mark.yaw - this.sd * HALF * 0.8, 2.6);
+    p.free(1);
+    this.bottle(p);
+  }
+  // extinguisher hanging from the left hand
+  bottle(p) {
+    const fx = Math.sin(p.yaw),
+      fz = Math.cos(p.yaw);
+    p.hold(0, p.x + fz * 0.33 + fx * 0.05, 0.74 * p.s * (p.q[0] / 0.96), p.z - fx * 0.33 + fz * 0.05, fx, 0, fz, fz * 0.12, -1, -fx * 0.12);
+    p.grab[0].c = 1;
   }
   // board across the nose, held from the garage side; it lifts and turns to GO the moment the car may leave
   chief(p, r, k, t, hasT, model, dt) {
@@ -706,7 +937,7 @@ export class PitCrew {
       dist = call ? this.P.dist : 0,
       out = call ? (dist < 60 && dist > -2.5 ? 1 : 0) : 1,
       x = sd * 1.5,
-      z = D.front + (call ? 0.75 : 0.5);
+      z = D.front + (this.spec.id === 'formula' ? 0.5 : 0.95) + (call ? 0.2 : 0);
     this.gaze(p);
     p.goal = POSE.board;
     this.walk(p, this.X(x, z), this.Z(x, z), this.mark.yaw + Math.PI + sd * 0.35, 3);
@@ -795,11 +1026,13 @@ export class PitCrew {
     p.goal = p.far < 0.4 ? POSE[h.pose] : POSE.stand;
     if (r.job === 'chief') this.pole(p, 0, 0, dt);
     else p.free(-1);
+    if (r.job === 'ext') this.bottle(p);
     if (c.ok && Math.hypot(c.x, c.z) < 90) p.lookAt(c.x, 0.9, c.z, 0.9);
     else p.lookAt(p.x - this.sd * 6, 1.4, p.z + (p.idleLook || 0) * 1.5, 0.7);
   }
   after(p, r, k, dt) {
-    const s = this.since;
+    const s = this.since,
+      late = 4.6 + (k % 5) * 0.4;
     this.gaze(p);
     if (r.job === 'chief') {
       this.pole(p, 0, s < 1.6 ? 1 : 0, dt);
@@ -807,11 +1040,42 @@ export class PitCrew {
       return;
     }
     p.free(-1);
+    if (r.job === 'ext') this.bottle(p);
     if (s < 1.1 + (k % 4) * 0.25) {
-      // clear of the car at once, wherever they were
-      p.goal = POSE.ready;
-    } else if (s < 4.6 + (k % 5) * 0.4) p.goal = [POSE.cheer, POSE.stand, POSE.knees, POSE.hips, POSE.stand][k % 5];
+      p.goal = POSE.ready; // clear of the car at once, wherever they were
+      p.goTo(p.x + this.sd * 0.02, p.z, p.yaw, 1);
+    } else if (s < late) p.goal = [POSE.cheer, POSE.stand, POSE.knees, POSE.hips, POSE.stand][(k + (this.fired.nut0 ? 0 : 1)) % 5];
     else this.idle(p, r, k, dt);
+  }
+  // loose wheels and jacks when nobody is working
+  loose(dt) {
+    const st = this.stage;
+    if (st === 'idle') {
+      for (let i = 0; i < 4; i++) {
+        this.cast.hide(this.worked ? 'new' + i : 'old' + i);
+        this.parked(i, (this.worked ? 'old' : 'new') + i);
+      }
+      if (this.spec.id === 'formula') {
+        this.jackAt('jf', this.sd * 3.3, 4.9, -this.sd * 0.3, -0.95, 1.05);
+        this.jackAt('jr', this.sd * 3.3, -5.4, -this.sd * 0.3, 0.95, 1.05);
+      }
+      if (this.spec.id === 'club') {
+        this.trolley('ja', this.sd * 2.6, 0.3, -this.sd, 0, 0.13, 1.1);
+        this.trolley('jb', this.sd * 2.6, -0.3, -this.sd, 0, 0.13, 1.1);
+      }
+    } else if (st === 'go' && this.since > 5) {
+      // old tyres go back to the wall
+      this.team.roles.forEach((r, k) => {
+        if (r.job !== 'off' && r.job !== 'wheel') return;
+        const i = r.c[0],
+          p = this.cast.people[k],
+          n = 'old' + i;
+        if (p.stowed) return this.parked(i, n);
+        p.goTo(this.sd * 2.95, this.spotZ(i), this.sd * HALF, 1.6);
+        this.carrying(p, i, this.hub[i], true, n, dt);
+        if (p.far < 0.5) p.stowed = true;
+      });
+    }
   }
   // nobody stands where the car is going
   dodge() {
@@ -839,6 +1103,7 @@ export class PitCrew {
       const p = cast.people[k];
       if (r.job === 'gun' || r.job === 'both') {
         p.handFrame(1, M, cast.at('gun' + k));
+        if (p.down > 0 && this.stage === 'work') this.lay('gun' + k, p);
         const o = cast.at('gun' + k),
           y = K.GUN.hose,
           x0 = M[o + 9] + M[o + 6] * y,
@@ -849,9 +1114,32 @@ export class PitCrew {
           cast.drape('air' + k, x0, y0, z0, this.sd * 3.6, 0.03, h.z * 1.3, (x0 + this.sd * 3.6) / 2 + (x0 - this.sd * 3.6) * 0.3, -0.35, (z0 + h.z * 1.3) / 2);
         }
       }
-      if (r.job === 'fuel') p.handFrame(1, M, cast.at('nozzle'));
-      if (r.job === 'ext') p.handFrame(1, M, cast.at('ext'));
+      if (r.job === 'fuel') {
+        const o = cast.at('nozzle');
+        p.handFrame(1, M, o);
+        const x = M[o + 9] + M[o + 3] * 0.17 + M[o + 6] * 0.1,
+          y = M[o + 10] + M[o + 4] * 0.17 + M[o + 7] * 0.1,
+          z = M[o + 11] + M[o + 5] * 0.17 + M[o + 8] * 0.1,
+          ex = this.sd * 3.7,
+          ez = -3.4;
+        // leaves the nozzle straight, then falls to the ground
+        cast.drape('fuel', x, y, z, ex, 0.75, ez, x + M[o + 3] * 0.7 + (ex - x) * 0.3, -0.45, z + M[o + 5] * 0.7 + (ez - z) * 0.3);
+      }
+      if (r.job === 'ext') {
+        p.handFrame(0, M, cast.at('ext'));
+        p.handFrame(1, M, cast.at('lance'));
+      }
     });
+  }
+  // the gun on its way to or from the ground beside the wheel
+  lay(name, p) {
+    const M = this.M,
+      o = this.cast.at(name),
+      e = p.down,
+      // on its side, socket towards the car
+      G = [0, 1, 0, p.dox, 0, p.doz, -p.doz, 0, p.dox, p.dx, 0.05, p.dz];
+    if (e >= 1) return void M.set(G, o);
+    for (let i = 9; i < 12; i++) M[o + i] = mix(M[o + i], G[i], e);
   }
   dispose() {
     this.cast?.dispose();
