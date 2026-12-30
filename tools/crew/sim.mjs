@@ -7,7 +7,7 @@ export function stop(C, o = {}) {
   const model = C.buildCar(spec, { level: o.level ?? 1, livery: L.id, number: '27' });
   const T = { tyres: o.tyres ?? spec.pit.tyres, fuel: o.fuel ?? 0, repair: o.repair ?? 0 }, f = spec.id === 'formula';
   T.total = Math.max(T.tyres, f ? T.fuel : 0) + (f ? 0 : T.fuel) + T.repair;
-  const S = { crew, model, spec, root, t: 0, z: -140, v: 22, yaw: o.yaw || 0, x: o.x || 0, stopZ: o.z || 0, cues: [], P: { inLane: true, state: 'none', dist: 140, latErr: side * (o.x || 0), t: 0, penalty: o.penalty || 0, order: { compound: o.compound || 'soft', tyres: T.tyres > 0, fuel: T.fuel * 2 }, times: null, total: 0, done: {} } };
+  const S = { crew, model, spec, root, t: 0, z: -140, v: 22, yaw: o.yaw || 0, x: o.x || 0, stopZ: o.z || 0, cues: [], P: { inLane: true, state: 'none', dist: 140, latErr: side * (o.x || 0), t: 0, penalty: o.penalty || 0, order: { compound: o.compound || 'soft', tyres: T.tyres > 0, fuel: T.fuel * 2 }, times: null, total: 0, done: o.replay ? null : {} } };
   const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   S.step = (dt) => {
     const P = S.P, d = S.stopZ - S.z;
@@ -17,7 +17,7 @@ export function stop(C, o = {}) {
       if (d < 0.02) { S.z = S.stopZ; P.state = 'service'; P.times = T; P.total = Math.max(1, T.total) + P.penalty; }
     } else if (P.state === 'service') {
       P.t += dt; S.v = 0;
-      if (P.t - P.penalty > T.tyres * 0.75 && T.tyres) { P.done.tyres = true; model.M.band.color.set(C.COMPOUNDS[P.order.compound].color); }
+      if (P.t - P.penalty > T.tyres * 0.75 && T.tyres) { if (P.done) P.done.tyres = true; model.M.band.color.set(C.COMPOUNDS[P.order.compound].color); }
       if (P.t >= P.total) P.state = 'left';
     } else { S.v += (f ? 9 : 5.5) * dt; S.z += S.v * dt; if (S.z > 60) P.inLane = false; }
     P.dist = -S.z; S.t += dt;

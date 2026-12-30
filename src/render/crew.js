@@ -198,7 +198,7 @@ export class PitCrew {
     else if (s === 'go' && this.since > 13) s = 'idle';
     if (s !== this.stage) {
       if (s === 'call' || (s === 'work' && this.stage !== 'call')) this.fresh();
-      if (this.stage === 'work' && s === 'idle') this.restore(model);
+      if (this.stage === 'work') this.restore(model, s === 'idle');
       this.stage = s;
       this.since = 0;
       if (s === 'work') this.worked = true;
@@ -219,10 +219,10 @@ export class PitCrew {
     this.gone.fill(false);
   }
   // a stop that was cut short must not leave the car without wheels
-  restore(model) {
+  restore(model, drop = true) {
     if (!this.gone) return;
     for (let i = 0; i < 4; i++) if (this.gone[i]) this.show(model, i, true);
-    this.lf.y = this.lr.y = this.ls.y = this.lf.v = this.lr.v = this.ls.v = 0;
+    if (drop) this.lf.y = this.lr.y = this.ls.y = this.lf.v = this.lr.v = this.ls.v = 0;
   }
   show(model, i, on) {
     this.gone[i] = !on;
@@ -336,7 +336,9 @@ export class PitCrew {
     }
     if (st === 'call' && model?.M?.band) this.kit.band[0].copy(model.M.band.color);
     this.gunning = false;
-    if (work && P.done?.tyres) for (let i = 0; i < 4; i++) if (this.gone[i]) this.show(model, i, true);
+    // from here on the car has its new set (session.js); a recorded stop says so only by its clock
+    this.fitted = hasT && (P.done?.tyres || clock > times.tyres * 0.75);
+    if (this.fitted) for (let i = 0; i < 4; i++) if (this.gone[i]) this.show(model, i, true);
 
     // ---- everybody
     const people = this.cast.people;
@@ -556,7 +558,7 @@ export class PitCrew {
       n = 'old' + i;
     if (lost) this.cast.hide(n);
     else if (u >= q.off0) {
-      if (!this.gone[i] && !this.P.done?.tyres) this.show(model, i, false);
+      if (!this.gone[i] && !this.fitted) this.show(model, i, false);
       this.setWheel(n, h.gx + h.ox * oa + h.fx * fb, y, h.gz + h.oz * oa + h.fz * fb, h.ox, h.oz, tip);
     } else this.setWheel(n, h.gx, h.y, h.gz, h.ox, h.oz);
     const lat = mix(0.56, flat ? 0.5 : 0.06, b),
@@ -582,7 +584,7 @@ export class PitCrew {
       fb = from * (1 - a),
       side = h.out * h.dz * -Math.sign(s || 1) * a * -1,
       y = mix(h.r, h.y, ease(u, q.in0, q.in0 + 0.1));
-    if (this.P.done?.tyres && u > q.on1) this.cast.hide(n);
+    if (this.fitted && u > q.on1) this.cast.hide(n);
     else this.setWheel(n, h.gx + h.ox * oa + h.fx * fb, y, h.gz + h.oz * oa + h.fz * fb, h.ox, h.oz);
     if (p) this.stand(p, h, oa + 0.53, fb + Math.sign(from) * 0.5 * a, side * 0.3, 4.4);
     return side;
@@ -600,7 +602,7 @@ export class PitCrew {
       p.free(-1);
       p.goal = POSE.ready;
       this.stand(p, h, 1.25, from * 0.9, 0, 3);
-      if (this.P.done?.tyres) this.cast.hide('new' + i);
+      if (this.fitted) this.cast.hide('new' + i);
       else this.setWheel('new' + i, h.gx, h.y, h.gz, h.ox, h.oz);
       return;
     }
@@ -666,7 +668,7 @@ export class PitCrew {
       p.free(-1);
       p.goal = u > 0.9 ? this.rest(k, u - 0.9) : POSE.squat;
       this.stand(p, h, 1.3, 0.75, 0, 2.6);
-      if (this.P.done?.tyres) this.cast.hide('new' + i);
+      if (this.fitted) this.cast.hide('new' + i);
       else this.setWheel('new' + i, h.gx, h.y, h.gz, h.ox, h.oz);
       return;
     }
@@ -698,7 +700,7 @@ export class PitCrew {
         w = this.share(c, t, hasT);
       if (j !== i) {
         if (w < 0) this.on_(null, j, this.hub[j], -1, q, model, from);
-        else if (this.P.done?.tyres) this.cast.hide('new' + j);
+        else if (this.fitted) this.cast.hide('new' + j);
         else this.setWheel('new' + j, this.hub[j].gx, this.hub[j].y, this.hub[j].gz, this.hub[j].ox, this.hub[j].oz);
       }
     }
@@ -706,7 +708,7 @@ export class PitCrew {
     const wheel = hasT && u > q.lo1 + 0.05 && u < q.on1 + 0.04;
     if (!wheel) {
       if (u < q.lo1 + 0.06) this.on_(null, i, h, -1, q, model, from);
-      else if (this.P?.done?.tyres) this.cast.hide('new' + i);
+      else if (this.fitted) this.cast.hide('new' + i);
       else this.setWheel('new' + i, h.gx, h.y, h.gz, h.ox, h.oz);
       this.gun(p, r, k, t, hasT);
       // down to the ground and up again
