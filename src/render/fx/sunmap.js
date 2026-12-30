@@ -16,6 +16,7 @@ export class SunMap {
     this.Z = new THREE.Vector3();
     this.box = new Float64Array(6);
     this.old = new THREE.Color();
+    this.warm = 3;
     this.mat = new THREE.ShaderMaterial({
       transparent: true,
       depthTest: false,
@@ -50,7 +51,7 @@ export class SunMap {
   }
   // choose the piece of the world the map covers. O: the packed puffs, m of them; c: the eye
   fit(O, m, cx, cy, cz) {
-    if (!m) return;
+    if (!m) return void (this.n = 0);
     const { X, Y, Z, box: b } = this,
       s = U.uSunDir.value;
     Z.copy(s).negate();
@@ -80,14 +81,18 @@ export class SunMap {
       if (w + r > b[5]) b[5] = w + r;
     }
     this.n = n;
-    if (!n) return;
+    if (!n) {
+      if (this.warm > 0) this.n = 1; // see warm in puffs.js: one picture of nothing, so that the shader is ready
+      this.warm--;
+      return;
+    }
     // whole steps, so that the picture does not crawl as the cloud grows
     const q = 2,
       u0 = Math.floor(b[0] / q) * q,
       v0 = Math.floor(b[2] / q) * q,
-      a = 1 / (Math.ceil(b[1] / q) * q - u0),
-      c = 1 / (Math.ceil(b[3] / q) * q - v0),
-      e = 1 / (b[5] - b[4]);
+      a = 1 / Math.max(q, Math.ceil(b[1] / q) * q - u0),
+      c = 1 / Math.max(q, Math.ceil(b[3] / q) * q - v0),
+      e = 1 / Math.max(0.1, b[5] - b[4]);
     // prettier-ignore
     U.uSmokeMat.value.set(X.x * a, X.y * a, X.z * a, -u0 * a, Y.x * c, Y.y * c, Y.z * c, -v0 * c, Z.x * e, Z.y * e, Z.z * e, -b[4] * e, 0, 0, 0, 1);
   }

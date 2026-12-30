@@ -123,8 +123,8 @@ export const KINDS = {
     col: [0.95, 0.97, 1],
     s0: [0.3, 0.55],
     s1: [1, 2.4],
-    life: [0.8, 1.7],
-    a: 0.62,
+    life: [0.9, 2.1],
+    a: 0.72,
     thick: 0.35,
     ero: [-0.1, 0.8],
     drag: 2.1,
@@ -142,8 +142,8 @@ export const KINDS = {
     col: [0.95, 0.97, 1],
     s0: [0.6, 1],
     s1: [2.4, 4.4],
-    life: [2.4, 4.6],
-    a: 0.34,
+    life: [2.6, 5],
+    a: 0.42,
     thick: 0.45,
     ero: [0, 0.75],
     drag: 1.7,
@@ -222,7 +222,7 @@ const { smoke, veil, grass, gravel, kerb, runoff, spray, mist, wall, grime, stea
 const GAP = [2.1, 1.35, 1, 0.8],
   SIZE = [1.3, 1.12, 1, 1];
 // metres from the eye where puffs begin to show and where they are fully there
-const NEAR = { cockpit: [1.5, 4.5], bonnet: [1.5, 5], nose: [1.5, 5], tcam: [1.5, 5], chase: [1, 5], far: [2, 8], tv: [0.8, 4] };
+const NEAR = { cockpit: [1.5, 4.5], bonnet: [1.5, 5], nose: [1.5, 5], tcam: [1.5, 5], chase: [0.8, 4.2], far: [2, 8], tv: [0.8, 4] };
 const r = Math.random,
   rs = () => r() * 2 - 1;
 
@@ -237,11 +237,12 @@ export class Particles {
     // one running trail per wheel and purpose, so that puffs are laid by distance, not by frame
     this.tr = Array.from({ length: 24 }, () => ({ on: false, x: 0, y: 0, z: 0, acc: 0, s: 0 }));
     this.q = new Float32Array(16 * 5); // x y z, seconds since it left the tyre, distance along the trail
+    this.guns = []; // wheel guns at work, see emitCue
     this.gap = GAP[level];
     this.big = SIZE[level];
   }
   get any() {
-    return this.puffs.alive > 0;
+    return this.puffs.geo.instanceCount > 0;
   }
   puff(K, x, y, z, vx, vy, vz, gy, amount, size, pre, nx, ny, nz) {
     this.puffs.puff(K, x, y, z, vx, vy, vz, gy, amount, (size || 1) * this.big, pre, nx, ny, nz);
@@ -292,18 +293,18 @@ export class Particles {
   update(dt, wx, wz, cam, view) {
     cam.updateMatrixWorld();
     const n = NEAR[view] || NEAR.tv;
-    this.puffs.mat.uniforms.uNear.value.set(n[0], n[1]);
-    this.puffs.update(dt, wx, wz, cam);
+    this.puffs.mat.uniforms.uNear.value.set(n[0], n[1], view && view !== 'tv' ? 0.6 : 0);
+    this.puffs.update(dt, wx, wz, cam, n[0]);
     this.streaks.update(dt);
     this.bits.update(dt);
     this.spray *= Math.exp(-dt * 3);
   }
   // until sky.js fills these in itself
   light(sky) {
-    if (sky.setsLight || !sky.dir) return;
+    if (sky.share || !sky.dir) return;
     U.uSunDir.value.copy(sky.dir);
     U.uSunCol.value.copy(sky.sun.color).multiplyScalar(sky.sun.intensity);
-    U.uSkyCol.value.copy(sky.hemi.color).multiplyScalar(sky.hemi.intensity + 1.9);
+    U.uSkyCol.value.copy(sky.hemi.color).multiplyScalar(sky.hemi.intensity + (U.uNight.value ? 0.4 : 1.9));
     U.uGndCol.value.copy(sky.hemi.groundColor).multiplyScalar(sky.hemi.intensity * 0.8 + 0.5);
     U.uFogCol.value.copy(sky.fog.color);
     U.uFogDen.value = sky.fog.density;
@@ -313,6 +314,7 @@ export class Particles {
     this.streaks.clear();
     this.bits.clear();
     for (const t of this.tr) t.on = false;
+    this.guns.length = 0;
     this.spray = 0;
   }
   dispose() {
@@ -493,11 +495,19 @@ export function emitEffects(G, dt, W, vel, c) {
         // water: the tread lifts it, the wake takes it up and leaves it hanging
         const k1 = wet * clamp((sp - 5) / 32, 0.08, 1.15),
           heavy = w.front ? 0.6 : 1,
-          n = fx.lay(t + 2, C, dt, (w.front ? 0.9 : 0.5) + sp * 0.006, 0),
+          n = fx.lay(t + 2, C, dt, (w.front ? 0.9 : 0.4) + sp * 0.005, 0),
           lift = 0.8 + sp * 0.065;
         wetAir = Math.max(wetAir, k1);
         for (let k = 0; k < n; k++) {
-          const l = lumps(fx.q[k * 5 + 4] * 1.4 + i * 9);
+          const l = lumps(fx.q[k * 5 + 4] * 1.4 + i * 9),
+            carry = 0.35 + 0.4 * r(); // some of it is dragged along close behind the car
+
+          // behind the car the two rear plumes are joined by what the floor and the diffuser throw up
+          if (!w.front && k & 1) {
+            const m = (i % 2 ? 1 : -1) * r() * G.spec.trackR * 0.5;
+            fx.q[k * 5] += w.lf[0] * m;
+            fx.q[k * 5 + 2] += w.lf[2] * m;
+          }
           trailPuff(
             fx,
             spray,
@@ -505,12 +515,12 @@ export function emitEffects(G, dt, W, vel, c) {
             w.lf,
             w.wid * 0.6,
             0.35,
-            vel[0] * 0.42,
+            vel[0] * carry,
             lift * (0.4 + r() * 0.9),
-            vel[2] * 0.42,
+            vel[2] * carry,
             1.4,
             gy,
-            heavy * (0.3 + k1) * (0.55 + l * 0.8),
+            heavy * (0.4 + k1 * 1.1) * (0.6 + l * 0.8),
             0.6 + k1 * 0.45,
           );
         }
@@ -691,6 +701,7 @@ export function emitEffects(G, dt, W, vel, c) {
     }
   } else fx.stop(20);
   scrape(G, dt, vel, sp, c.scr);
+  if (fx.guns.length) runGuns(G, dt);
 }
 
 // the floor on the road or the body along a wall: a steady stream of sparks, and dust off anything but steel.
@@ -823,14 +834,36 @@ export function emitPop(G, s = 0.6, pipe = r() < 0.5 ? 0 : 1, vel) {
     fx.puff(exhaust, p.x, p.y, p.z, v[0] * 0.8 - k[8] * 2, 0.2, v[2] * 0.8 - k[10] * 2, p.y - 0.5, 0.5 + s, 0.8 + s * 0.5, 0, 0, 0, 0);
 }
 
-// small things around the pit box: name from the crew's cues, x y z where it happens
-export function emitCue(G, name, x, y, z) {
-  if (name === 'gun') emitSparks(G, x, y, z, 3, 0.35, [0, 0, 0]);
-  else if (name === 'jackDrop')
-    for (let i = 0; i < 10; i++) {
-      const a = r() * 6.283,
-        c = Math.cos(a),
-        s = Math.sin(a);
-      G.fx.puff(runoff, x + c * 0.7, y + 0.05, z + s * 0.9, c * 1.6, 0.15, s * 1.6, y, 0.8, 0.7, 0, c, 0, s);
+// small things around the pit box: name from the crew's cues, x y z where it happens, d how many seconds it lasts
+export function emitCue(G, name, x, y, z, d = 0.3) {
+  const fx = G.fx,
+    gy = G.model.root.position.y - G.spec.h;
+  if (name === 'gun') fx.guns.push({ x, y, z, gy, t: Math.max(0.12, d) });
+  else if (name === 'nut') emitSparks(G, x, y, z, 5, 0.5, STILL, gy);
+  else if (name === 'jackDrop') {
+    // four tyres land: a flat ring of road dust from under each
+    fx.puffs.ex = fx.puffs.ez = 0;
+    for (const w of G.model.wheels) {
+      const p = w.getWorldPosition(G.v[3]);
+      if ((p.x - x) ** 2 + (p.z - z) ** 2 > 16) continue;
+      for (let i = 0; i < 7; i++) {
+        const a = r() * 6.283,
+          c = Math.cos(a),
+          s = Math.sin(a),
+          v = 0.8 + r() * 1.2;
+        fx.puff(runoff, p.x + c * 0.2, gy + 0.05, p.z + s * 0.2, c * v, 0.12, s * v, gy, 2.4, 0.6, 0, c, 0, s);
+      }
     }
+  }
+}
+const STILL = [0, 0, 0];
+// a wheel gun spits a few sparks for as long as it hammers
+function runGuns(G, dt) {
+  const L = G.fx.guns;
+  for (let i = L.length - 1; i >= 0; i--) {
+    const g = L[i];
+    g.t -= dt;
+    if (r() < dt * 22) emitSparks(G, g.x, g.y, g.z, 2, 0.35, STILL, g.gy);
+    if (g.t <= 0) L.splice(i, 1);
+  }
 }

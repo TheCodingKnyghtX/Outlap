@@ -17,7 +17,8 @@ export class Puffs {
     this.head = 0;
     this.alive = 0;
     this.load = 0;
-    this.thin = 1; // below 1 when the screen is filling up: emitters lay fewer, denser puffs
+    this.thin = 1; // below 1 when the screen is filling up: emitters lay fewer puffs, and each is denser and larger
+    this.warm = 3; // frames in which one invisible puff is drawn, so that the card has everything ready before the first slide
     const f = (k) => new Float32Array(max * k);
     this.P = f(4); // x y z radius
     this.V = f(4); // vx vy vz spin
@@ -58,7 +59,7 @@ export class Puffs {
         tA: { value: T.a },
         tB: { value: T.b },
         tN: { value: T.noise },
-        uNear: { value: new THREE.Vector2(1, 3) },
+        uNear: { value: new THREE.Vector3(1, 3, 0) }, // fade-in distances, and how much to clear above the car's roof
         uTime: U.uTime,
         uSunDir: shared('uSunDir', new THREE.Vector3(0, 1, 0)),
         uSunCol: shared('uSunCol', new THREE.Color(3, 3, 3)),
@@ -81,7 +82,7 @@ export class Puffs {
       },
       vertexShader: `
         attribute vec4 aP, aQ, aC, aV, aN;
-        uniform vec3 uSunDir, uTailP, uTailC, uHeadP, uHeadC, uAhead; uniform vec2 uNear; uniform float uTime, uFogDen;
+        uniform vec3 uSunDir, uTailP, uTailC, uHeadP, uHeadC, uAhead; uniform vec3 uNear; uniform float uTime, uFogDen;
         varying vec2 vT; varying vec3 vL, vU, vW, vC; varying vec4 vD; varying vec3 vS, vE;
         void main(){
           vec3 c = aP.xyz;
@@ -103,7 +104,7 @@ export class Puffs {
           vT = (vec2(mod(t, ${COLS}.), floor(t / ${COLS}.)) + (position.xy * .5 + .5) * .97 + .015) / vec2(${COLS}., ${ROWS}.);
           vC = aC.rgb;
           float z = -mv.z;
-          vD = vec4(aQ.z * smoothstep(uNear.x, uNear.y, z - aP.w * .35), aQ.w, z, aC.w);
+          vD = vec4(aQ.z * smoothstep(uNear.x, uNear.y, z - aP.w * .35) * (1. - uNear.z * smoothstep(1., 1.9, vW.y - aC.w)), aQ.w, z, aC.w);
           // where the puff sits in the trail: outside towards the sun is bright, the far side and the underside are not
           float side = dot(aN.xyz, uSunDir);
           vS = vec3(mix(.45, 1.1, smoothstep(-.9, .7, side)), mix(.62, 1.15, smoothstep(-.1, 1.3, vW.y - aC.w)), aV.w);
@@ -116,7 +117,7 @@ export class Puffs {
           vS.x *= .86 + .75 * pow(max(dot(e, uSunDir), 0.), 5.);
           // red glow round the tail, white beams ahead; both show most in smoke between the lamp and the eye
           vec3 t1 = vW - uTailP; float t2 = dot(t1, t1);
-          vE = uTailC * (.35 + .65 * smoothstep(-.6, .5, -dot(t1, uAhead) / sqrt(t2 + .1))) / (.5 + t2);
+          vE = uTailC * (.35 + .65 * smoothstep(-.6, .5, -dot(t1, uAhead) / sqrt(t2 + .1))) / (.3 + t2 * (1. + t2));
           vec3 h1 = vW - uHeadP; float h2 = dot(h1, h1), h3 = dot(h1, uAhead) / sqrt(h2 + .01);
           vE += uHeadC * smoothstep(.88, .985, h3) * (.4 + .9 * pow(max(-dot(e, uAhead), 0.), 4.)) / (4. + h2 * .12);
           gl_Position = projectionMatrix * mv;
@@ -181,8 +182,10 @@ export class Puffs {
     const i = this.head,
       p = i * 4,
       { P, V, L, S, C, M, N, E } = this,
-      j = 1 + (r() - 0.5) * K.jit;
+      j = 1 + (r() - 0.5) * K.jit,
+      t = Math.sqrt(this.thin);
     this.head = (i + 1) % this.max;
+    size /= Math.sqrt(t);
     const s0 = between(K.s0) * size,
       s1 = between(K.s1) * size;
     P[p] = x;
@@ -200,7 +203,7 @@ export class Puffs {
     S[p] = s0;
     S[p + 1] = s1;
     S[p + 2] = K.grow;
-    S[p + 3] = Math.min(1, K.a * amount);
+    S[p + 3] = Math.min(1, (K.a * amount) / t);
     C[p] = K.col[0] * j;
     C[p + 1] = K.col[1] * j;
     C[p + 2] = K.col[2] * j;
@@ -227,7 +230,8 @@ export class Puffs {
     }
   }
 
-  update(dt, wx, wz, cam) {
+  // near: metres from the eye where puffs begin to show, they are not even sorted closer than that
+  update(dt, wx, wz, cam, near) {
     const { max, P, V, L, S, C, M, N, E, D, key, cnt, ord } = this,
       w = this.wake,
       e = cam.matrixWorld.elements,
@@ -239,8 +243,7 @@ export class Puffs {
       fz = -e[10],
       th = Math.tan((cam.fov * Math.PI) / 360),
       wide = th * cam.aspect,
-      cover = Math.PI / (4 * th * th * cam.aspect),
-      hurry = this.thin < 0.7 ? 1 + (0.7 - this.thin) * 1.5 : 1;
+      hurry = this.thin < 0.7 ? 1 + (0.7 - this.thin) * 0.8 : 1;
     let m = 0,
       area = 0;
     cnt.fill(0);
@@ -254,9 +257,9 @@ export class Puffs {
         ay = 0,
         az = wz,
         k = 1 - 1 / (1 + L[p + 2] * dt);
-      const near = clamp((P[p + 1] - C[p + 3]) / 0.6, 0.15, 1);
-      ax *= near;
-      az *= near;
+      const high = clamp((P[p + 1] - C[p + 3]) / 0.6, 0.15, 1);
+      ax *= high;
+      az *= high;
       if (w.on && M[p + 3] > 0 && age < 1.6) {
         const dx = P[p] - w.x,
           dz = P[p + 2] - w.z,
@@ -294,13 +297,21 @@ export class Puffs {
       }
       M[p] += V[p + 3] * dt;
       const d = (x - cx) * fx + (y - cy) * fy + (z - cz) * fz;
-      if (d < Math.max(-s, -3.9) || d > 420) continue;
+      if (d - s * 0.35 < near || d > 420) continue;
       const q = 255 - (((255 * (d + 4)) / (d + 28)) | 0);
       key[i] = q;
       cnt[q + 1]++;
       ord[m++] = i;
-      // only what is really in the picture counts towards the limit
-      if (d > 0.5 && Math.abs((x - cx) * e[0] + (y - cy) * e[1] + (z - cz) * e[2]) < d * wide + s) area += Math.min(1, ((s * s) / (d * d)) * cover);
+      // how much of the picture it covers, counting only the part inside the frame
+      if (d > 0.3) {
+        const X = (x - cx) * e[0] + (y - cy) * e[1] + (z - cz) * e[2],
+          Y = (x - cx) * e[4] + (y - cy) * e[5] + (z - cz) * e[6],
+          a = d * wide,
+          b = d * th,
+          u = Math.min(a, X + s) - Math.max(-a, X - s),
+          v = Math.min(b, Y + s) - Math.max(-b, Y - s);
+        if (u > 0 && v > 0) area += (0.2 * u * v) / (a * b);
+      }
     }
     for (let i = 0; i < 256; i++) cnt[i + 1] += cnt[i];
     const O = this.ib.array;
@@ -336,8 +347,13 @@ export class Puffs {
     this.alive = m;
     this.load = area;
     const lim = LIMIT[this.level],
-      want = area > lim ? clamp(lim / area, 0.3, 1) : 1;
-    this.thin += (want - this.thin) * Math.min(1, dt * 5);
+      // area is what is left after thinning, so the aim is relative to where we are; slow, or it swings
+      want = clamp((this.thin * lim) / Math.max(area, 0.01), 0.3, 1);
+    this.thin += (want - this.thin) * Math.min(1, dt * (want < this.thin ? 3 : 1));
+    if (this.warm > 0) {
+      this.warm--;
+      if (!m) O.fill(0, 0, (m = 1) * F);
+    }
     this.geo.instanceCount = m;
     this.mesh.visible = m > 0;
     if (!m) shared('uSmokeOn').value = 0;
@@ -365,4 +381,5 @@ export class Puffs {
   }
 }
 // how many whole screens of puffs may lie on top of each other, by quality level
-const LIMIT = [5, 7, 10, 14];
+// (level 0 draws them at full size, the others at half, which is a quarter of the work)
+const LIMIT = [6, 11, 18, 26];

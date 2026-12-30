@@ -10,6 +10,7 @@ export class Streaks {
   constructor(scene, max) {
     this.max = max;
     this.head = 0;
+    this.warm = 3; // see puffs.js
     this.scene = scene;
     const f = (k) => new Float32Array(max * k);
     this.P = f(4); // x y z width
@@ -151,6 +152,10 @@ export class Streaks {
       O[o + 10] = C[p + 2] * g * g;
       O[o + 11] = kind === 0 ? Math.min(1, u * 2.5) : Math.min(1, u * 4);
     }
+    if (this.warm > 0) {
+      this.warm--;
+      if (!m) O.fill(0, 0, (m = 1) * FS);
+    }
     this.geo.instanceCount = m;
     this.mesh.visible = m > 0;
     if (m) {
@@ -175,6 +180,7 @@ export class Bits {
   constructor(scene, max) {
     this.max = max;
     this.head = 0;
+    this.warm = 3; // see puffs.js
     this.scene = scene;
     const f = (k) => new Float32Array(max * k);
     this.P = f(4); // x y z size
@@ -275,6 +281,10 @@ export class Bits {
       K[m * 3 + 1] = col[i * 3 + 1];
       K[m * 3 + 2] = col[i * 3 + 2];
       m++;
+    }
+    if (this.warm > 0) {
+      this.warm--;
+      if (!m) M.fill(0, 0, (m = 1) * 16);
     }
     const q = this.mesh;
     q.count = m;
