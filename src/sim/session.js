@@ -205,7 +205,7 @@ export class Session {
     this.car.boxed = true;
     P.from = this.car.fuel;
     P.done = {};
-    this.events.push({ type: 'service', times: T, penalty: P.penalty });
+    this.events.push({ type: 'service', times: T, total: P.total, penalty: P.penalty, order: { ...P.order } });
   }
   service(dt) {
     const P = this.pit,
@@ -225,7 +225,7 @@ export class Session {
         w.off = false;
       }
       c.newTyres(COMPOUNDS[o.compound]);
-      this.events.push({ type: 'newTyres' });
+      this.events.push({ type: 'newTyres', compound: o.compound });
     }
     if (P.t >= P.total) {
       if (T.fuel > 0) c.fuel = P.from + T.litres;
