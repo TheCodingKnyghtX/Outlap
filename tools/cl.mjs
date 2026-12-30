@@ -11,6 +11,13 @@ console.log(o.car, 'built in', (performance.now() - t).toFixed(0), 'ms');
 m.wheels.forEach((w, k) => w.position.set(((k % 2 ? -1 : 1) * (k < 2 ? sp.trackF : sp.trackR)) / 2, k < 2 ? sp.wheel.rF : sp.wheel.rR, k < 2 ? sp.a : -sp.b));
 if (o.steer) m.wheels.slice(0, 2).forEach((w) => (w.rotation.y = +o.steer));
 if (o.nowheels) m.wheels.forEach((w) => (w.visible = false));
+if (o.dent) {
+  // dent=speed,angle: into a concrete wall in the physics, as in studio.dent
+  const { Car } = await import('../src/sim/car.js'), { buildTrack, WALL } = await import('../src/sim/track.js'), { TRACKS } = await import('../src/sim/trackdata.js'), { deformCar } = await import('../src/render/carmesh.js');
+  const [sv, an] = o.dent.split(',').map(Number), tr = buildTrack(TRACKS.kestrel), c = new Car(sp, tr, null, {});
+  tr.wtL.fill(WALL.CONCRETE); c.place(100, 5, sv, an); for (let i = 0; i < 1500; i++) c.step(0.001); deformCar(c, m);
+  for (const e of c.events) if (e.type === 'detach') e.part === 'wheel' ? m.showWheel(e.wheel, false) : (m.parts[e.part].visible = false);
+}
 m.root.updateMatrixWorld(true);
 const L = [], vis = (k) => { for (; k; k = k.parent) if (!k.visible) return false; return true; };
 m.root.traverse((k) => {

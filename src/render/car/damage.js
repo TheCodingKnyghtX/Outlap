@@ -78,8 +78,8 @@ const node1 = (H, i, j, k) => {
   return n * 3;
 };
 // crumple: two fixed ripples through the car, so neighbours crease together
-const ripple = (x, y, z) => Math.sin(x * 23.1 + z * 17.3) * Math.sin(y * 29.7 + z * 11.9),
-  ripple2 = (x, y, z) => Math.sin(x * 41.7 - y * 37.1 + z * 9.1);
+const ripple = (x, y, z) => Math.sin(x * 17.1 + z * 14.3 + y * 5.3) * Math.sin(y * 21.7 + z * 10.9 - x * 6.1),
+  ripple2 = (x, y, z) => Math.sin(x * 26.7 - y * 24.1 + z * 9.1);
 // how far the point x, y, z is pushed; D[3] is the length of the move
 function push(H, x, y, z, n1, n2) {
   const u = lim((x - X0) / CELL, NX - 1.001),
@@ -112,9 +112,10 @@ function push(H, x, y, z, n1, n2) {
     dz = at(2),
     amt = Math.sqrt(dx * dx + dy * dy + dz * dz);
   if (amt < 0.0004) return false;
-  D[0] = dx + n1 * amt * 0.22;
-  D[1] = dy + n2 * amt * 0.24;
-  D[2] = dz + n1 * amt * 0.16;
+  const f = Math.min(amt, 0.3); // folds stop growing in the worst crashes, so metal creases instead of shattering
+  D[0] = dx + n1 * f * 0.18;
+  D[1] = dy + n2 * f * 0.19;
+  D[2] = dz + n1 * f * 0.15;
   D[3] = amt;
   return true;
 }

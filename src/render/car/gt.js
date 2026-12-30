@@ -196,7 +196,7 @@ function diffuser({ add, M, trim, half, lip, z0, z1 }) {
       // a thin bright edge on the fences
       if (x > half - 0.01) {
         const r = rings[6][0];
-        add(sweep([[X0(r) , r[1] + 0.004, r[2] - 0.004], [X0(rings[6][2]), rings[6][2][1], rings[6][2][2] - 0.004]], 0.012, 0.006, [1, 0, 0], { bevel: 0 }), M.acc, { cast: false }); // prettier-ignore
+        add(sweep([[X0(r) , r[1] + 0.004, r[2] - 0.004], [X0(rings[6][2]), rings[6][2][1], rings[6][2][2] - 0.004]], 0.012, 0.006, [1, 0, 0], { bevel: 0 }), M.acc, { cast: false, anchor: null }); // prettier-ignore
       }
     }
   function X0(p) {
@@ -514,11 +514,12 @@ export function gtFlank({ add, M, B, open, low }) {
       trim(turned([[r - 0.004, 0.05], [r - 0.008, 0.034]], o, d, 20), 'chrome', { frail: true }); // prettier-ignore
       add(turned([[r - 0.008, 0.034], [r * 0.6, 0.04], [r * 0.3, 0.043], [0.0005, 0.044]], o, d, 20, 60), M.head, { cast: false, frail: true }); // prettier-ignore
     }
+    const anchor = B.spot(2.15, { x: 0.75 }).p.map((v, i) => (i ? v : s * v));
     // running lights: three blades that follow the outer edge, stepped like the tail lamps
     for (let k = 0; k < 3; k++) {
       const pts = rim.slice(1 + k, 12 - k).map(([z, a]) => [z - 0.006 * k, a - 0.0165 - 0.0165 * k]);
-      add(side(loft(strip(pts, 0.0075, 0.007, 0.006), { deg: 50 }), s), M.drl, { cast: false, frail: true });
-      trim(side(loft(strip(pts, 0.0095, 0.012, 0.04), { deg: 50 }), s), 'satin', { frail: true });
+      add(side(loft(strip(pts, 0.0075, 0.007, 0.006), { deg: 50 }), s), M.drl, { cast: false, frail: true, anchor });
+      trim(side(loft(strip(pts, 0.0095, 0.012, 0.04), { deg: 50 }), s), 'satin', { frail: true, anchor });
     }
   });
   // ---- bonnet: hot air outlets, fender louvres, pins ----
