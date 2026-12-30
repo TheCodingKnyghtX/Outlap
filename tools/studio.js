@@ -143,7 +143,7 @@ S.stunt = (o, t = 2) => {
     emitEffects(G, dt, W, vel, c);
     if (o.hit && i === n - Math.round((o.ago ?? 0.4) / dt)) emitImpact(G, { g: o.hit, wall: o.wall ?? 2, x: x + Math.cos(yaw) + 1.5 * Math.sin(yaw), y: y + 0.4, z: z - Math.sin(yaw) + 1.5 * Math.cos(yaw), nx: -Math.cos(yaw), nz: Math.sin(yaw) }, vel);
     if (o.pop && i > n - 3) emitPop(G, o.pop, i % 2, vel);
-    S.fx.update(dt, o.wind || 0.8, 0.4, S.cam);
+    S.fx.update(dt, o.wind || 0.8, 0.4, S.cam, o.view);
   }
   return `${S.fx.puffs.alive} puffs, ${S.fx.puffs.load.toFixed(1)} screens, thin ${S.fx.puffs.thin.toFixed(2)}, ${S.fx.streaks.geo.instanceCount} streaks, ${S.fx.bits.mesh.count} bits`;
 };

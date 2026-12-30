@@ -540,7 +540,7 @@ export class Game {
     this.view(dt, input, c.pos, q, c.vel, c.loc, c);
     this.after(dt, this.v[4].set(...c.vel), m.root.position);
     this.debris.update(dt);
-    this.fx.update(dt, this.weather.windX * 0.5, this.weather.windZ * 0.5, this.cam, CAMS[this.camI][0] === 'cockpit');
+    this.fx.update(dt, this.weather.windX * 0.5, this.weather.windZ * 0.5, this.cam, CAMS[this.camI][0]);
     const cam = CAMS[this.camI][0];
     const pt = S.pit;
     this.sound.update(c, {
@@ -1037,7 +1037,7 @@ export class Game {
     this.view(dt, { look: 0, mode: 'pad' }, pos, q, vel, this.rl, null);
     this.after(dt, this.v[4].set(...vel), m.root.position);
     this.debris.update(dt);
-    this.fx.update(dt, this.weather.windX * 0.5, this.weather.windZ * 0.5, this.cam, CAMS[this.camI][0] === 'cockpit');
+    this.fx.update(dt, this.weather.windX * 0.5, this.weather.windZ * 0.5, this.cam, CAMS[this.camI][0]);
     if (this.ghostM) this.ghostM.root.visible = false;
   }
 }

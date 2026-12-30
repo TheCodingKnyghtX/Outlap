@@ -6,7 +6,8 @@ import { Streaks, Bits } from './fx/sharp.js';
 
 // How each kind of puff looks and moves. Colours are linear, before light. Sizes are radii in metres.
 //   row: atlas row, 0 billowing, 1 torn, 2 grainy; mix: share taken from row 2 instead. a: opacity when fresh. ero: break-up at birth and at the end.
-//   soft: edge softness. lift: up or down, m/s2. wake: how much the air behind the car carries it. turb: slow roll, m. long: how far speed draws it out along the road.
+//   quick: shorter life at speed, so a dense trail thins out after some 15 m whatever the speed.
+//   soft: edge softness. thick: how much opacity is left however wide it spreads. lift: up or down, m/s2. wake: how much the air behind the car carries it. turb: slow roll, m. long: how far speed draws it out along the road.
 const base = {
   long: 0,
   row: 0,
@@ -21,19 +22,22 @@ const base = {
   drag: 1.6,
   grow: 1.6,
   soft: 0.6,
+  thick: 0.25,
 };
 export const KINDS = {
   // tyre smoke: dense blue-white billows close to the tyre, then a wide thin veil that ties them together
   smoke: {
     ...base,
-    mix: 0.6,
-    col: [0.78, 0.8, 0.84],
-    s0: [0.26, 0.5],
-    s1: [0.8, 2.3],
-    life: [1, 2.8],
-    a: 0.85,
-    soft: 0.85,
-    ero: [0, 0.9],
+    mix: 0.35,
+    col: [0.93, 0.94, 0.96],
+    s0: [0.3, 0.52],
+    s1: [0.8, 2.1],
+    life: [0.9, 2.5],
+    a: 1,
+    thick: 0.4,
+    quick: 1,
+    soft: 0.5,
+    ero: [-0.35, 0.95],
     lift: 0.3,
     turb: 0.25,
     long: 1,
@@ -41,7 +45,7 @@ export const KINDS = {
   veil: {
     ...base,
     row: 1,
-    col: [0.8, 0.82, 0.85],
+    col: [0.93, 0.94, 0.96],
     s0: [0.35, 0.6],
     s1: [1.7, 3],
     life: [1.6, 3.2],
@@ -62,7 +66,8 @@ export const KINDS = {
     s1: [0.7, 1.6],
     life: [0.7, 1.8],
     a: 0.62,
-    ero: [0.15, 0.95],
+    soft: 0.85,
+    ero: [0.05, 0.95],
     drag: 2.2,
     lift: 0.1,
     long: 1,
@@ -113,59 +118,89 @@ export const KINDS = {
   // wet road: a dense plume off each tyre, and the mist the car leaves hanging
   spray: {
     ...base,
-    row: 0,
-    col: [0.92, 0.95, 0.98],
-    s0: [0.34, 0.6],
-    s1: [1.2, 2.6],
-    life: [0.7, 1.6],
-    a: 0.36,
-    ero: [0, 0.6],
+    row: 1,
+    mix: 0.35,
+    col: [0.95, 0.97, 1],
+    s0: [0.3, 0.55],
+    s1: [1, 2.4],
+    life: [0.8, 1.7],
+    a: 0.62,
+    thick: 0.35,
+    ero: [-0.1, 0.8],
     drag: 2.1,
-    lift: -0.35,
+    lift: -0.3,
     grow: 2.4,
     stretch: 0.03,
     wake: 1.3,
-    soft: 1.35,
-    mix: 0.5,
-    long: 1.2,
+    soft: 1.1,
+    long: 1.4,
   },
   mist: {
     ...base,
     row: 0,
-    col: [0.92, 0.95, 0.98],
-    s0: [0.5, 0.9],
-    s1: [2.2, 4],
-    life: [2.2, 4.2],
-    a: 0.22,
-    ero: [0, 0.55],
+    mix: 0.4,
+    col: [0.95, 0.97, 1],
+    s0: [0.6, 1],
+    s1: [2.4, 4.4],
+    life: [2.4, 4.6],
+    a: 0.34,
+    thick: 0.45,
+    ero: [0, 0.75],
     drag: 1.7,
-    lift: 0.04,
-    grow: 1.1,
-    soft: 1.15,
+    lift: 0.05,
+    grow: 1.2,
+    soft: 1.2,
     fade: 0.3,
     wake: 1.4,
     turb: 0.5,
-    mix: 0.4,
-    long: 1,
+    long: 1.2,
   },
   // hits: masonry dust, or rubber and grime from a tyre wall
   wall: {
     ...base,
     row: 2,
-    col: [0.56, 0.53, 0.48],
-    s0: [0.15, 0.4],
+    mix: 0.3,
+    col: [0.62, 0.58, 0.52],
+    s0: [0.2, 0.45],
     s1: [0.8, 2.2],
-    life: [0.9, 2.4],
-    a: 0.6,
-    ero: [0, 0.9],
-    drag: 2.4,
-    lift: 0.1,
-    grow: 2.6,
+    life: [0.9, 3],
+    a: 0.95,
+    thick: 0.45,
+    soft: 0.6,
+    ero: [-0.2, 0.9],
+    drag: 2.6,
+    lift: 0.12,
+    grow: 2.4,
     wake: 0.3,
   },
   // engine: steam from a hot one, oil smoke from a broken one
-  steam: { ...base, row: 1, col: [0.8, 0.82, 0.84], s0: [0.12, 0.25], s1: [0.9, 1.9], life: [0.9, 1.9], a: 0.34, ero: [0, 0.9], lift: 0.9 },
-  oil: { ...base, mix: 0.6, col: [0.055, 0.052, 0.05], s0: [0.16, 0.3], s1: [1, 2.4], life: [1.4, 3], a: 0.8, soft: 1, ero: [0, 0.85], lift: 0.8 },
+  steam: {
+    ...base,
+    mix: 0.5,
+    col: [0.93, 0.95, 0.97],
+    s0: [0.16, 0.3],
+    s1: [0.8, 1.7],
+    life: [0.8, 1.7],
+    a: 0.5,
+    ero: [0, 0.9],
+    soft: 1.1,
+    lift: 0.9,
+    long: 1,
+  },
+  oil: {
+    ...base,
+    mix: 0.5,
+    col: [0.06, 0.056, 0.053],
+    s0: [0.2, 0.36],
+    s1: [0.9, 2.2],
+    life: [1.2, 2.8],
+    a: 0.95,
+    thick: 0.4,
+    soft: 0.8,
+    ero: [-0.2, 0.9],
+    lift: 0.7,
+    long: 1,
+  },
   exhaust: {
     ...base,
     row: 1,
@@ -180,10 +215,14 @@ export const KINDS = {
     wake: 1.5,
   },
 };
-const { smoke, veil, grass, gravel, kerb, runoff, spray, mist, wall, steam, oil, exhaust } = KINDS;
+// the same off a stack of tyres: darker, rubber and grime
+KINDS.grime = { ...KINDS.wall, col: [0.3, 0.285, 0.27], a: 0.75 };
+const { smoke, veil, grass, gravel, kerb, runoff, spray, mist, wall, grime, steam, oil, exhaust } = KINDS;
 // by quality level: spacing of the puffs, and their size to make up for it
 const GAP = [2.1, 1.35, 1, 0.8],
   SIZE = [1.3, 1.12, 1, 1];
+// metres from the eye where puffs begin to show and where they are fully there
+const NEAR = { cockpit: [1.5, 4.5], bonnet: [1.5, 5], nose: [1.5, 5], tcam: [1.5, 5], chase: [1, 5], far: [2, 8], tv: [0.8, 4] };
 const r = Math.random,
   rs = () => r() * 2 - 1;
 
@@ -248,10 +287,12 @@ export class Particles {
   shade(r) {
     this.puffs.sun?.draw(r);
   }
-  // near: distance from the eye where puffs begin to show and where they are fully there
-  update(dt, wx, wz, cam, inside) {
+  // view: the camera's name. Close to the eye puffs thin out, further in the views he drives in, so his own smoke
+  // never hides the car or the road
+  update(dt, wx, wz, cam, view) {
     cam.updateMatrixWorld();
-    this.puffs.mat.uniforms.uNear.value.set(inside ? 1.5 : 0.8, inside ? 4.5 : 4);
+    const n = NEAR[view] || NEAR.tv;
+    this.puffs.mat.uniforms.uNear.value.set(n[0], n[1]);
     this.puffs.update(dt, wx, wz, cam);
     this.streaks.update(dt);
     this.bits.update(dt);
@@ -367,7 +408,7 @@ export function emitEffects(G, dt, W, vel, c) {
     blink = rainOn && (U.uTime.value * 4) % 1 < 0.5,
     u = fx.puffs.mat.uniforms,
     L = G.model.lamps,
-    red = (brake ? 1.5 : G.lights ? 0.5 : 0) + (blink ? 1.2 : 0);
+    red = (brake ? 1.1 : G.lights ? 0.4 : 0) + (blink ? 0.8 : 0);
   u.uAhead.value.set(e[8], e[9], e[10]);
   u.uTailP.value.set(0, L?.tail ? L.tail[0][1] : form ? 0.35 : 0.72, rear - 0.15).applyMatrix4(R.matrixWorld);
   // full sun drowns the lamps; under cloud and at night they carry
@@ -380,6 +421,7 @@ export function emitEffects(G, dt, W, vel, c) {
   const long = clamp((sp - 6) * 0.024, 0, 1.1) / Math.max(sp, 0.1);
   fx.puffs.ex = vel[0] * long;
   fx.puffs.ez = vel[2] * long;
+  fx.puffs.span = clamp(20 / (sp + 1), 0.6, 1);
 
   let wetAir = 0;
   for (let i = 0; i < 4; i++) {
@@ -451,7 +493,7 @@ export function emitEffects(G, dt, W, vel, c) {
         const k1 = wet * clamp((sp - 5) / 32, 0.08, 1.15),
           heavy = w.front ? 0.6 : 1,
           n = fx.lay(t + 2, C, dt, (w.front ? 0.9 : 0.5) + sp * 0.006, 0),
-          lift = 0.6 + sp * 0.05;
+          lift = 0.8 + sp * 0.065;
         wetAir = Math.max(wetAir, k1);
         for (let k = 0; k < n; k++) {
           const l = lumps(fx.q[k * 5 + 4] * 1.4 + i * 9);
@@ -561,7 +603,7 @@ export function emitEffects(G, dt, W, vel, c) {
           for (let k = 0; k < n; k++) {
             const l = lumps(fx.q[k * 5 + 4] * 1.2 + i * 5),
               a = Math.min(1.2, dig) * (0.45 + l) * (1 - damp);
-            if (g) trailPuff(fx, gravel, k, w.lf, w.wid * 0.8, 0.3, vx, 0.9 + dig * 0.9, vz, 1.5, gy, a, 0.6 + dig * 0.35 + l * 0.35);
+            if (g) trailPuff(fx, gravel, k, w.lf, w.wid * 0.8, 0.3, vx, 0.7 + dig * 0.7, vz, 1.4, gy, a, 0.6 + dig * 0.35 + l * 0.35);
             else trailPuff(fx, grass, k, w.lf, w.wid * 0.7, 0.12, vx, 0.4 + dig * 0.5, vz, 0.9, gy, a, 0.7 + l * 0.5);
           }
         }
@@ -649,43 +691,46 @@ export function emitEffects(G, dt, W, vel, c) {
   } else fx.stop(20);
 }
 
-// the car hits something: dust off the wall, crumbs of it and of the car. e: the impact event, vel: the car's velocity
+// the car hits something: dust off the wall, crumbs of it and of the car. e: the impact event, vel: the car's velocity.
+// e.g is the peak of the hit: 3 is a brush, 25 a proper crash, 80 the worst there is
 export function emitImpact(G, e, vel) {
   const fx = G.fx,
-    p = clamp((e.g - 1.5) / 14, 0, 1),
+    p = clamp(Math.sqrt(Math.max(0, e.g - 1.5) / 45), 0, 1.25),
     metal = e.wall === 0,
     rubber = e.wall === 1,
     gy = G.model.root.position.y - G.spec.h;
   fx.puffs.ex = fx.puffs.ez = 0;
-  if (!rubber) emitSparks(G, e.x, e.y, e.z, Math.min(40, 4 + e.g * (metal ? 2 : 1.2)), 1, vel);
+  if (!rubber) emitSparks(G, e.x, e.y, e.z, 3 + p * (metal ? 60 : 34), 0.7 + p * 0.6, vel);
   if (e.g < 2) return;
-  const n = Math.ceil((metal ? 5 : 9) + p * (metal ? 12 : 22) * (fx.level ? 1 : 0.4)),
+  const n = Math.ceil((metal ? 14 : rubber ? 22 : 34) * p * (fx.level ? 1 : 0.4)),
     tx = -e.nz,
     tz = e.nx,
     // speed left along the wall carries the dust with it
-    al = (vel[0] * tx + vel[2] * tz) * 0.35;
+    al = (vel[0] * tx + vel[2] * tz) * 0.45;
   for (let k = 0; k < n; k++) {
-    const a = rs(),
+    // a fast low burst along the wall first, a rolling cloud over it that stays
+    const jet = k % 3 === 0,
+      a = rs(),
       up = r(),
-      out = 0.6 + r() * (2 + p * 4.5);
+      out = (0.5 + r() * (1.5 + p * 4)) * (jet ? 1.6 : 1);
     fx.puff(
-      rubber ? steam : wall,
-      e.x + tx * a * 0.5 + e.nx * 0.1,
-      Math.max(gy + 0.1, e.y + (up - 0.4) * 0.5),
-      e.z + tz * a * 0.5 + e.nz * 0.1,
-      e.nx * out + tx * (al * r() + a * (1.5 + p * 4)),
-      0.3 + up * (1 + p * 3),
-      e.nz * out + tz * (al * r() + a * (1.5 + p * 4)),
+      rubber ? grime : wall,
+      e.x + tx * a * (0.4 + p * 0.5) + e.nx * 0.15,
+      Math.max(gy + 0.1, e.y + (up - 0.5) * 0.6),
+      e.z + tz * a * (0.4 + p * 0.5) + e.nz * 0.15,
+      e.nx * out + tx * (al * r() + a * (1.2 + p * (jet ? 7 : 3))),
+      jet ? 0.3 + up : 0.4 + up * (0.8 + p * 3.2),
+      e.nz * out + tz * (al * r() + a * (1.2 + p * (jet ? 7 : 3))),
       gy,
-      (metal ? 0.45 : 0.75) * (0.5 + 0.6 * r()) * (0.5 + p),
-      0.6 + p * 0.7,
+      (metal ? 0.5 : rubber ? 0.6 : 1) * (0.6 + 0.4 * r()) * (0.45 + 0.6 * p),
+      0.55 + p * 0.75,
       0,
       e.nx * 0.5 + tx * a * 0.6,
-      up - 0.4,
+      up - 0.35,
       e.nz * 0.5 + tz * a * 0.6,
     );
   }
-  const m = Math.ceil((4 + p * 26) * (fx.level ? 1 : 0.4));
+  const m = Math.ceil((2 + p * 44) * (fx.level ? 1 : 0.4));
   for (let k = 0; k < m; k++) {
     const glass = r() < 0.4,
       c = glass ? 0.6 : rubber ? 0.03 : 0.35 * (0.6 + r() * 0.6);
@@ -693,9 +738,9 @@ export function emitImpact(G, e, vel) {
       e.x,
       e.y + r() * 0.3,
       e.z,
-      vel[0] * 0.4 * r() + e.nx * r() * 5 + rs() * 3.5,
+      vel[0] * 0.4 * r() + e.nx * r() * (2 + p * 5) + rs() * (1.5 + p * 4),
       1 + r() * 4,
-      vel[2] * 0.4 * r() + e.nz * r() * 5 + rs() * 3.5,
+      vel[2] * 0.4 * r() + e.nz * r() * (2 + p * 5) + rs() * (1.5 + p * 4),
       glass ? 0.007 + r() * 0.012 : 0.01 + r() * r() * 0.04,
       2 + r() * 3,
       c,

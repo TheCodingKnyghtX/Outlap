@@ -27,8 +27,9 @@ export class Puffs {
     this.M = f(4); // rotation, atlas tile, softness, how much the car's wake moves it
     this.N = f(4); // direction from the middle of the trail, turbulence
     this.E = f(4); // break-up at birth and at the end, stretch, fade-in time
-    this.D = f(2); // drawn longer along the road, by the speed it was laid at
+    this.D = f(4); // drawn longer along the road by the speed it was laid at (x, z); opacity left when spread wide
     this.ex = this.ez = 0;
+    this.span = 1; // life of the kinds marked quick
     this.key = new Uint8Array(max);
     this.cnt = new Uint32Array(257);
     this.ord = new Uint16Array(max);
@@ -105,7 +106,7 @@ export class Puffs {
           vD = vec4(aQ.z * smoothstep(uNear.x, uNear.y, z - aP.w * .35), aQ.w, z, aC.w);
           // where the puff sits in the trail: outside towards the sun is bright, the far side and the underside are not
           float side = dot(aN.xyz, uSunDir);
-          vS = vec3(mix(.45, 1.1, smoothstep(-.9, .7, side)), mix(.6, 1.08, smoothstep(-.1, 1.5, vW.y - aC.w)), aV.w);
+          vS = vec3(mix(.45, 1.1, smoothstep(-.9, .7, side)), mix(.62, 1.15, smoothstep(-.1, 1.3, vW.y - aC.w)), aV.w);
           vS.x *= mix(.72, 1.06, smoothstep(-.1, 1.4, vW.y - aC.w));
           #ifdef SELF
             vS.x = mix(vS.x, 1., .7); // the map from the sun knows better
@@ -132,7 +133,7 @@ export class Puffs {
           float through(vec3 w){
             vec3 q = (uSmokeMat * vec4(w, 1.)).xyz; vec4 m = texture2D(uSmokeMap, q.xy); float t = clamp(q.z, 0., 1.) * 4.;
             float od = t < 1. ? m.g * t : t < 2. ? mix(m.g, m.b, t - 1.) : t < 3. ? mix(m.b, m.a, t - 2.) : mix(m.a, m.r, t - 3.);
-            return .3 + .82 * exp(-3.2 * od);
+            return .3 + 1.2 * exp(-2.6 * od);
           }
         #endif
         // lit from direction l; part of the light is even, or every puff would stand out as its own ball
@@ -144,11 +145,11 @@ export class Puffs {
             // read in world space, so the torn edges run on from one puff into the next
             float n = texture(tN, vW * .21 + vec3(0., -uTime * .06, 0.)).r;
             n = n * .5 + texture(tN, vW * .63 + n * .3 + vec3(uTime * .04, 0., 0.)).r * .3 + texture(tN, vW * 1.9 + n * .5).r * .2;
-            float w = .42 + .5 * vD.y;
+            float w = max(.1, .42 + .5 * vD.y); // below 0 it is still whole and dense
             d = d * (1. + w) - (1. - n) * w;
           #endif
           d = max(d, 0.); d *= .45 + .55 * d; // a long thin rim instead of an outline
-          float al = smoothstep(vD.y * .3, vD.y * .3 + vS.z, d) * vD.x;
+          float cut = max(vD.y, 0.) * .3, al = smoothstep(cut, cut + vS.z, d) * vD.x;
           al *= smoothstep(-.02, .3, vW.y - vD.w);
           if (al < .004) discard;
           vec4 b = texture2D(tB, vT);
@@ -193,7 +194,7 @@ export class Puffs {
     V[p + 2] = vz;
     V[p + 3] = (r() - 0.5) * K.spin;
     L[p] = pre;
-    L[p + 1] = between(K.life);
+    L[p + 1] = between(K.life) * (K.quick ? this.span : 1);
     L[p + 2] = K.drag;
     L[p + 3] = K.lift;
     S[p] = s0;
@@ -204,8 +205,9 @@ export class Puffs {
     C[p + 1] = K.col[1] * j;
     C[p + 2] = K.col[2] * j;
     C[p + 3] = gy;
-    this.D[i * 2] = this.ex * K.long;
-    this.D[i * 2 + 1] = this.ez * K.long;
+    this.D[p] = this.ex * K.long;
+    this.D[p + 1] = this.ez * K.long;
+    this.D[p + 2] = K.thick;
     M[p] = r() * 6.283;
     M[p + 1] = (1 + (r() < K.mix ? 2 : K.row) * COLS + ((r() * COLS) | 0)) * (r() < 0.5 ? -1 : 1);
     M[p + 2] = K.soft;
@@ -315,16 +317,16 @@ export class Puffs {
       O[o + 4] = M[p];
       O[o + 5] = M[p + 1];
       // the same smoke spread over a bigger puff is thinner
-      O[o + 6] = S[p + 3] * Math.min(1, L[p] / E[p + 3]) * Math.min(1, 0.25 + 0.75 * ((S[p] + 0.35) / (s + 0.35))) * (1 - u * u);
+      O[o + 6] = S[p + 3] * Math.min(1, L[p] / E[p + 3]) * (D[p + 2] + (1 - D[p + 2]) * Math.min(1, (S[p] + 0.35) / (s + 0.35))) * (1 - u * Math.sqrt(u));
       O[o + 7] = E[p] + (E[p + 1] - E[p]) * u;
       O[o + 8] = C[p];
       O[o + 9] = C[p + 1];
       O[o + 10] = C[p + 2];
       O[o + 11] = C[p + 3];
       const t = E[p + 2];
-      O[o + 12] = V[p] * t + D[i * 2] * s;
+      O[o + 12] = V[p] * t + D[p] * s;
       O[o + 13] = V[p + 1] * t;
-      O[o + 14] = V[p + 2] * t + D[i * 2 + 1] * s;
+      O[o + 14] = V[p + 2] * t + D[p + 1] * s;
       O[o + 15] = M[p + 2] + 0.35 * u;
       O[o + 16] = N[p];
       O[o + 17] = N[p + 1];
