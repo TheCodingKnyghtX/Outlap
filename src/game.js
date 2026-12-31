@@ -103,6 +103,7 @@ export class Game {
     }
     if (carK !== this.carK) {
       this.carK = carK;
+      this.world.dress?.(LIVERIES.find((l) => l.id === sel.livery) || LIVERIES[0], sel.number); // the board over your garage
       if (this.model) {
         this.scene.remove(this.model.root, this.model.blob);
         this.model.dispose();
