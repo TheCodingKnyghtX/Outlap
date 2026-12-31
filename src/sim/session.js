@@ -218,6 +218,17 @@ export class Session {
     const t = P.t - P.penalty;
     const par = this.spec.id === 'formula',
       fStart = par ? 0.3 : T.tyres + 0.6;
+    // engine off while the hose is on, and back on in time to leave; the formula car has no starter of its own and keeps running
+    if (!par && T.fuel > 1.6) {
+      if (!P.done.off && t > fStart - 0.2) {
+        P.done.off = true;
+        c.engineOn = false;
+      }
+      if (P.done.off && !P.done.crank && P.t > P.total - 1.1) {
+        P.done.crank = true;
+        c.crank(0.8);
+      }
+    }
     if (T.fuel > 0 && t > fStart)
       c.fuel = Math.min(P.from + T.litres, P.from + T.litres * Math.min(1, (t - fStart) / Math.max(0.5, T.fuel - 1.2)));
     if (t > T.tyres * 0.75 && T.tyres > 0 && !P.done.tyres) {

@@ -224,7 +224,7 @@ export class Game {
     this.setGhost();
     this.setLine();
     this.sound.init();
-    this.sound.loadEngine(this.spec);
+    this.sound.loadEngine(this.spec, this.q.level);
     this.ses.events.length = 0;
   }
   // the settings that act at once when they are changed in the pause menu
@@ -524,6 +524,7 @@ export class Game {
     if (this.ribbon) this.ribbon.mesh.visible = this.cfg.line;
     this.crew.g.visible = true;
     this.crew.update(dt, S.pit, c, m);
+    for (const q of this.crew.cues || []) this.sound.pit?.(q.name, q.i, q.d, q);
     this.view(dt, input, pos, q, c.vel, c.loc, c);
     this.after(dt, this.v[4].set(...c.vel), m.root.position);
     this.debris.update(dt);
@@ -532,7 +533,9 @@ export class Game {
     const pt = S.pit;
     this.sound.update(c, {
       active: true,
-      inside: cam === 'cockpit',
+      view: cam,
+      track: this.track,
+      eye: this.cam.position,
       w: this.weather,
       gun: this.pitGun(pt),
       rate: 1,
@@ -590,6 +593,13 @@ export class Game {
         break;
       case 'grind':
         this.sound.grind?.(e);
+        break;
+      case 'refuse':
+        this.sound.refuse?.();
+        break;
+      case 'crank':
+      case 'stall':
+        this.sound[e.type]?.(e);
         break;
       case 'impact': {
         this.sound.impact(e.g);
@@ -1000,11 +1010,14 @@ export class Game {
     drawDash(this, c.gear, c.fwdSpeed, c.rpm, P.timer);
     this.crew.g.visible = true;
     this.crew.update(ds, P.pit, c, m);
+    for (const q of this.crew.cues || []) this.sound.pit?.(q.name, q.i, q.d, q);
     this.sound.update(c, {
       active: true,
       replay: true,
       rate: P.speed,
-      inside: CAMS[this.camI][0] === 'cockpit',
+      view: CAMS[this.camI][0],
+      track: this.track,
+      eye: this.cam.position,
       w: this.weather,
       gun: this.pitGun(P.pit),
     });

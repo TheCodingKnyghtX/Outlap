@@ -127,7 +127,7 @@ export const gearbox = {
     this.lever.from = from;
     this.lever.to = g;
     this.lever.p = 0;
-    this.events.push({ type: 'shift', up, from, to: g, dur: t, kind: b.kind });
+    this.events.push({ type: 'shift', up, from, to: g, dur: t, kind: b.kind, held: !!held });
   },
   // called every step before the engine: returns the throttle the engine may use
   stepShift(dt, thr, wheelOm) {
