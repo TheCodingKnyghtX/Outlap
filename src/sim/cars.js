@@ -209,7 +209,7 @@ export const CARS = {
   },
   club: {
     id: 'club',
-    name: 'Tarn 32 Clubsport',
+    name: 'Tarn 32 Club',
     kind: 'Road-going coupé',
     blurb: '3.2-litre straight six and an H-pattern six-speed. Slides happily.',
     mass: 1215,

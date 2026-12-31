@@ -35,7 +35,8 @@ function gaussPeriodic(arr, sigma) {
   }
   for (let i = 0; i < n; i++) {
     let a = 0;
-    for (let j = -r; j <= r; j++) a += arr[mod(i + j, n)] * w[j + r];
+    if (i >= r && i + r < n) for (let j = -r; j <= r; j++) a += arr[i + j] * w[j + r];
+    else for (let j = -r; j <= r; j++) a += arr[mod(i + j, n)] * w[j + r];
     out[i] = a / sum;
   }
   return out;
@@ -54,6 +55,14 @@ function lowerEnvelope(arr, slope) {
       if (arr[b] > arr[a] + slope) arr[b] = arr[a] + slope;
     }
   }
+}
+
+// One shared copy of each circuit for the menu, the game and the scenery: treat it as read-only.
+const built = new Map();
+export function circuit(def) {
+  let t = built.get(def);
+  if (!t) built.set(def, (t = buildTrack(def)));
+  return t;
 }
 
 export function buildTrack(def) {
@@ -338,8 +347,8 @@ export function buildTrack(def) {
     const st = 3;
     for (let i = 0; i < N; i += st)
       for (let j = 0; j < N; j += st) {
-        const da = Math.min(mod(i - j, N), mod(j - i, N)) * ds;
-        if (da < 130) continue;
+        const ij = i > j ? i - j : j - i;
+        if (Math.min(ij, N - ij) * ds < 130) continue;
         const dx = t.x[j] - t.x[i],
           dz = t.z[j] - t.z[i];
         if (dx * dx + dz * dz > 120 * 120) continue;
@@ -594,10 +603,11 @@ function solveLine(t) {
     for (let it = 0; it < iters; it++)
       for (let q = 0; q < n; q++) {
         const i = it & 1 ? n - 1 - q : q;
-        const a = (i + n - 1) % n,
-          b = (i + 1) % n,
-          a2 = (i + n - 2) % n,
-          b2 = (i + 2) % n;
+        // the hottest lines of loading: a compare is much cheaper than a modulo
+        const a = i ? i - 1 : n - 1,
+          b = i + 1 < n ? i + 1 : 0,
+          a2 = i > 1 ? i - 2 : i + n - 2,
+          b2 = i + 2 < n ? i + 2 : i + 2 - n;
         const mx = (4 * (px[a] + px[b]) - px[a2] - px[b2]) / 6,
           mz = (4 * (pz[a] + pz[b]) - pz[a2] - pz[b2]) / 6;
         // a touch of shortest-path keeps it from wandering on straights

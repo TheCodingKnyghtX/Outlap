@@ -1,129 +1,51 @@
-// Paint schemes: what is drawn on the paint sheet laid out in sheet.js.
+// The paint a car can wear: names, colours, stories, and the calls that put it on a sheet or on a card.
+// base, a, b dress the crew too; suit, glove, trim, rim and cal override colours elsewhere; sill colours the plain lower
+// parts of the coupe; finish is the paint's surface.
+import { DRAW } from './designs.js';
+import { Painter } from './painter.js';
+import { lapData } from './lapdata.js';
+export { drawCard as cardPicture } from './card.js';
 
 export const LIVERIES = [
-  { id: 'petrol', name: 'Petrol and yellow', base: '#123c4e', a: '#f2c11d', b: '#eef0ea', num: '#eef0ea' },
-  { id: 'chalk', name: 'Chalk and red', base: '#e9e7de', a: '#c12a1d', b: '#1d2a33', num: '#1d2a33' },
-  { id: 'papaya', name: 'Tangerine and slate', base: '#e8651a', a: '#22303a', b: '#f1efe6', num: '#f1efe6' },
-  { id: 'racing', name: 'Dark green and cream', base: '#143d2b', a: '#e9dfc0', b: '#b98a2e', num: '#e9dfc0' },
-  { id: 'violet', name: 'Plum and mint', base: '#3a1f4d', a: '#8fd9c0', b: '#f0eff3', num: '#f0eff3' },
-];
-// draw one car's paint. g is in sheet pixels, map comes from paintMap(id); shut lines are added afterwards
+  { id: 'petrol', name: 'Petrol and yellow', base: '#123c4e', a: '#f2c11d', b: '#eef0ea', num: '#eef0ea', draw: 'sash', about: 'The house colours.' },
+  { id: 'chalk', name: 'Chalk and red', base: '#e9e7de', a: '#c12a1d', b: '#1d2a33', num: '#1d2a33', draw: 'sash', about: 'Bright and tidy, easy to spot.', glove: '#1d2a33', open: { a: '#1d2a33' } },
+  { id: 'papaya', name: 'Tangerine and slate', base: '#e8651a', a: '#22303a', b: '#f1efe6', num: '#f1efe6', draw: 'sash', about: 'Warm paint for grey days.', open: { base: '#22303a', a: '#e8651a', num: '#f1efe6' } },
+  { id: 'racing', name: 'Dark green and cream', base: '#143d2b', a: '#e9dfc0', b: '#b98a2e', num: '#e9dfc0', draw: 'sash', about: 'Quiet colours, with a brass line.' },
+  { id: 'violet', name: 'Plum and mint', base: '#3a1f4d', a: '#8fd9c0', b: '#f0eff3', num: '#f0eff3', draw: 'sash', about: 'Looks its best at dusk.' },
+  { id: 'waterline', sill: '#8d3b2b', name: 'Waterline', base: '#cfd4c8', a: '#8d3b2b', b: '#16262c', num: '#16262c', about: 'Painted like a hull, with one dead level line all the way round.', glove: '#16262c' },
+  { id: 'signals', name: 'Signals', base: '#26323a', a: '#dcae1c', b: '#1d5fa8', num: '#26323a', about: 'A flag on every panel. Nobody knows what they spell.' },
+  { id: 'figure', name: 'Big Figure', base: '#3a777e', a: '#d9d2bd', b: '#16292d', num: '#d9d2bd', about: 'Your race number, as large as the car allows.' },
+  { id: 'lap', sill: '#5b2a4a', name: 'Your Lap', base: '#1b2329', a: '#ea6644', b: '#5b2a4a', num: '#d9d6ca', about: 'The speed graph of your own best lap. It is redrawn when you go faster.', stamp: (car) => lapData(car).stamp },
+  { id: 'workshop', name: 'Workshop', base: '#878d8e', a: '#c49a45', b: '#23292c', num: '#dcdad0', about: 'Primer, tape and pencil. It will be painted next week.', finish: { rough: 0.72, metal: 0, coat: 0 }, stamp: (car) => 's' + lapData(car).stop },
+  { id: 'contour', name: 'Contour', base: '#cdc6b2', a: '#4f6a4a', b: '#a8481f', num: '#2a3a2e', about: 'The hills of Kestrel Ridge, one line for every few metres.', glove: '#2a3a2e' },
+  { id: 'rope', name: 'Rope Walk', base: '#4a1c22', a: '#c9a66b', b: '#d8d0bd', num: '#d8d0bd', about: 'One long rope from the Marrow Bay ropewalk, tied off at the tail.' },
+  { id: 'drawing', name: 'Works Drawing', base: '#234a68', a: '#36617f', b: '#d3dcdd', num: '#d3dcdd', about: 'The car drawn on itself. Every figure is the true size.', finish: { rough: 0.6, metal: 0, coat: 0.35 } },
+  { id: 'downpour', name: 'Downpour', base: '#35454d', a: '#b9cdc4', b: '#6f8a8c', num: '#d6ddd4', about: 'Rain blown back over the bodywork, heaviest at the tail.' },
+  { id: 'lights', sill: '#121530', name: 'Harbour Lights', base: '#1c2140', a: '#f0b35c', b: '#5fb5a5', num: '#f0d9ae', about: 'The waterfront after dark. The windows glow at night.', glow: true },
+  { id: 'cadence', sill: '#8e3324', name: 'Cadence', base: '#cbb893', a: '#8e3324', b: '#1c2226', num: '#cbb893', about: 'Bars that widen by the same step, nose to tail, like a steady run of laps.', glove: '#1c2226' },
+  { id: 'wing', sill: '#33221c', name: 'Barred Wing', base: '#a75d33', a: '#dccfae', b: '#33221c', num: '#dccfae', about: 'Feathers in the colours of the birds over the ridge.' },
+  { id: 'launch', sill: '#1d4636', name: 'Launch', base: '#7a3a1c', a: '#d9d0b4', b: '#1d4636', num: '#2a120a', about: 'Planked and varnished like the boats at the slipway.', finish: { rough: 0.3, metal: 0, coat: 1 } },
+  { id: 'engraver', name: 'Engraver', base: '#8f979b', a: '#cdbb92', b: '#3b3a38', num: '#3b3a38', about: 'Worked like a trophy, because you earned one.', finish: { rough: 0.3, metal: 0.72, coat: 1 }, glove: '#3b3a38' },
+]; // prettier-ignore
+
+// the design as one car wears it; the open car changes a few colours of the originals
+const worn = {};
+export function liveryOf(id, car) {
+  const L = LIVERIES.find((l) => l.id === id) || LIVERIES[0];
+  if (car !== 'formula' || !L.open) return L;
+  return (worn[L.id] ||= { ...L, ...L.open });
+}
+// Draw one car's paint. g is in sheet pixels, map comes from paintMap(id); shut lines are added afterwards.
 export function paintCar(g, L, id, num, map) {
-  g.fillStyle = L.base;
-  g.fillRect(0, 0, map.w, map.h);
-  const block = (name, fill) => {
-    const p = map.panels[name];
-    g.fillStyle = fill;
-    g.fillRect(p.x - 8, p.y - 8, p.w + 16, p.h + 16);
-  };
-  (id === 'formula' ? formulaPaint : coupePaint)(g, L, id, num, map, block);
+  const D = liveryOf(L.id, id);
+  g.save();
+  DRAW[D.draw || D.id](new Painter(g, D, id, num, map, lapData(id)));
+  g.restore();
 }
-function coupePaint(g, L, kind, num, map, block) {
-  const Wd = 2048,
-    Hd = 1024,
-    X = map.X,
-    F = (w, s) => `${w} ${s}px Archivo, Arial, sans-serif`;
-  // u runs tail to nose; v runs bonnet centre to sill, one half per side
-  for (const side of [0, 1]) {
-    g.save();
-    if (side) {
-      g.translate(0, Hd);
-      g.scale(1, -1);
-    }
-    g.fillStyle = L.a; // a sash that climbs from the front arch over the tail
-    g.beginPath();
-    g.moveTo(0, 512);
-    g.lineTo(0, 300);
-    g.lineTo(560, 300);
-    g.lineTo(1080, 430);
-    g.lineTo(2048, 452);
-    g.lineTo(2048, 512);
-    g.closePath();
-    g.fill();
-    g.fillStyle = L.b;
-    g.beginPath();
-    g.moveTo(0, 288);
-    g.lineTo(565, 288);
-    g.lineTo(1086, 418);
-    g.lineTo(2048, 440);
-    g.lineTo(2048, 448);
-    g.lineTo(1080, 428);
-    g.lineTo(560, 298);
-    g.lineTo(0, 298);
-    g.fill();
-    g.fillStyle = L.a;
-    g.fillRect(0, 0, Wd, 46);
-    g.fillStyle = L.b;
-    g.fillRect(0, 50, Wd, 9);
-    g.restore();
-    const word = (txt, x, y, size, fill, wgt = 800, wide = 1) => {
-      g.save();
-      g.translate(x, side ? Hd - y : y);
-      g.scale((side ? 1 : -1) * wide, side ? -1 : 1);
-      g.fillStyle = fill;
-      g.font = F(wgt, size);
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText(txt, 0, size * 0.06);
-      g.restore();
-    };
-    const nx = X(0.02),
-      ny = 372;
-    g.fillStyle = L.num;
-    g.beginPath();
-    g.ellipse(nx, side ? Hd - ny : ny, 86, 60, 0, 0, 7);
-    g.fill();
-    word(num, nx, ny, 92, L.num === L.base ? L.a : L.base, 800, 1.18);
-    word('Norbrook', X(0.74), 318, 24, L.b, 700, 1.3);
-    word('Outlap', X(kind === 'gt' ? -1.97 : -1.92), 384, 27, L.base, 800, 1.4);
-    word('Halden Oil', X(0.02), 462, 26, L.b, 700, 1.3);
-  }
-  // roof panel in the accent colour
-  g.fillStyle = L.a;
-  const [x0, y0] = map.top(-0.73, 0.25, 1),
-    [x1, y1] = map.top(-0.11, 0.25, -1);
-  g.fillRect(x0, y0, x1 - x0, y1 - y0);
-  for (const n of ['wingBack', 'wingTop', 'plateL', 'plateR', 'mirrorL', 'mirrorR']) block(n, L.a);
-}
-function formulaPaint(g, L, id, num, map, block) {
-  for (const s of [1, -1]) {
-    g.save();
-    if (s < 0) {
-      g.translate(0, map.h);
-      g.scale(1, -1);
-    }
-    const X = map.X;
-    g.fillStyle = L.a;
-    // engine cover: accent below a line that falls towards the cockpit, then the whole sidepod
-    g.beginPath();
-    g.moveTo(0, 26);
-    g.lineTo(X(-0.82), 26);
-    g.lineTo(X(-0.48), 112);
-    g.lineTo(X(-0.48), 288);
-    g.lineTo(0, 288);
-    g.fill();
-    g.beginPath();
-    g.moveTo(X(-1.6), 288);
-    g.lineTo(X(0.26), 288);
-    g.lineTo(X(0.02), 512);
-    g.lineTo(X(-1.6), 512);
-    g.fill();
-    g.fillRect(0, 0, map.w, 14);
-    g.fillStyle = L.b;
-    g.fillRect(0, 14, map.w, 4);
-    g.restore();
-    // number high on the engine cover, behind the stretch it shares with the tub
-    const lum = (h) => parseInt(h.slice(1, 3), 16) * 0.3 + parseInt(h.slice(3, 5), 16) * 0.6 + parseInt(h.slice(5, 7), 16) * 0.1,
-      far = (h) => Math.abs(lum(h) - lum(L.a));
-    g.save();
-    g.translate(X(-0.98), s > 0 ? 66 : map.h - 66);
-    g.scale(s > 0 ? -1.4 : 1.4, s > 0 ? 1 : -1);
-    g.fillStyle = [L.num, L.base, L.b].sort((p, q) => far(q) - far(p))[0];
-    g.font = '800 72px Archivo, Arial';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(num, 0, 4);
-    g.restore();
-  }
-  for (const n of ['wingBack', 'wingTop', 'noseL', 'noseR', 'flapL', 'flapR', 'mirrorL', 'mirrorR']) block(n, L.a);
+// the lit parts alone, on black
+export function paintGlow(g, L, id, num, map) {
+  g.save();
+  const D = liveryOf(L.id, id);
+  DRAW[D.draw || D.id](new Painter(g, D, id, num, map, lapData(id)), true);
+  g.restore();
 }
