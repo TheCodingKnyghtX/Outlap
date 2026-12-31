@@ -50,11 +50,13 @@ export class Recorder {
     this.scr = null;
     this.burn = this.steps = 0;
     this.base = { compound, lost: new Set(), hull: null, service: null };
+    this.finalD = 0;
   }
   // called after every physics step
   tick(dt, c, ses, scr) {
     for (const e of ses.events) this.event(e, c.vel); // here and not once per screen frame: events and frames must agree
     this.t += dt;
+    this.finalD = c.finalD;
     this.burn += c.burn;
     this.steps++;
     if (scr) this.scr = scr;
@@ -192,6 +194,7 @@ class Player {
       R: new Float64Array(9),
       input: { steer: 0, throttle: 0, brake: 0, clutch: 0, hand: 0 },
       redline: spec.engine.red,
+      finalD: rec.finalD || spec.final,
       wheels: [0, 1, 2, 3].map(wheel),
       loc: { i: -1, d: 0, lat: 0, s: 0 },
       lever: { from: 0, to: 0, p: 1 },

@@ -88,6 +88,32 @@ t('records from the first version carry over, are left alone, and earn their pai
   const q = new Progress(s, (k) => recs[k] || null);
   assert.deepEqual(q.p, p.p);
 });
+t('one old Marrow gold earns exactly three designs and stays seen on reload', () => {
+  const s = shelf(), record = (k) => k === 'marrow.club.dry' ? { time: 91.234 } : null;
+  const p = new Progress(s, record);
+  assert.deepEqual(p.fresh().sort(), ['engraver', 'lap', 'launch']);
+  p.see(p.fresh());
+  const q = new Progress(s, record);
+  assert.deepEqual(q.fresh(), []);
+  assert.deepEqual(q.p, p.p);
+});
+t('wet and dry bests prove two clean laps, even after repeated starts', () => {
+  const s = shelf(), record = (k) => k.startsWith('kestrel.gt.') ? { time: 125 } : null;
+  const p = new Progress(s, record);
+  assert.deepEqual(p.p.laps['kestrel.gt'], [2, 2, 1, 0]);
+  assert.deepEqual(p.fresh(), ['lap']);
+  const q = new Progress(s, record);
+  assert.deepEqual(q.p, p.p);
+  assert.deepEqual(drive(q, lap(121, { wet: true })).earned, ['contour', 'downpour']);
+  assert.deepEqual(new Progress(s, record).p, q.p);
+});
+t('a restart cancels an unfinished tyre change', () => {
+  const p = new Progress(shelf());
+  drive(p, { type: 'service', times: { tyres: 4 } });
+  p.begin();
+  drive(p, { type: 'release', t: 6 });
+  assert(!p.has('workshop'));
+});
 t('earned stays earned after records are deleted, and is kept between visits', () => {
   const s = shelf(), p = new Progress(s, (k) => (k === 'kestrel.gt.dry' ? { time: 90 } : null));
   assert(p.has('engraver'));

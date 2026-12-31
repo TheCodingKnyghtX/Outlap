@@ -1,6 +1,5 @@
 // Car models without a browser: paint map there and back, damage and repair, counts. node tools/test_cars.mjs
-const g2 = new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => ((t[k] = v), true) });
-globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => g2, style: {} }) };
+import './dom_stub.mjs';
 const { buildCar, deformCar } = await import('../src/render/carmesh.js');
 const { paintMap } = await import('../src/render/car/sheet.js');
 const { CARS } = await import('../src/sim/cars.js');

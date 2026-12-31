@@ -10,7 +10,7 @@ import { boardLine } from './hud.js';
 import { REFS } from '../refs.js';
 import { medalTimes } from '../progress.js';
 import { swapCar, paintRow, paintPage, paintFoot, closePaint, leavePaint, paintKeys } from './paint.js';
-import { buildTrack } from '../sim/track.js';
+import { circuit } from '../sim/track.js';
 const $ = (id) => document.getElementById(id);
 export const el = (tag, at = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -112,7 +112,7 @@ export class Menu {
   }
   track(id) {
     if (!this.outline[id]) {
-      const t = buildTrack(TRACKS[id]);
+      const t = circuit(TRACKS[id]);
       let x0 = 1e9,
         x1 = -1e9,
         z0 = 1e9,
@@ -661,6 +661,16 @@ export class Menu {
       );
       const F = c.ffb;
       out.append(
+        this.segRow(
+          'Reconnect force feedback on drive',
+          [[false, 'Off'], [true, 'On']],
+          !!F.reconnect,
+          (v) => {
+            F.reconnect = v;
+            this.save();
+          },
+          'Only for a wheel you already allowed in this browser.',
+        ),
         this.slider('Strength', { min: 5, max: 100, step: 5, fmt: (v) => v + '%' }, Math.round(F.strength * 100), (v) => {
           F.strength = v / 100;
           this.save();
@@ -767,6 +777,8 @@ export class Menu {
         (v) => {
           c.quality = v;
           G.scale = 1;
+          G.scaleProbe = null;
+          G.scaleHold = 0;
           this.save();
           if (!this.paused) this.app.preview();
           G.resize();
@@ -777,6 +789,8 @@ export class Menu {
         c.adapt = v;
         if (!v) {
           G.scale = 1;
+          G.scaleProbe = null;
+          G.scaleHold = 0;
           G.resize();
         }
         this.save();
@@ -1059,6 +1073,7 @@ export class Menu {
         tot.textContent = `About ${x.total.toFixed(0)} seconds in the box.`;
       };
     if (!o.set) {
+      if (!o.fuel && c.fuel < 2) o.fuel = 10;
       o.set = true;
       if (G.weather.B > 0.8) o.compound = 'wet';
       else if (G.weather.B > 0.08) o.compound = s.compounds.includes('inter') ? 'inter' : 'wet';

@@ -82,6 +82,7 @@ export function paintRow(menu, number) {
   );
 }
 export function openPaint(menu) {
+  menu.app.game.model?.glow?.end(); // finish any reward before the first preview
   menu.tab = 'paint';
   menu.painting = true;
   menu.app.game.garage.on = true;
@@ -104,8 +105,7 @@ export function leavePaint(menu) {
   menu.app.game.garage.on = false;
   document.getElementById('mboard').hidden = menu.paused;
   menu.app.prog.see(menu.app.prog.fresh());
-  if (menu.shown && menu.shown !== menu.cfg.livery) menu.app.game.tryPaint(menu.cfg.livery);
-  menu.shown = null;
+  if (menu.app.game.model?.livery.id !== menu.cfg.livery) menu.app.game.tryPaint(menu.cfg.livery);
 }
 
 export function paintPage(menu) {
@@ -131,14 +131,13 @@ export function paintPage(menu) {
   const show = (id, now) => {
     say(id);
     clearTimeout(menu.paintT);
-    menu.paintT = setTimeout(
-      () => {
-        if (menu.tab !== 'paint' || menu.root.hidden || (menu.shown || c.livery) === id) return;
-        menu.shown = id;
-        menu.app.game.tryPaint(id);
-      },
-      now ? 0 : 150,
-    );
+    const preview = () => {
+      const game = menu.app.game;
+      if (menu.tab === 'paint' && !menu.root.hidden && game.model?.livery.id !== id) game.tryPaint(id);
+    };
+    // A tap can choose a design before the hover timer fires. The saved choice is already updated by then.
+    if (now) preview();
+    else menu.paintT = setTimeout(preview, 150);
   };
   const pick = (id) => {
     if (prog.has(id)) {
@@ -184,7 +183,7 @@ export function paintPage(menu) {
     grid = (list) => el('div', { class: 'pgrid', onpointerleave: (e) => e.pointerType === 'mouse' && back() }, list.map(card)),
     own = LIVERIES.filter((l) => prog.has(l.id)),
     rest = LIVERIES.filter((l) => !prog.has(l.id));
-  setTimeout(() => say(menu.shown || c.livery));
+  setTimeout(() => say(c.livery));
   return el(
     'div',
     { class: 'ppage' },
@@ -215,7 +214,9 @@ export function paintFoot(menu) {
         choosePaint(c, id);
         prog.see([id]);
         menu.save();
-        menu.app.game.tryPaint(id, true); // unveiled
+        // On short screens the lap board sits over the car. Keep it clear for the reveal and a look at the result.
+        document.getElementById('mboard').animate({ visibility: ['hidden', 'hidden'] }, 2400);
+        menu.app.game.tryPaint(id, true);
         menu.draw(true);
       },
     },
