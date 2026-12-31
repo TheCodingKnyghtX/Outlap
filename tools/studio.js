@@ -5,6 +5,7 @@ import { Post, makeRenderer } from '../src/render/post.js';
 import { buildWorld } from '../src/render/world.js';
 import { buildCar, deformCar, LIVERIES } from '../src/render/carmesh.js';
 import { PitCrew } from '../src/render/crew.js';
+import { buildGhost } from '../src/render/ghost.js';
 import { Particles, emitEffects, emitImpact, emitPop, emitCue, KINDS } from '../src/render/particles.js';
 import { buildTrack, WALL } from '../src/sim/track.js';
 import { Car } from '../src/sim/car.js';
@@ -17,7 +18,7 @@ const QL = [
   { level: 1, shadow: 2048, step: 2, terrain: 12, trees: 1200, parts: 600 },
   { level: 2, shadow: 2048, step: 2, terrain: 9, trees: 2200, parts: 1100 },
 ];
-const S = (window.studio = { THREE, U, CARS, LIVERIES, TRACKS, KINDS, skin });
+const S = (window.studio = { THREE, U, CARS, LIVERIES, TRACKS, KINDS, buildGhost, skin });
 // ?level=0 shows the phone path, which draws straight to the canvas
 const LV = +(new URLSearchParams(location.search).get('level') ?? 1);
 const r = (S.r = makeRenderer(LV, { preserveDrawingBuffer: true }));
