@@ -2,13 +2,14 @@
 import { TRACKS } from '../sim/trackdata.js';
 import { CARS, COMPOUNDS, SETUP_DEF, defaultSetup } from '../sim/cars.js';
 import { WEATHER, TIMES } from '../sim/weather.js';
-import { LIVERIES } from '../render/carmesh.js';
 import { CAMS } from '../game.js';
 import { WHEEL_ACTIONS, Input } from '../input.js';
 import { ForceFeedback } from '../ffb.js';
 import { fmt } from '../sim/timing.js';
 import { boardLine } from './hud.js';
 import { REFS } from '../refs.js';
+import { medalTimes } from '../progress.js';
+import { swapCar, paintRow, paintPage, paintFoot, closePaint, leavePaint, paintKeys } from './paint.js';
 import { circuit } from '../sim/track.js';
 const $ = (id) => document.getElementById(id);
 export const el = (tag, at = {}, ...kids) => {
@@ -54,6 +55,7 @@ export class Menu {
     this.paused = false;
     this.root = $('menu');
     this.outline = {};
+    paintKeys(this);
   }
   get cfg() {
     return this.app.cfg;
@@ -139,6 +141,10 @@ export class Menu {
     setTimeout(() => this.root.querySelector('.go')?.focus({ preventScroll: true }), 30);
   }
   close() {
+    if (this.tab === 'paint') {
+      leavePaint(this);
+      this.tab = 'drive';
+    }
     this.root.hidden = true;
     $('mboard').hidden = true;
   }
@@ -159,7 +165,9 @@ export class Menu {
           ['records', 'Records'],
         ];
     const top = keep ? this.root.querySelector('.page')?.scrollTop : 0;
-    if (!tabs.some((t) => t[0] === this.tab)) this.tab = tabs[0][0];
+    if (this.tab !== 'paint' && this.painting) leavePaint(this);
+    if (!tabs.some((t) => t[0] === this.tab) && (this.paused || this.tab !== 'paint')) this.tab = tabs[0][0];
+    const on = this.tab === 'paint' ? 'drive' : this.tab; // the picker is a page of Drive
     this.root.replaceChildren(
       el(
         'header',
@@ -173,7 +181,7 @@ export class Menu {
               'button',
               {
                 role: 'tab',
-                'aria-selected': String(id === this.tab),
+                'aria-selected': String(id === on),
                 onclick: () => {
                   this.tab = id;
                   this.draw();
@@ -188,6 +196,7 @@ export class Menu {
       el(
         'div',
         { class: 'foot' },
+        paintFoot(this),
         this.paused
           ? el('button', { class: 'go', onclick: () => this.app.resume() }, 'Resume')
           : el('button', { class: 'go', onclick: () => this.app.go() }, 'Go to track'),
@@ -207,8 +216,7 @@ export class Menu {
   drive() {
     const c = this.cfg,
       tk = el('div', { class: 'pick' }),
-      cars = el('div', { class: 'pick cars' }),
-      sw = el('div', { class: 'sw', role: 'group', 'aria-label': 'Paint' });
+      cars = el('div', { class: 'pick cars' });
     for (const id in TRACKS) {
       const t = TRACKS[id],
         o = this.track(id);
@@ -245,7 +253,7 @@ export class Menu {
           {
             'aria-pressed': String(id === c.car),
             onclick: () => {
-              c.car = id;
+              swapCar(c, id, this.app.prog);
               if (!s.compounds.includes(c.compound)) c.compound = s.compounds[0];
               c.fuel = null;
               this.save(true);
@@ -256,20 +264,6 @@ export class Menu {
         ),
       );
     }
-    for (const l of LIVERIES)
-      sw.append(
-        el('button', {
-          'aria-pressed': String(l.id === c.livery),
-          'aria-label': l.name,
-          title: l.name,
-          style: `--a:${l.base};--b:${l.a}`,
-          onclick: (e) => {
-            c.livery = l.id;
-            for (const b of sw.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
-            this.save(true);
-          },
-        }),
-      );
     const s = CARS[c.car],
       num = el('input', {
         type: 'text',
@@ -277,12 +271,10 @@ export class Menu {
         maxlength: 2,
         value: c.number,
         'aria-label': 'Race number',
-        style:
-          'width:58px;border:1.5px solid var(--rule);border-radius:3px;background:none;padding:4px 8px;font-weight:700;user-select:text;-webkit-user-select:text',
         onchange: () => {
           c.number = num.value.replace(/\D/g, '').slice(0, 2) || '27';
-          num.value = c.number;
           this.save(true);
+          this.draw(true);
         },
       });
     const fuel = c.fuel ?? s.fuelStart;
@@ -293,12 +285,7 @@ export class Menu {
       tk,
       el('h2', {}, 'Car'),
       cars,
-      el(
-        'div',
-        { style: 'display:flex;gap:16px;align-items:end;justify-content:space-between' },
-        sw,
-        el('label', { style: 'display:flex;gap:8px;align-items:center;font-weight:600' }, 'Number', num),
-      ),
+      paintRow(this, num),
       el('h2', {}, 'Weather'),
       this.seg(
         Object.entries(WEATHER).map(([k, w]) => [k, w.name]),
@@ -363,6 +350,9 @@ export class Menu {
         },
       ),
     );
+  }
+  paint() {
+    return paintPage(this);
   }
   len(m) {
     return this.cfg.mph ? (m / 1609.344).toFixed(2) + ' miles' : (m / 1000).toFixed(2) + ' km';
@@ -1040,16 +1030,16 @@ export class Menu {
   board() {
     const c = this.cfg,
       b = $('mboard'),
-      r = REFS[`${c.track}.${c.car}`],
+      r = medalTimes(c.track, c.car),
       wet = ['light', 'heavy', 'drying'].includes(c.weather),
       g = c.store.ghost(`${c.track}.${c.car}.${wet ? 'wet' : 'dry'}`),
       o = this.track(c.track);
     const tg =
       !wet && r
         ? [
-            ['Gold', r.time * 1.0],
-            ['Silver', r.time * 1.025],
-            ['Bronze', r.time * 1.06],
+            ['Gold', r.gold],
+            ['Silver', r.silver],
+            ['Bronze', r.bronze],
           ]
         : [];
     b.innerHTML = `<div class="tn">${TRACKS[c.track].name}</div><div class="cap">${this.len(o.len)}, ${o.turns} corners</div>${boardLine(g ? fmt(g.time, 2) : '-:--.--')}<div class="cap">${g ? 'Your best' + (wet ? ' in the wet' : '') : 'No lap set yet'} in the ${CARS[c.car].name}</div>${tg.map(([n, t]) => `<div class="tg"><span>${n}</span><b style="${g && g.time <= t ? 'color:#4fe08d' : ''}">${fmt(t, 2)}</b></div>`).join('')}`;
@@ -1226,6 +1216,7 @@ export class Menu {
     if (k === 'back') {
       if (d.open) this.shut();
       else if (this.paused) this.app.resume();
+      else closePaint(this);
       return;
     }
     if (k === 'start') {
