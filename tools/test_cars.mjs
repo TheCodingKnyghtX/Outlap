@@ -1,6 +1,5 @@
 // Car models without a browser: paint map there and back, damage and repair, counts. node tools/test_cars.mjs
-const g2 = new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => ((t[k] = v), true) });
-globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => g2, style: {} }) };
+import './dom_stub.mjs';
 const { buildCar, deformCar } = await import('../src/render/carmesh.js');
 const { paintMap } = await import('../src/render/car/sheet.js');
 const { CARS } = await import('../src/sim/cars.js');
@@ -32,6 +31,18 @@ for (const id in CARS) {
     const verts = m.soft.reduce((a, s) => a + s.geometry.attributes.position.count, 0);
     say(`${id} ${name}`, !nan && m.wheels.length === 4 && m.parts.frontWing && m.parts.rearWing, `${calls} meshes (${cast} cast), ${(tris / 1000).toFixed(1)}k triangles, ${verts} soft vertices, built in ${ms.toFixed(0)} ms${nan ? ', ' + nan + ' NaN' : ''}`);
     if (o.ghost) { m.dispose(); continue; }
+    const facesBack = m.mirrors.length === 2 && m.mirrors.every(({ geometry }) => {
+      const a = geometry.attributes.normal;
+      let z = 0;
+      for (let i = 0; i < a.count; i++) z += a.getZ(i);
+      return z / a.count < -0.9;
+    });
+    say(`${id} ${name} mirrors face the driver`, facesBack);
+    const w = m.wheels[0].userData;
+    w.speed(90);
+    const fast = m.M.tyre.userData.uSmear.value > 0;
+    w.speed(0);
+    say(`${id} ${name} tyre smear resets`, fast && !m.M.tyre.userData.uSmear.value);
     const c = new Car(CARS[id], t, null, {});
     c.place(100, 5, 30, 1.2);
     const pristine = c.hull.map((h) => ({ o: h.o, p: h.o, zone: h.zone }));

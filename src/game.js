@@ -19,6 +19,7 @@ import { Car } from './sim/car.js';
 import { packGhost, unpackGhost, sampleGhost, ghostTrace } from './sim/timing.js';
 import { Recorder } from './replay.js';
 import { REFS } from './refs.js';
+import { liveryOf } from './render/car/liveries.js';
 
 export const CAMS = [
   ['chase', 'Chase'],
@@ -58,6 +59,7 @@ export class Game {
     this.v = [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector3());
     this.q1 = new THREE.Quaternion();
     this.menuT = 0;
+    this.garage = { wide: 0, on: false, turn: null, hold: 0 }; // where the camera stands round the car
     this.shake = 0;
     this.h = 0.001;
     this.rec = new Recorder();
@@ -81,7 +83,8 @@ export class Game {
   load(sel) {
     const night = sel.tod === 'night',
       wk = [sel.track, night, this.q.level].join(),
-      carK = [sel.car, sel.livery, sel.number, this.q.level].join();
+      carK = [sel.car, this.q.level].join(),
+      paintK = [sel.livery, sel.number, liveryOf(sel.livery).stamp?.(sel.car)].join();
     if (wk !== this.wk) {
       this.wk = wk;
       this.dropScene();
@@ -116,12 +119,30 @@ export class Game {
       this.model = buildCar(this.spec, { level: this.q.level, livery: sel.livery, number: sel.number });
       this.scene.add(this.model.root, this.model.blob);
       this.lights = null;
-      this.crew.dress(LIVERIES.find((l) => l.id === sel.livery) || LIVERIES[0], this.spec, sel.number);
+      this.crew.dress(liveryOf(sel.livery), this.spec, sel.number);
+      this.paintK = paintK;
     }
+    this.model.glow?.end();
+    if (paintK !== this.paintK) this.dress(sel.livery, sel.number, paintK);
     this.sel = { ...sel };
     this.setLights(sel);
     this.weather = new Weather(sel.weather, sel.tod, 7);
     this.applyWeather(true);
+  }
+  // other paint or number on the same car
+  dress(id, number, k = '') {
+    this.paintK = k;
+    const L = liveryOf(id);
+    this.model.repaint(L, number);
+    this.crew.dress?.(L, this.spec, number);
+    this.world.dress?.(L, number); // keep the board over your garage in sync with paint/number changes
+  }
+  // show a design in the garage without choosing it; the next load puts the chosen one back
+  tryPaint(id, reveal) {
+    if (!this.model || this.state !== 'menu') return;
+    const put = () => this.dress(id, this.cfg.number);
+    if (reveal && this.model.glow && !matchMedia('(prefers-reduced-motion:reduce)').matches) this.model.glow.reveal(put);
+    else put();
   }
   dropScene() {
     if (!this.scene) return;
@@ -152,6 +173,7 @@ export class Game {
     const want = this.spec.id !== 'formula' && (sel.tod === 'night' || sel.weather === 'heavy' || sel.weather === 'light');
     const M = this.model.M;
     M.head.emissiveIntensity = want ? 5 : 0.25;
+    this.model.glow?.dark(sel.tod === 'night' ? 1 : sel.tod === 'evening' ? 0.45 : 0);
     if (want && !this.lights) {
       this.lights = [];
       for (const s of [1, -1]) {
@@ -336,11 +358,7 @@ export class Game {
     for (let i = 0; i < 4; i++) m.showWheel(i, true);
     deformCar(this.car, m);
     this.defAt = 0;
-    m.M.band.color.set(COMPOUNDS[this.car.compound].color);
-    if (this.spec.id === 'club')
-      m.wheels.forEach((w) => {
-        w.userData.band.visible = false;
-      });
+    m.setCompound(COMPOUNDS[this.car.compound]);
   }
 
   pose(model, x, y, z, qx, qy, qz, qw, delta, wheels, spec) {
@@ -365,6 +383,7 @@ export class Game {
       const st = f ? Math.atan(t / (1 - (sg * k * t * spec.trackF) / 2 / Lw)) : 0;
       w.rotation.set(0, st + (s ? s.bend || 0 : 0), -sg * ((f ? spec.align.camF : spec.align.camR) + (s ? s.camD || 0 : 0)), 'YZX');
       if (s) w.userData.spin.rotation.x = s.ang;
+      w.userData.speed?.(s?.om ?? 0);
     }
   }
   // ---- frame --------------------------------------------------------------------
@@ -429,7 +448,14 @@ export class Game {
     if (this.ribbon) this.ribbon.mesh.visible = false;
     for (let i = 0; i < 4; i++) m.showWheel(i, true);
     for (const k in m.parts) m.parts[k].visible = true;
-    const a = yaw - p.side * (Math.PI * 0.5 - Math.sin(this.menuT * 0.12 + 0.6) * 0.8),
+    // while paint is chosen the camera goes further round, so that nose and tail are both seen; a drag turns it by hand
+    m.glow?.tick(dt);
+    const g = this.garage;
+    g.wide += ((g.on ? 1 : 0) - g.wide) * Math.min(1, dt * 1.5);
+    g.hold -= dt;
+    const swing = Math.sin(this.menuT * 0.12 + 0.6) * (0.8 + 0.4 * g.wide);
+    if (g.turn === null || g.hold < 0) g.turn = g.turn === null ? swing : g.turn + (swing - g.turn) * Math.min(1, dt * 0.8);
+    const a = yaw - p.side * (Math.PI * 0.5 - g.turn),
       W = innerWidth,
       H = innerHeight,
       tall = W < 760 && H > W,
@@ -682,7 +708,7 @@ export class Game {
   refit(e) {
     const m = this.model;
     for (let i = 0; i < 4; i++) m.showWheel(i, true);
-    if (e.compound) m.M.band.color.set(COMPOUNDS[e.compound].color);
+    if (e.compound) m.setCompound(COMPOUNDS[e.compound]);
     if (e.type === 'repaired') {
       for (const k in m.parts) m.parts[k].visible = true;
       deformCar({ spec: this.spec, hull: this.car.hull.map((h) => ({ o: h.o, p: h.o, zone: h.zone })) }, m);
@@ -695,6 +721,7 @@ export class Game {
       const w = m.wheels[e.wheel],
         spin = w.userData.spin;
       if (!spin.visible) return;
+      w.userData.speed?.(0);
       w.updateMatrixWorld(true);
       const o = spin.clone();
       o.applyMatrix4(w.matrixWorld);
@@ -960,7 +987,7 @@ export class Game {
     m.parts.frontWing.visible = !c.dmg.wingF;
     m.parts.rearWing.visible = !c.dmg.wingR;
     c.wheels.forEach((w, i) => m.showWheel(i, !w.off));
-    m.M.band.color.set(COMPOUNDS[c.compound].color);
+    m.setCompound(COMPOUNDS[c.compound]);
     deformCar(c, m);
     const q = c.q;
     this.pose(m, c.pos[0], c.pos[1], c.pos[2], q[0], q[1], q[2], q[3], c.delta, c.wheels, this.spec);
