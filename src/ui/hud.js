@@ -48,7 +48,8 @@ export const boardLine = (txt, c = '') =>
 export class Hud {
   constructor(cfg) {
     this.cfg = cfg;
-    $('hud').innerHTML =
+    this.root = $('hud');
+    this.root.innerHTML =
       `<div id="h-time" class="slab"><div class="big">0:00.000</div><div id="h-delta"><i></i><span></span></div><div id="h-sect"><span></span><span></span><span></span></div></div>
     <canvas id="h-map" style="position:absolute"></canvas>
     <div id="h-info" class="slab"><div><span>Last lap</span><b id="i-last"></b></div><div><span>Best lap</span><b id="i-best"></b></div><div><span id="i-gn">Ghost</span><b id="i-ghost"></b></div><div class="wx"><span id="i-wx"></span><b id="i-air"></b></div><div><span id="i-tr"></span><b id="i-film"></b></div></div>
@@ -182,6 +183,9 @@ export class Hud {
       cfg = this.cfg,
       n = this.n++;
     const v = Math.abs(c.fwdSpeed);
+    cls(this.root, 'in', !!game.inside);
+    cls(this.root, 'dash', !!game.dashSeen);
+    cls(this.root, 'box', !$('h-pit').hidden);
     set(this.time, T.running ? fmt(T.t) : c.boxed ? 'Pit stop' : S.pit.inLane ? 'Pit lane' : 'Out lap');
     cls($('h-time'), 'bad', T.running && !T.valid);
     const d = T.running ? T.delta : null;

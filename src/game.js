@@ -4,11 +4,12 @@ import { Sky } from './render/sky.js';
 import { Post, makeRenderer } from './render/post.js';
 import { buildWorld } from './render/world.js';
 import { buildCar, deformCar, LIVERIES } from './render/carmesh.js';
+import { buildGhost } from './render/ghost.js';
 import { Skids, Rain, Debris, LineRibbon } from './render/effects.js';
 import { Particles, emitEffects, emitSparks, emitPop } from './render/particles.js';
 import { PitCrew } from './render/crew.js';
 import { drawDash } from './render/car/cockpit.js';
-import { buildTrack, groundHeight, SURF } from './sim/track.js';
+import { circuit, groundHeight, SURF } from './sim/track.js';
 import { TRACKS } from './sim/trackdata.js';
 import { CARS, COMPOUNDS } from './sim/cars.js';
 import { Session } from './sim/session.js';
@@ -49,6 +50,7 @@ export class Game {
     this.cam = new THREE.PerspectiveCamera(60, 1, 0.05, 5200);
     this.state = 'menu';
     this.acc = 0;
+    this.drawPos = [0, 0, 0];
     this.scale = 1;
     this.fps = 60;
     this.camI = 0;
@@ -84,8 +86,7 @@ export class Game {
       this.wk = wk;
       this.dropScene();
       const q = { ...this.q, night, msaa: true };
-      this.track = this.tk === sel.track ? this.track : buildTrack(TRACKS[sel.track]);
-      this.tk = sel.track;
+      this.track = circuit(TRACKS[sel.track]);
       const s = (this.scene = new THREE.Scene());
       this.sky = new Sky(s, this.r, q);
       this.sky.onThunder = (d) => this.sound.thunder?.(d);
@@ -106,6 +107,7 @@ export class Game {
     }
     if (carK !== this.carK) {
       this.carK = carK;
+      this.world.dress?.(LIVERIES.find((l) => l.id === sel.livery) || LIVERIES[0], sel.number); // the board over your garage
       if (this.model) {
         this.scene.remove(this.model.root, this.model.blob);
         this.model.dispose();
@@ -132,6 +134,15 @@ export class Game {
       this.ghostM = null;
     }
     this.crew.dispose();
+    this.debris.dispose();
+    this.dropLine();
+    for (const effect of [this.rain, this.skids, this.fx]) {
+      if (effect.dispose) effect.dispose();
+      else {
+        effect.mesh.geometry.dispose();
+        effect.mesh.material.dispose();
+      }
+    }
     this.world.dispose();
     this.sky.dispose();
     this.scene = null;
@@ -210,6 +221,9 @@ export class Game {
     this.resetModel();
     this.camReset = true;
     this.rec.reset(sel.compound);
+    this.bestFrames = null;
+    this.scaleProbe = null;
+    this.scaleHold = 0;
     this.shown = this.car;
     this.wreckT = 0;
     this.ses.pit.order = { compound: sel.compound, fuel: 0, repair: true, tyres: true };
@@ -249,13 +263,17 @@ export class Game {
       c.requestGear(g);
     }
   }
-  setLine() {
-    const on = this.cfg.line;
+  dropLine() {
     if (this.ribbon) {
       this.scene.remove(this.ribbon.mesh);
+      this.ribbon.mesh.geometry.dispose();
+      this.ribbon.mesh.material.dispose();
       this.ribbon = null;
     }
-    if (!on) return;
+  }
+  setLine() {
+    this.dropLine();
+    if (!this.cfg.line) return;
     const c = new Car(this.spec, this.track, this.weather, { compound: this.sel.compound, setup: this.setup });
     const wet = this.weather.B > 0.05 ? 0.66 : 1;
     const d = new LineDriver(c, 0.88 * wet);
@@ -265,7 +283,7 @@ export class Game {
     return [this.sel.track, this.sel.car, wet ? 'wet' : 'dry'].join('.');
   }
   setGhost() {
-    const wet = this.weather.B > 0.05 || (this.sel.weather !== 'clear' && this.sel.weather !== 'cloudy'),
+    const wet = (this.ghostWet = this.weather.B > 0.05),
       T = this.ses.timer,
       key = this.recKey(wet),
       mine = this.cfg.store.ghost(key),
@@ -273,7 +291,7 @@ export class Game {
     const mode = this.cfg.ghost;
     let g = null,
       who = '';
-    const sessionBest = T.best && packGhost(T.best);
+    const sessionBest = T.best?.wet === wet && packGhost(T.best);
     const m = sessionBest && (!mine || sessionBest.time < mine.time) ? sessionBest : mine;
     if (mode !== 'ref' && m) {
       g = m;
@@ -286,7 +304,7 @@ export class Game {
       who = 'Your best';
     }
     this.ghost = null;
-    T.ref = null;
+    T.ref = T.refSect = T.delta = null;
     this.ghostWho = who;
     if (!g) {
       if (this.ghostM) this.ghostM.root.visible = false;
@@ -306,33 +324,16 @@ export class Game {
         this.scene.remove(this.ghostM.root);
         this.ghostM.dispose();
       }
-      const M = (this.ghostM = buildCar(this.spec, { level: 0, ghost: true }));
+      this.ghostM = buildGhost(this.spec);
       this.ghostK = this.spec.id;
-      const gm = (this.ghostMat = new THREE.MeshLambertMaterial({
-        color: '#cfe6f5',
-        emissive: '#5f87a0',
-        emissiveIntensity: 0.5,
-        transparent: true,
-        opacity: 0.32,
-        depthWrite: false,
-      }));
-      M.interior.visible = false;
-      M.root.traverse((o) => {
-        if (o.isMesh) {
-          o.material = gm;
-          o.castShadow = false;
-          o.receiveShadow = false;
-          o.renderOrder = 4;
-        }
-      });
-      this.scene.add(M.root);
+      this.scene.add(this.ghostM.root);
     }
     this.ghostM.root.visible = false;
   }
   resetModel() {
     const m = this.model;
     for (const k in m.parts) m.parts[k].visible = true;
-    for (const w of m.wheels) w.visible = true;
+    for (let i = 0; i < 4; i++) m.showWheel(i, true);
     deformCar(this.car, m);
     this.defAt = 0;
     m.M.band.color.set(COMPOUNDS[this.car.compound].color);
@@ -377,12 +378,23 @@ export class Game {
       this.adT = (this.adT || 0) + dt;
       if (this.adT > 2.5) {
         this.adT = 0;
-        if (this.fps < 46 && this.scale > 0.55) {
+        // A capped display stays at the same frame rate however few pixels we draw.
+        const probe = this.scaleProbe;
+        this.scaleProbe = null;
+        if (probe && this.fps < probe.fps * 1.08) {
+          this.scale = probe.scale;
+          this.scaleHold = 12; // wait half a minute before testing again
+          this.resize();
+        } else if (this.fps < 46 && this.scale > 0.55 && !this.scaleHold) {
+          this.scaleProbe = { fps: this.fps, scale: this.scale };
           this.scale = Math.max(0.55, this.scale - 0.12);
           this.resize();
-        } else if (this.fps > 58 && this.scale < 1 && this.fps > 58.5) {
-          this.scale = Math.min(1, this.scale + 0.05);
-          this.resize();
+        } else {
+          if (this.scaleHold) this.scaleHold--;
+          if (this.fps > 48 && this.scale < 1) {
+            this.scale = Math.min(1, this.scale + 0.05);
+            this.resize();
+          }
         }
       }
     }
@@ -415,7 +427,7 @@ export class Game {
     m.blob.visible = true;
     if (this.ghostM) this.ghostM.root.visible = false;
     if (this.ribbon) this.ribbon.mesh.visible = false;
-    for (const w of m.wheels) w.visible = true;
+    for (let i = 0; i < 4; i++) m.showWheel(i, true);
     for (const k in m.parts) m.parts[k].visible = true;
     const a = yaw - p.side * (Math.PI * 0.5 - Math.sin(this.menuT * 0.12 + 0.6) * 0.8),
       W = innerWidth,
@@ -487,7 +499,10 @@ export class Game {
     // draw the car
     const m = this.model,
       q = c.q;
-    this.pose(m, c.pos[0], c.pos[1], c.pos[2], q[0], q[1], q[2], q[3], c.delta, c.wheels, this.spec);
+    // Display the fractional step on high-refresh screens without moving the physics car.
+    const pos = this.drawPos;
+    for (let i = 0; i < 3; i++) pos[i] = c.pos[i] + c.vel[i] * Math.min(this.acc, this.h);
+    this.pose(m, pos[0], pos[1], pos[2], q[0], q[1], q[2], q[3], c.delta, c.wheels, this.spec);
     emitEffects(this, dt, c.wheels, c.vel, c);
     if ((c.deformed || 0) > (this.defAt || 0) + 0.006 && (this.defT = (this.defT || 0) + dt) > 0.05) {
       this.defT = 0;
@@ -505,8 +520,7 @@ export class Game {
         const o = sampleGhost(this.ghost, T.t, this.go || (this.go = {}));
         this.pose(G, o.x, o.y, o.z, o.qx, o.qy, o.qz, o.qw, o.steer, null, this.spec);
         const d = Math.hypot(o.x - c.pos[0], o.z - c.pos[2]);
-        this.ghostMat.opacity = 0.34 * smooth(2.5, 9, d);
-        G.root.visible = d > 2.6;
+        G.fade(0.42 * smooth(2.5, 9, d));
         this.ghostP = o;
       } else {
         G.root.visible = false;
@@ -516,7 +530,7 @@ export class Game {
     if (this.ribbon) this.ribbon.mesh.visible = this.cfg.line;
     this.crew.g.visible = true;
     this.crew.update(dt, S.pit, c, m);
-    this.view(dt, input, c.pos, q, c.vel, c.loc, c);
+    this.view(dt, input, pos, q, c.vel, c.loc, c);
     this.after(dt, this.v[4].set(...c.vel), m.root.position);
     this.debris.update(dt);
     this.fx.update(dt, this.weather.windX * 0.5, this.weather.windZ * 0.5);
@@ -643,6 +657,11 @@ export class Game {
       case 'lap':
         e.lap.vs = this.ses.timer.ref ? this.refTime : null; // what the driver raced, before a record replaces it
         if (e.lap.valid) this.finishLap(e.lap);
+        if (this.ghostWet !== (this.weather.B > 0.05)) this.setGhost();
+        // The record is packed now. Only the best lap may be needed as a session ghost.
+        if (this.bestFrames && this.bestFrames !== this.ses.timer.best) this.bestFrames.frames = null;
+        this.bestFrames = this.ses.timer.best;
+        if (e.lap !== this.bestFrames) e.lap.frames = null;
         break;
       case 'sector':
         if (this.cfg.beeps) this.sound.tone(e.color === 'purple' ? 1320 : e.color === 'green' ? 990 : 620, 0.14, 0.07);
@@ -652,18 +671,17 @@ export class Game {
   }
   finishLap(lap) {
     const key = this.recKey(lap.wet),
-      g = packGhost(lap),
       old = this.cfg.store.ghost(key);
     if (!old || lap.time < old.time) {
       lap.record = true;
-      this.cfg.store.saveGhost(key, { ...g, date: Date.now(), wet: lap.wet });
+      this.cfg.store.saveGhost(key, { ...packGhost(lap), date: Date.now(), wet: lap.wet });
       this.setGhost();
     }
   }
   // parts that go back on
   refit(e) {
     const m = this.model;
-    for (const w of m.wheels) w.visible = true;
+    for (let i = 0; i < 4; i++) m.showWheel(i, true);
     if (e.compound) m.M.band.color.set(COMPOUNDS[e.compound].color);
     if (e.type === 'repaired') {
       for (const k in m.parts) m.parts[k].visible = true;
@@ -674,15 +692,16 @@ export class Game {
     const m = this.model,
       v = [vel[0] * 0.75 + (Math.random() - 0.5) * 4, 2.5 + Math.random() * 3, vel[2] * 0.75 + (Math.random() - 0.5) * 4];
     if (e.part === 'wheel') {
-      const w = m.wheels[e.wheel];
-      if (!w.visible) return;
+      const w = m.wheels[e.wheel],
+        spin = w.userData.spin;
+      if (!spin.visible) return;
       w.updateMatrixWorld(true);
-      const o = w.userData.spin.clone();
+      const o = spin.clone();
       o.applyMatrix4(w.matrixWorld);
       this.scene.add(o);
       this.debris.add(o, v, [6 + Math.random() * 14, Math.random() * 6 - 3, Math.random() * 8 - 4], 0.32);
       this.debris.list[this.debris.list.length - 1].wheel = true;
-      w.visible = false;
+      m.showWheel(e.wheel, false); // hub, disc and caliper stay
     } else {
       const p = m.parts[e.part];
       if (!p || !p.visible) return;
@@ -700,7 +719,7 @@ export class Game {
         o.add(n);
       }
       this.scene.add(o);
-      this.debris.add(o, v, [Math.random() * 12 - 6, Math.random() * 8 - 4, Math.random() * 12 - 6], 0.08);
+      this.debris.add(o, v, [Math.random() * 12 - 6, Math.random() * 8 - 4, Math.random() * 12 - 6], 0.08, true);
       p.visible = false;
     }
   }
@@ -748,6 +767,9 @@ export class Game {
     m.ext.forEach((x) => (x.visible = !inside));
     m.interior.visible = true;
     m.steer.visible = !(inside && cfg.hideWheel);
+    this.inside = inside;
+    // a dash that can be read makes the big gear and speed panel unnecessary; the open car's sits on the wheel, which may be hidden
+    this.dashSeen = inside && (m.steer.visible || !s.dims.open || !!m.dash?.fixed);
     this.shake = Math.max(0, this.shake - dt * 2.6);
     const v = Math.hypot(vel[0], vel[1], vel[2]),
       look = input.look,
@@ -913,8 +935,8 @@ export class Game {
       s = this.rp.start;
     this.refit({ type: 'repaired', compound: s.compound });
     for (const k of s.lost) {
-      const o = m.parts[k] || m.wheels[k]; // not every car has every part
-      if (o) o.visible = false;
+      if (typeof k === 'number') m.showWheel(k, false);
+      else if (m.parts[k]) m.parts[k].visible = false; // not every car has every part
     }
     if (s.hull) deformCar({ spec: this.spec, hull: s.hull }, m);
     this.debris.clear();
@@ -934,9 +956,10 @@ export class Game {
     this.debris.clear();
     this.fx.clear();
     this.skids.last = [null, null, null, null];
+    this.rl = c.loc; // the shadow under the car asks for the ground here again
     m.parts.frontWing.visible = !c.dmg.wingF;
     m.parts.rearWing.visible = !c.dmg.wingR;
-    m.wheels.forEach((w, i) => (w.visible = !c.wheels[i].off));
+    c.wheels.forEach((w, i) => m.showWheel(i, !w.off));
     m.M.band.color.set(COMPOUNDS[c.compound].color);
     deformCar(c, m);
     const q = c.q;
@@ -976,7 +999,7 @@ export class Game {
       if (e.type === 'dent') deformCar({ spec: this.spec, hull: e.hull }, m);
       else if (e.type === 'pop') {
         this.sound.pop?.(e.s, e.pipe);
-        emitPop(this, e.s, e.pipe);
+        emitPop(this, e.s, e.pipe, c.vel);
       } else this.onEvent(e, e.v, false);
     }
     emitEffects(this, ds, c.wheels, c.vel, c);

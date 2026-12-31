@@ -140,6 +140,19 @@ for (const tid in TRACKS) {
     };
     const who = `${id} ${tid}`;
     {
+      const S = mk();
+      S.car.fuel = 0;
+      say(who + ' unplanned stop gives enough fuel to leave', S.serviceTimes().litres === 10);
+      S.pit.order.set = true;
+      say(who + ' explicit no-fuel order wins', S.serviceTimes().litres === 0);
+      const timer = S.timer;
+      timer.off = true;
+      timer.begin(0);
+      for (const wheel of S.car.wheels) wheel.loc.lat = 50;
+      timer.update(0.001, false, false);
+      say(who + ' still beyond limits at the start of the next lap', !timer.valid);
+    }
+    {
       let hits = 0,
         n = 0;
       for (let x = p.s0 + 4; x < p.s3 - 2; x += 9) {

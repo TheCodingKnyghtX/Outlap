@@ -8,6 +8,7 @@ import { PitCrew } from '../src/render/crew.js';
 import { SuitKit } from '../src/render/crew/suit.js';
 import { Cast } from '../src/render/crew/cast.js';
 import { POSE } from '../src/render/crew/poses.js';
+import { buildGhost } from '../src/render/ghost.js';
 import { Particles } from '../src/render/particles.js';
 import { buildTrack, WALL } from '../src/sim/track.js';
 import { Car } from '../src/sim/car.js';
@@ -15,12 +16,13 @@ import { TRACKS } from '../src/sim/trackdata.js';
 import { CARS, COMPOUNDS } from '../src/sim/cars.js';
 import { stop } from './crew/sim.mjs';
 import { Weather } from '../src/sim/weather.js';
+import * as skin from '../src/render/skin.js';
 const QL = [
   { level: 0, shadow: 1024, step: 3, terrain: 18, trees: 520, parts: 260 },
   { level: 1, shadow: 2048, step: 2, terrain: 12, trees: 1200, parts: 600 },
   { level: 2, shadow: 2048, step: 2, terrain: 9, trees: 2200, parts: 1100 },
 ];
-const S = (window.studio = { THREE, U, CARS, LIVERIES, TRACKS });
+const S = (window.studio = { THREE, U, CARS, LIVERIES, TRACKS, buildGhost, skin });
 // ?level=0 shows the phone path, which draws straight to the canvas
 const LV = +(new URLSearchParams(location.search).get('level') ?? 1);
 const r = (S.r = makeRenderer(LV, { preserveDrawingBuffer: true }));
