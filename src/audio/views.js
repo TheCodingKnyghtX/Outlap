@@ -15,6 +15,6 @@ const cockpit = {
   // helmet, airbox right behind the head
   v10: V(0.8, 0.95, 0.9, 7200, 2, 0.6, 0.55),
   // carpets and glass: the trumpets at the front lead, the exhaust hums from behind
-  i6: V(0.5, 1.15, 0.8, 1900, 6, 0.45, 0.75),
+  i6: V(0.55, 1.28, 0.75, 2100, 4, 0.22, 0.38),
 };
 export const viewOf = (name, type) => (name === 'cockpit' ? cockpit[type] : outside[name] || outside.chase);

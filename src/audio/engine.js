@@ -1,5 +1,5 @@
 // The engine: dry pulse loops, kept in step with each other, played through fixed pipes.
-import { engineLoop, pipe, clipCurve } from './synth.js';
+import { engineLoop, pipe, clipCurve, fft } from './synth.js';
 import { VOICES } from './voices.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v),
   lerp = (a, b, u) => a + (b - a) * u;
@@ -8,6 +8,18 @@ export function steer(ctx, p, v, t = 0.02) {
   if (!Number.isFinite(v) || Math.abs(v - (p.aim ?? 1e9)) <= Math.abs(v) * 2e-4 + 1e-6) return;
   p.aim = v;
   p.setTargetAtTime(v, ctx.currentTime, t);
+}
+// how much a pipe lifts the sound where the engine's notes are, 100 to 1400 Hz, as one plain factor
+function level(ir, sr) {
+  const re = new Float64Array(32768),
+    im = new Float64Array(32768);
+  re.set(ir.subarray(0, 32768));
+  fft(re, im);
+  const a = Math.round((100 * 32768) / sr),
+    b = Math.round((1400 * 32768) / sr);
+  let p = 0;
+  for (let i = a; i < b; i++) p += re[i] * re[i] + im[i] * im[i];
+  return Math.sqrt(p / (b - a));
 }
 const cache = {}; // loops are kept per car, so going back to a car is instant
 export class Engine {
@@ -20,6 +32,9 @@ export class Engine {
         return n;
       };
     Object.assign(this, { ctx, E, V, spec });
+    // Low (phones) keeps the same voices through a cheaper chain: one mono pipe, a plain filter for the intake, no
+    // oversampling, and the coasting note taken from the power loops
+    const lite = !(level > 0);
     const n = level > 0 ? 65536 : 32768,
       N = level > 0 ? V.layers : 4,
       key = spec.id + n + '@' + ctx.sampleRate;
@@ -54,10 +69,10 @@ export class Engine {
       c.buffer = b;
       return c;
     };
-    const ex = conv(set.pipes),
+    const ex = conv(lite ? set.pipes.slice(0, 1) : set.pipes),
       clip = ctx.createWaveShaper();
     clip.curve = set.curve;
-    clip.oversample = '2x';
+    clip.oversample = lite ? 'none' : '2x';
     this.post = g(0.5);
     this.tone = ctx.createBiquadFilter();
     this.tone.type = 'lowpass';
@@ -65,7 +80,15 @@ export class Engine {
     this.tone.frequency.value = V.tone[0];
     // clipCurve covers -3..3
     const sc = g(1 / 3);
-    this.pre.connect(ex);
+    const oneIn = () => {
+      const m = g(1);
+      m.channelCount = 1;
+      m.channelCountMode = 'explicit';
+      return m;
+    };
+    const exIn = lite ? oneIn() : ex;
+    if (lite) exIn.connect(ex);
+    this.pre.connect(exIn);
     ex.connect(sc);
     sc.connect(clip);
     clip.connect(this.post);
@@ -84,16 +107,22 @@ export class Engine {
     mg.connect(this.exOut);
     this.exOut.connect(out.ex);
     // air going in: all cylinders share it, and the throttle plate opens and shuts it
-    const mono = g(1);
-    mono.channelCount = 1;
-    mono.channelCountMode = 'explicit';
+    const mono = oneIn();
     this.plate = g(0);
-    const ic = conv([set.intake]);
+    let ic, icOut;
+    if (lite) {
+      ic = ctx.createBiquadFilter();
+      ic.type = 'lowpass';
+      ic.Q.value = 0.8;
+      ic.frequency.value = 1400;
+      icOut = g(set.inGain);
+      ic.connect(icOut);
+    } else ic = icOut = conv([set.intake]);
     this.inOut = g(0);
     this.on.connect(mono);
     mono.connect(this.plate);
     this.plate.connect(ic);
-    ic.connect(this.inOut);
+    icOut.connect(this.inOut);
     this.inOut.connect(out.in);
     this.nodes = [
       this.on,
@@ -113,6 +142,8 @@ export class Engine {
       mono,
       this.plate,
       ic,
+      icOut,
+      exIn,
       this.inOut,
       this.beatF,
       this.beatG,
@@ -133,7 +164,9 @@ export class Engine {
         this.nodes.push(q);
         return { s, g: q.gain, rpm: b.rpm };
       };
-      return { rpm: l.on.rpm, on: mk(l.on, this.on), off: mk(l.off, this.off) };
+      const on = mk(l.on, this.on);
+      if (lite) this.nodes[this.nodes.length - 1].connect(this.off);
+      return { rpm: l.on.rpm, on, off: lite ? null : mk(l.off, this.off) };
     });
     this.load = 0;
   }
@@ -150,9 +183,12 @@ export class Engine {
       pipes: [pipe(V.pipe, 0, sr), pipe(V.pipe, 1, sr)],
       intake: pipe(V.intake, 0, sr),
       curve: clipCurve(),
+      // how much the intake's pipe lifts the sound: the plain filter on Low is given the same
+      inGain: level(pipe(V.intake, 0, sr), sr),
       loops: Array.from({ length: N }, (_, i) => {
         const rpm = lo * Math.pow(hi / lo, i / (N - 1));
-        return { on: buf(engineLoop(V, rpm, true, n, sr, 100 + i)), off: buf(engineLoop(V, rpm, false, n, sr, 200 + i)) };
+        const on = buf(engineLoop(V, rpm, true, n, sr, 100 + i));
+        return { on, off: n > 32768 ? buf(engineLoop(V, rpm, false, n, sr, 200 + i)) : null };
       }),
     };
   }
@@ -172,10 +208,10 @@ export class Engine {
       const l = L[i],
         w = Math.max(0, 1 - Math.abs(u - i));
       steer(c, l.on.g, w, 0.012);
-      steer(c, l.off.g, w, 0.012);
+      if (l.off) steer(c, l.off.g, w, 0.012);
       // every loop turns at the right speed all the time, heard or not: that keeps them in step
       l.on.s.playbackRate.setTargetAtTime((rpm / l.on.rpm) * s.pitch, c.currentTime, 0.011);
-      l.off.s.playbackRate.setTargetAtTime((rpm / l.off.rpm) * s.pitch, c.currentTime, 0.011);
+      l.off?.s.playbackRate.setTargetAtTime((rpm / l.off.rpm) * s.pitch, c.currentTime, 0.011);
     }
     const drive = lerp(V.drive[0], V.drive[1], Math.pow(load, 0.7) * (0.45 + 0.55 * hi));
     steer(c, this.on.gain, Math.pow(load, 0.8), 0.014);
@@ -204,7 +240,7 @@ export class Engine {
     this.beat.stop();
     for (const l of this.layers) {
       l.on.s.stop();
-      l.off.s.stop();
+      l.off?.s.stop();
     }
     for (const n of this.nodes) n.disconnect();
   }
