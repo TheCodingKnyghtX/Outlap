@@ -5,6 +5,7 @@ import { join, sharing } from './car/geo.js';
 import { coupe } from './car/coupe.js';
 import { paintMap, inkPanels } from './car/sheet.js';
 import { LIVERIES, paintCar } from './car/liveries.js';
+import { Glow } from './car/glow.js';
 import { deformCar, remember } from './car/damage.js';
 import { wheelMesh } from './car/wheels.js';
 import { formula } from './car/formula.js';
@@ -160,6 +161,8 @@ export function buildCar(spec, opt = {}) {
     root.add(w);
     out.wheels.push(w);
   }
+  // light on the paint: lit windows at night, the reveal in the garage
+  if (sheet && hi) out.glow = new Glow(M.paint, map);
   // paint, or paint again: same canvas, same meshes
   out.repaint = (design = out.livery, number = out.number || '27') => {
     const l = find(design);
@@ -177,6 +180,7 @@ export function buildCar(spec, opt = {}) {
         g.drawImage(sheet.canvas, 0, 1016 * k, map.w * k, 8 * k, 0, -1032 * k, map.w * k, 8 * k);
       }
       sheet.needsUpdate = true;
+      out.glow?.wear(l, spec.id, number);
     }
     const f = l.finish || {};
     for (const m of [M.paint, M.solid, M.acc]) {
@@ -184,7 +188,7 @@ export function buildCar(spec, opt = {}) {
       m.metalness = f.metal ?? (hi ? 0.12 : 0.1);
       if (hi) m.clearcoat = f.coat ?? 1;
     }
-    M.solid.color.set(l.base);
+    M.solid.color.set(l.sill || l.base);
     M.acc.color.set(l.a);
     out.redress?.(l);
     M.cal.color.set(l.cal || l.a);
@@ -242,6 +246,7 @@ export function buildCar(spec, opt = {}) {
     out.blob.material.map.dispose();
     out.blob.material.dispose();
     sheet?.dispose();
+    out.glow?.dispose();
     cb?.dispose();
     out.dash?.tx.dispose();
     for (const k in M) M[k].dispose();
