@@ -128,19 +128,18 @@ export class Debris {
     this.list = [];
     this.loc = { i: 0, d: 0, lat: 0, s: 0 };
   }
-  add(obj, vel, spin, r) {
+  // own: the geometry was made for this piece and goes with it
+  add(obj, vel, spin, r, own) {
     obj.updateMatrixWorld(true);
     this.scene.attach(obj);
-    this.list.push({ o: obj, v: vel, w: spin, r, i: -1, rest: 0 });
-    if (this.list.length > 60) {
-      const d = this.list.shift();
-      this.scene.remove(d.o);
-    }
+    this.list.push({ o: obj, v: vel, w: spin, r, i: -1, rest: 0, own });
+    if (this.list.length > 60) this.drop(this.list.shift());
   }
   chip(x, y, z, vx, vy, vz, mat) {
-    const s = 0.05 + Math.random() * 0.16,
-      m = new THREE.Mesh(this.cg || (this.cg = new THREE.BoxGeometry(1, 0.06, 0.6)), mat);
-    m.scale.set(s, s, s * (1 + Math.random()));
+    const s = 0.07 + Math.random() * Math.random() * 0.3,
+      m = new THREE.Mesh((this.shards ||= [1, 2, 3, 4].map(shard))[(Math.random() * 4) | 0], mat);
+    m.scale.set(s * (0.7 + Math.random() * 0.6), s, s);
+    m.rotation.set(Math.random() * 6, Math.random() * 6, 0);
     m.position.set(x, y, z);
     this.scene.add(m);
     this.list.push({
@@ -152,10 +151,7 @@ export class Debris {
       rest: 0,
       chip: true,
     });
-    if (this.list.length > 60) {
-      const d = this.list.shift();
-      this.scene.remove(d.o);
-    }
+    if (this.list.length > 60) this.drop(this.list.shift());
   }
   update(dt) {
     const t = this.t,
@@ -203,9 +199,49 @@ export class Debris {
     }
   }
   clear() {
-    for (const d of this.list) this.scene.remove(d.o);
+    for (const d of this.list) this.drop(d);
     this.list = [];
   }
+  drop(d) {
+    this.scene.remove(d.o);
+    if (d.own) d.o.traverse((o) => o.geometry?.dispose());
+  }
+  dispose() {
+    this.clear();
+    this.shards?.forEach((g) => g.dispose());
+    this.shards = null;
+  }
+}
+// a torn piece of bodywork: a sheet with a ragged outline, bent and with one corner folded over
+function shard(seed) {
+  let h = seed * 7919;
+  const r = () => (h = (h * 16807) % 2147483647) / 2147483647,
+    n = 9,
+    bend = 0.5 + r() * 0.9,
+    fold = r() * 6.28,
+    P = [],
+    rim = [],
+    lift = (x, z) => {
+      const e = Math.max(0, x * Math.cos(fold) + z * Math.sin(fold) - 0.22);
+      return x * x * bend + e * 1.3 + z * x * 0.3;
+    },
+    at = (x, z) => [x, lift(x, z), z];
+  for (let i = 0; i < n; i++) {
+    const a = ((i + r() * 0.55) / n) * Math.PI * 2,
+      d = (i % 2 ? 0.34 : 0.56) * (0.75 + r() * 0.5);
+    rim.push([Math.cos(a) * d, Math.sin(a) * d * 0.72]);
+  }
+  for (let i = 0; i < n; i++) {
+    const a = rim[i],
+      b = rim[(i + 1) % n],
+      t = [at(0, 0), at(...b), at(...a)];
+    P.push(...t.flat(), ...[t[0], t[2], t[1]].flatMap(([x, y, z]) => [x, y - 0.05, z]));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((P.length / 3) * 2), 2));
+  g.computeVertexNormals();
+  return g;
 }
 
 // ribbon on the racing line, coloured by how hard the reference car is braking

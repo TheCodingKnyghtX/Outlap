@@ -174,7 +174,9 @@ export class Session {
       c = this.car,
       q = this.spec.pit,
       D = c.dmg;
-    const fuel = Math.min(o.fuel, this.spec.fuelMax - c.fuel);
+    // A driver who never opened the pit plan should be able to leave on an empty tank.
+    const request = !o.set && !o.fuel && c.fuel < 2 ? 10 : o.fuel;
+    const fuel = Math.min(request, this.spec.fuelMax - c.fuel);
     const ty = o.tyres ? q.tyres + c.wheels.filter((w) => w.off).length * 4 : 0,
       fu = fuel > 0 ? 1.2 + fuel / q.fuel : 0;
     const dmg =
