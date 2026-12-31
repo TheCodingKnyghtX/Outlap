@@ -4,7 +4,7 @@
 import { KIND } from './trim.js';
 import { rbox, pipe, turned, plate, rrect, stitches, surface, frame, text, cut } from './cabin_kit.js';
 import { greenhouse, door } from './cabin.js';
-import { formulaShape } from './body.js';
+import { formulaRim } from './body.js';
 import { key, rotary, seat } from './cabin_gt.js';
 
 const BLACK = ['#171c20', 0.6],
@@ -94,16 +94,12 @@ export function hub(F, hi) {
 
 // A padded edge following the opening of the survival cell. The liner continues down past the elbows.
 export function singleSeat(Q, hi) {
-  const { Yc, B } = formulaShape();
   for (const s of [-1, 1]) {
     const rail = [],
       wall = [];
     const n = cut(30, 10);
     for (let i = 0; i <= n; i++) {
-      const a = (Math.PI * i) / n,
-        z = -0.065 + 0.405 * Math.cos(a),
-        x = s * 0.226 * Math.sin(a) * (z > 0.1 ? 0.88 : 1),
-        y = Yc(z) + B(z) * 0.93;
+      const [x, y, z] = formulaRim((s * (Math.PI * i)) / n);
       rail.push([x, y + 0.001, z]);
       wall.push([
         [x, y, z],
@@ -136,7 +132,7 @@ export function singleSeat(Q, hi) {
         ),
         BLACK,
       );
-      Q.add(rbox(0.024, 0.042, 0.012), STEEL, s * 0.156, 0.585, 0.151, 0, s * 0.76);
+      Q.add(rbox(0.024, 0.042, 0.012), STEEL, s * 0.19, 0.585, 0.151, 0, s * 0.76);
     }
   }
   Q.in(frame([0, 0.585, 0.329], 0, 0.18), () => {
@@ -144,7 +140,7 @@ export function singleSeat(Q, hi) {
     for (const s of [-1, 1]) pin(Q, s * 0.093, 0.018, 0.022, 0.007);
   });
   if (hi)
-    Q.in(frame([0.155, 0.611, 0.144], 0.9, 0.42), () => {
+    Q.in(frame([0.19, 0.6, 0.12], 0.9, 0.42), () => {
       Q.add(rbox(0.074, 0.038, 0.036), TWILL);
       rotary(Q, 0, 0, 0.018, 0.008, 'BAL', 9, 0.61, { look: RED });
       pin(Q, 0.026, 0, 0.018);

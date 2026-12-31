@@ -1,7 +1,7 @@
 // Bodywork of the open-wheel car.
 import { THREE, mix, merge, box } from '../shared.js';
 import { grid, tube, foil, shape2, at } from './geo.js';
-import { formulaShape } from './body.js';
+import { formulaShape, formulaRim } from './body.js';
 
 export function formula(out, add, M, spec, map) {
   const F = formulaShape(),
@@ -56,19 +56,14 @@ export function formula(out, add, M, spec, map) {
     F.tub,
     rng(...F.tubZ, 64),
     0,
-    (z, k) => (z > -0.47 && z < 0.34 && (k + 0.5) / 28 < 0.125 * Math.min(1, 0.55 + (0.34 - z) * 1.2) ? null : 'a'),
+    (z, k) => (z > -0.47 && k < (z < 0.26 ? 3 : z < 0.32 ? 2 : 0) ? null : 'a'),
     { tag: 'tub' },
   );
   add(at(new THREE.SphereGeometry(1, 16, 10).scale(0.055, 0.035, 0.05), 0, 0.245, 2.35), M.acc);
   // cockpit rim
   {
     const p = [];
-    for (let k = 0; k <= 30; k++) {
-      const a = (k / 30) * Math.PI * 2,
-        z = -0.065 + Math.cos(a) * 0.41,
-        x = Math.sin(a) * 0.235 * (z > 0.1 ? 0.88 : 1);
-      p.push(new THREE.Vector3(x, Yc(z) + B(z) * 0.93, z));
-    }
+    for (let k = 0; k <= 30; k++) p.push(new THREE.Vector3(...formulaRim((k / 30) * Math.PI * 2)));
     add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p, true), 60, 0.02, 8, true), M.black);
   }
   // airbox and engine cover

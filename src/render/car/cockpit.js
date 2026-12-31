@@ -258,6 +258,9 @@ export function formulaCockpit(o) {
   hub(F, hi);
   const col = column(out, interior),
     bake = hi && shadeBaker(Q.trim);
+  // a slightly smaller wheel, so hands clear the sides
+  out.wheelScale = 0.95;
+  out.steer.scale.setScalar(out.wheelScale);
   finishKit(out, Q, M, interior, bake);
   finishKit(out, W, M, col.turn, bake, col.matrix);
   finishKit(out, F, M, col.still, bake, col.matrix);
@@ -294,6 +297,7 @@ export function driverAndWheel({ out, M, body, interior, open, level = 2 }) {
     level,
     centre: out.wheelPos,
     tilt: out.wheelTilt,
+    scale: out.wheelScale,
     grip: gt ? [0.1475, 0.022] : open ? [0.125, 0.006] : [0.158, 0.012],
     path: gt ? GT_GRIP : open ? F_GRIP : null,
   });

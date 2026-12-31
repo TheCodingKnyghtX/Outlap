@@ -88,7 +88,7 @@ function beanGlove(r, level) {
 // grip: where the left hand holds the wheel, [x, y] from its centre in the wheel's plane (x left). path: the shape of a grip
 // that is only part of a rim, so the hand can lie along it.
 export class Hands {
-  constructor({ mat, livery, level, centre, tilt, grip = [0.15, 0], r = 0.0165, path = null }) {
+  constructor({ mat, livery, level, centre, tilt, scale = 1, grip = [0.15, 0], r = 0.0165, path = null }) {
     const G = (this.g = new THREE.Group());
     let [x, y] = grip,
       lean = Math.atan2(y, x);
@@ -112,6 +112,7 @@ export class Hands {
       y = mix(B[i][2], B[i + 1][2], u);
       lean = mix(B[i][3], B[i + 1][3], u);
     }
+    this.size = new THREE.Vector3(scale, scale, scale);
     this.wheel = new THREE.Matrix4().makeRotationX(tilt).setPosition(...centre);
     const left = beanGlove(r, level);
     this.side = [1, -1].map((s) => {
@@ -134,7 +135,7 @@ export class Hands {
   pose(rot, away = 0, to = null) {
     for (const k of this.side) {
       const M = k.hand.matrix;
-      M.copy(this.wheel).multiply(this.m.makeRotationZ(rot)).multiply(k.at);
+      M.copy(this.wheel).multiply(this.m.makeRotationZ(rot)).scale(this.size).multiply(k.at);
       if (k.s < 0 && away > 0 && to) {
         // slide off the rim in an arc
         const q = away * away * (3 - 2 * away);
