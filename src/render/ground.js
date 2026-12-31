@@ -101,7 +101,7 @@ export function groundMaterial(kind, opt = {}) {
         '#include <color_fragment>',
         `#include <color_fragment>\n{ ${K.code}
         float f=${soft ? 'uFilm*.7' : 'filmAt()'}; gWet=smoothstep(0.,.22,f); gPool=${soft ? '0.' : 'smoothstep(.42,1.5,f)'};
-        c*=mix(1.,${soft ? '.66' : '.50'},gWet); gR=mix(R,${soft ? '.72' : '.20'},gWet); gR=mix(gR,.035,gPool); gB=bump*(1.-.93*gWet)*(1.-.8*gPool); diffuseColor.rgb=c; }`,
+        c*=mix(1.,${soft ? '.7' : '.56'},gWet); gR=mix(R,${soft ? '.72' : '.20'},gWet); gR=mix(gR,.035,gPool); gB=bump*(1.-.93*gWet)*(1.-.8*gPool); diffuseColor.rgb=c; }`,
       )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gR;')
       .replace(

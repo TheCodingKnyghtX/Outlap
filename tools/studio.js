@@ -46,6 +46,7 @@ S.world = (o) => {
   S.track = buildTrack(TRACKS[o.track]);
   S.w = buildWorld(S.track, S.scene, S.q, r);
   S.fx = new Particles(S.scene, S.q.parts);
+  S.sky.bake(S.w, S.track);
   return Object.keys(S.w).join();
 };
 // flat floor with cars on it. list: [{ car, livery, number, x, z, yaw, steer }]
@@ -104,7 +105,8 @@ S.look = (p, t, fov = 45) => {
   S.cam.fov = fov;
   S.cam.updateProjectionMatrix();
   S.cam.lookAt(...t);
-  S.sky.update(0.016, new THREE.Vector3(t[0], 0, t[2]));
+  S.cam.updateMatrixWorld();
+  S.sky.update(0.016, new THREE.Vector3(...t), S.cam);
   return S.render();
 };
 // by track position: from (s, lat, height) towards `ahead` metres further on
