@@ -56,7 +56,8 @@ function start({ out, M, closed, level }) {
       show = !(inside && cfg.hideWheel);
     out.steer.visible = show;
     if (out.hands) out.hands.g.visible = show && !(inside && cfg.hideHands);
-    const rot = inside && c ? Math.max(-8, Math.min(8, c.delta * out.spec.steer.ratio * (input.mode === 'wheel' ? 1 : 0.62))) : 0;
+    // delta is positive to the left; seen from the seat a positive turn about the column is to the right, so it is negated
+    const rot = inside && c ? -Math.max(-8, Math.min(8, c.delta * out.spec.steer.ratio * (input.mode === 'wheel' ? 1 : 0.62))) : 0;
     out.steer.rotation.z = rot;
     out.cabin.move?.(G, c, inside);
     if (out.hands?.g.visible) out.hands.pose(rot, out.cabin.reach, out.cabin.target);
