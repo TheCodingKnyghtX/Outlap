@@ -294,10 +294,8 @@ export function driverAndWheel({ out, M, body, interior, open, level = 2 }) {
     level,
     centre: out.wheelPos,
     tilt: out.wheelTilt,
-    eye: out.eye,
     grip: gt ? [0.1475, 0.022] : open ? [0.125, 0.006] : [0.158, 0.012],
     path: gt ? GT_GRIP : open ? F_GRIP : null,
-    round: !gt && !open,
   });
   interior.add(out.hands.g);
   // driver, for everyone looking in from outside

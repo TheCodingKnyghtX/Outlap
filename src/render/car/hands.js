@@ -1,123 +1,140 @@
-// The driver's hands and forearms: gloves from skin.js on the rim, sleeves that reach back to an elbow that stays with the body.
-import { THREE, clamp, mix, smooth } from '../shared.js';
-import { grid, mirrorX } from './geo.js';
-import { gloveGeo, dress, GLOVE } from '../skin.js';
+// The driver's hands: small, simple gloves with their fingers closed round the rim and a short cuff. They are fixed to the
+// wheel, so they never come loose from it, and there are no long arms to run into the sides of a narrow cockpit.
+import { THREE, clamp, mix } from '../shared.js';
+import { mirrorX } from './geo.js';
+import { dress, GLOVE } from '../skin.js';
 import { KIND } from './trim.js';
 
-// gloves are the same for every car and livery, so their shape is worked out once
-const GLOVES = {};
-export const glove = (pose, r, level) =>
-  (GLOVES[pose + r + level] ||= gloveGeo({ pose, r, cell: level > 1 ? 0.0044 : level > 0 ? 0.0056 : 0.017, seams: level > 0 }));
-export const gloveLook = (L) => {
+const gloveLook = (L) => {
   const o = [];
-  o[GLOVE.fabric] = [L.glove || '#2b3842', 0.92, 0, KIND.cloth];
+  o[GLOVE.fabric] = [L.glove || '#2b3842', 0.9, 0, KIND.cloth];
   o[GLOVE.palm] = ['#3a4044', 0.72, 0, KIND.rubber];
-  o[GLOVE.pad] = ['#4a545b', 0.6, 0, KIND.rubber];
+  o[GLOVE.pad] = ['#59646c', 0.6, 0, KIND.rubber];
   o[GLOVE.cuff] = ['#1a2025', 0.88, 0, KIND.cloth];
   o[GLOVE.seam] = [L.trim || '#d9d6cc', 0.8];
   return o;
 };
-const FORE = 0.25,
-  UPPER = 0.3;
-// a race suit sleeve along +z, from inside the cuff at 0 to the elbow at FORE, with the folds that cloth makes
-export function sleeveGeo(r0 = 0.0265, r1 = 0.05, n = 28, m = 18) {
-  const rows = [];
-  for (let i = 0; i <= n; i++) {
-    const f = i / n,
-      w = f * (1 - f) * 4,
-      row = [];
-    for (let j = 0; j <= m; j++) {
-      const q = (j / m) * Math.PI * 2,
-        fold =
-          Math.sin(f * 21 + 1.6 * Math.sin(q) + 0.8 * Math.sin(q * 2 + f * 5)) * 0.0023 * w +
-          Math.sin(f * 47 + 2 * Math.cos(q + 1)) * 0.001 * w,
-        r = r0 + (r1 - r0) * Math.pow(f, 0.8) + fold + 0.004 * w;
-      row.push([Math.cos(q) * r, Math.sin(q) * r * 0.94, f * (FORE + 0.03)]);
-    }
-    rows.push(row);
+
+// The left glove, around a rim of radius r that runs along y through the origin. x points out from the wheel's centre,
+// z away from the driver.
+function beanGlove(r, level) {
+  const hi = level > 0,
+    around = hi ? 10 : 6,
+    R = r + 0.006,
+    parts = [];
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const put = (g, part) => {
+    parts.push([g.index ? g.toNonIndexed() : g, part]);
+    if (g.index) g.dispose();
+  };
+  const ball = (at, rx, ry, rz, part) =>
+    put(new THREE.SphereGeometry(1, around + 4, around).scale(rx, ry, rz).translate(at.x, at.y, at.z), part);
+  // a round-ended sausage through a few points
+  const sausage = (pts, rad, part) => {
+    put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), hi ? 14 : 7, rad, around, false), part);
+    for (const p of [pts[0], pts[pts.length - 1]]) ball(p, rad, rad, rad, part);
+  };
+  // four fingers, from the driver's side round the outside of the rim to the far side
+  [0.0235, 0.0078, -0.0078, -0.0225].forEach((y, i) => {
+    const round = (deg, out = 0) => {
+      const a = (deg * Math.PI) / 180;
+      return V(Math.cos(a) * (R + out), y, Math.sin(a) * (R + out));
+    };
+    sausage(
+      [-95, -45, 5, 55, i === 3 ? 90 : 110].map((d) => round(d)),
+      i === 3 ? 0.0074 : 0.0084,
+      GLOVE.fabric,
+    );
+    if (hi) ball(round(-38, 0.0072), 0.0048, 0.0056, 0.0048, GLOVE.pad);
+  });
+  ball(V(0.003, -0.002, -(r + 0.008)), 0.019, 0.034, 0.015, GLOVE.fabric);
+  ball(V(0.009, -0.017, -(r + 0.006)), 0.014, 0.021, 0.013, GLOVE.palm);
+  // thumb, hooked over the inside of the rim
+  sausage(
+    [V(-0.004, -0.004, -(r + 0.012)), V(-(r + 0.002), 0.024, -(r * 0.6)), V(-(r + 0.004), 0.037, 0.004)],
+    0.0092,
+    GLOVE.fabric,
+  );
+  // short cuff toward where the arm would be, with a band in the livery's trim colour
+  const from = V(0.009, -0.022, -(r + 0.012)),
+    dir = V(0.22, -0.72, -0.66).normalize(),
+    turn = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), dir);
+  const ring = (g, along, part) => {
+    g.applyQuaternion(turn).translate(from.x + dir.x * along, from.y + dir.y * along, from.z + dir.z * along);
+    put(g, part);
+  };
+  ring(new THREE.CylinderGeometry(0.0195, 0.0165, 0.036, around + 6, 1, true), 0.018, GLOVE.cuff);
+  ring(new THREE.TorusGeometry(0.0185, 0.0024, 6, around + 8).rotateX(Math.PI / 2), 0.027, GLOVE.seam);
+  ring(new THREE.SphereGeometry(0.0195, around + 4, around).scale(1, 0.45, 1), 0.036, GLOVE.cuff);
+  // one mesh, with a part number on every vertex for the colours
+  const g = new THREE.BufferGeometry(),
+    n = parts.reduce((a, [p]) => a + p.attributes.position.count, 0),
+    all = { position: new Float32Array(n * 3), normal: new Float32Array(n * 3), uv: new Float32Array(n * 2) },
+    part = new Float32Array(n);
+  let at = 0;
+  for (const [p, id] of parts) {
+    const c = p.attributes.position.count;
+    for (const k in all) all[k].set(p.attributes[k].array, at * p.attributes[k].itemSize);
+    part.fill(id, at, at + c);
+    at += c;
+    p.dispose();
   }
-  const g = grid(rows, (i, j) => [j / m, i / n], null, true).a,
-    N = g.attributes.normal;
-  for (let i = 0; i <= n; i++) {
-    const p = i * (m + 1),
-      q = p + m,
-      x = N.getX(p) + N.getX(q),
-      y = N.getY(p) + N.getY(q),
-      z = N.getZ(p) + N.getZ(q),
-      l = Math.hypot(x, y, z) || 1;
-    N.setXYZ(p, x / l, y / l, z / l);
-    N.setXYZ(q, x / l, y / l, z / l);
-  }
+  for (const k in all) g.setAttribute(k, new THREE.BufferAttribute(all[k], k === 'uv' ? 2 : 3));
+  g.setAttribute('part', new THREE.BufferAttribute(part, 1));
+  g.setIndex([...Array(n).keys()]); // mirrorX turns the triangles round through the index
   return g;
 }
 
-// grip: where the left hand holds the wheel, [x, y] from its centre in the wheel's plane (x left). round: the rim slides through
-// the hands beyond about 100 degrees instead of crossing the arms. path: a grip that is only part of a rim; the hands slide along
-// it, so they lag behind the wheel and stay off the display for as long as they can.
+// grip: where the left hand holds the wheel, [x, y] from its centre in the wheel's plane (x left). path: the shape of a grip
+// that is only part of a rim, so the hand can lie along it.
 export class Hands {
-  constructor({ mat, livery, level, centre, tilt, eye, grip = [0.15, 0], r = 0.0165, round = false, path = null }) {
+  constructor({ mat, livery, level, centre, tilt, grip = [0.15, 0], r = 0.0165, path = null }) {
     const G = (this.g = new THREE.Group());
-    this.look = (L) => {
-      for (const s of this.side) {
-        dress(s.hand.geometry, gloveLook(L));
-        dress(s.sleeve.geometry, [[(L.suit || L).base, 0.92, 0, KIND.cloth]]);
-      }
-    };
-    this.round = round;
+    let [x, y] = grip,
+      lean = Math.atan2(y, x);
     if (path) {
-      // where the bar is and which way it runs, by angle from the wheel's centre
+      // the point on the grip level with `grip`, and the way the grip runs there
       const c = new THREE.CatmullRomCurve3(
-        path.map(([x, y]) => new THREE.Vector3(x, y, 0)),
-        false,
-        'centripetal',
-      );
-      this.bar = Array.from({ length: 41 }, (_, i) => {
-        const p = c.getPointAt(i / 40),
-          t = c.getTangentAt(i / 40);
-        return [Math.atan2(p.y, p.x), p.x, p.y, Math.atan2(-t.x, t.y)];
-      });
-      this.a0 = Math.atan2(grip[1], grip[0]);
+          path.map(([px, py]) => new THREE.Vector3(px, py, 0)),
+          false,
+          'centripetal',
+        ),
+        want = Math.atan2(y, x),
+        B = Array.from({ length: 41 }, (_, i) => {
+          const p = c.getPointAt(i / 40),
+            t = c.getTangentAt(i / 40);
+          return [Math.atan2(p.y, p.x), p.x, p.y, Math.atan2(-t.x, t.y)];
+        });
+      let i = 0;
+      while (i < B.length - 2 && B[i + 1][0] < want) i++;
+      const u = clamp((want - B[i][0]) / (B[i + 1][0] - B[i][0]), 0, 1);
+      x = mix(B[i][1], B[i + 1][1], u);
+      y = mix(B[i][2], B[i + 1][2], u);
+      lean = mix(B[i][3], B[i + 1][3], u);
     }
     this.wheel = new THREE.Matrix4().makeRotationX(tilt).setPosition(...centre);
-    this.base = glove('rim', r, level);
-    const sl = sleeveGeo(undefined, undefined, level > 0 ? 28 : 5, level > 0 ? 18 : 6);
+    const left = beanGlove(r, level);
     this.side = [1, -1].map((s) => {
-      const hand = new THREE.Mesh(s > 0 ? this.base.clone() : mirrorX(this.base), mat),
-        sleeve = new THREE.Mesh(sl.clone(), mat);
-      G.add(hand, sleeve);
+      const hand = new THREE.Mesh(s > 0 ? left.clone() : mirrorX(left), mat);
+      G.add(hand);
       hand.matrixAutoUpdate = false;
-      hand.castShadow = sleeve.castShadow = false;
-      return {
-        s,
-        hand,
-        sleeve,
-        grip: new THREE.Vector3(s * grip[0], grip[1], 0),
-        wrist: new THREE.Vector3(s * this.base.wrist[0], this.base.wrist[1], this.base.wrist[2]),
-        arm: new THREE.Vector3(s * this.base.arm[0], this.base.arm[1], this.base.arm[2]),
-        shoulder: new THREE.Vector3(eye[0] + s * 0.19, eye[1] - 0.2, eye[2] + 0.02),
-      };
+      hand.castShadow = false;
+      const at = new THREE.Matrix4().makeRotationZ(s * lean).setPosition(s * x, y, 0);
+      return { s, hand, at };
     });
-    sl.dispose();
+    left.dispose();
     this.m = new THREE.Matrix4();
-    this.v = Array.from({ length: 6 }, () => new THREE.Vector3());
+    this.look = (L) => {
+      for (const k of this.side) dress(k.hand.geometry, gloveLook(L));
+    };
     this.look(livery);
     this.pose(0);
   }
   // rot: wheel angle as on the steering group; away: 0 to 1, right hand on its way to the gear lever at `to` (car space)
   pose(rot, away = 0, to = null) {
-    const [w, d, e, a, b] = this.v,
-      lim = 1.9,
-      h = this.round ? lim * Math.tanh(rot / lim) : rot;
     for (const k of this.side) {
-      const M = k.hand.matrix,
-        m = this.m;
-      // the hand turns a little round the bar so the wrist lines up with the forearm
-      M.copy(this.wheel).multiply(m.makeRotationZ(h));
-      if (this.bar) {
-        const lag = 0.62 * Math.sign(rot) * smooth(0.25, 1.9, Math.abs(rot)),
-          q = this.onBar(this.a0 - k.s * lag);
-        M.multiply(m.makeTranslation(k.s * q[1], q[2], 0)).multiply(m.makeRotationZ(k.s * q[3]));
-      } else M.multiply(m.makeTranslation(k.grip.x, k.grip.y, 0));
+      const M = k.hand.matrix;
+      M.copy(this.wheel).multiply(this.m.makeRotationZ(rot)).multiply(k.at);
       if (k.s < 0 && away > 0 && to) {
         // slide off the rim in an arc
         const q = away * away * (3 - 2 * away);
@@ -125,50 +142,7 @@ export class Hands {
         M.elements[13] += (to.y - M.elements[13]) * q + 0.03 * Math.sin(Math.PI * q);
         M.elements[14] += (to.z - M.elements[14]) * q - 0.03 * Math.sin(Math.PI * q);
       }
-      w.copy(k.wrist).applyMatrix4(M);
-      this.elbow(w, k, e);
-      a.copy(e).sub(w).normalize();
-      d.copy(k.arm).transformDirection(M);
-      // angle between them round the bar
-      b.set(0, 1, 0).transformDirection(M);
-      const x = d.dot(a) - d.dot(b) * a.dot(b),
-        y = b.dot(d.cross(a)),
-        t = clamp(Math.atan2(y, x), -0.5, 0.5);
-      M.multiply(m.makeRotationY(t));
-      w.copy(k.wrist).applyMatrix4(M);
-      this.elbow(w, k, e);
-      d.copy(k.arm).transformDirection(M);
-      const S = k.sleeve;
-      S.position.copy(w).addScaledVector(d, 0.05);
-      // Both endpoints are in the car frame, including while the car is turning.
-      S.quaternion.setFromUnitVectors(b.set(0, 0, 1), a.copy(e).sub(S.position).normalize());
       k.hand.matrixWorldNeedsUpdate = true;
     }
-  }
-  onBar(a) {
-    const B = this.bar,
-      o = (this.barAt ||= [0, 0, 0, 0]);
-    let i = 0;
-    while (i < B.length - 2 && B[i + 1][0] < a) i++;
-    const t = clamp((a - B[i][0]) / (B[i + 1][0] - B[i][0]), 0, 1);
-    for (let j = 1; j < 4; j++) o[j] = mix(B[i][j], B[i + 1][j], t);
-    return o;
-  }
-  elbow(w, k, out) {
-    const a = this.v[5].copy(w).sub(k.shoulder),
-      L = Math.min(a.length(), FORE + 0.06 + UPPER - 0.005),
-      f = FORE + 0.06,
-      c = (UPPER * UPPER + L * L - f * f) / (2 * L),
-      h = Math.sqrt(Math.max(0, UPPER * UPPER - c * c));
-    a.normalize();
-    // elbows hang down and out
-    const px = k.s * 0.45,
-      py = -0.9,
-      dt = a.x * px + a.y * py,
-      x = px - a.x * dt,
-      y = py - a.y * dt,
-      z = -a.z * dt,
-      l = 1 / (Math.hypot(x, y, z) || 1);
-    out.set(k.shoulder.x + a.x * c + x * l * h, k.shoulder.y + a.y * c + y * l * h, k.shoulder.z + a.z * c + z * l * h);
   }
 }
