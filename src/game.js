@@ -102,7 +102,11 @@ export class Game {
       this.tv = this.makeTv();
       this.ghostK = null;
       this.lineK = null;
-      this.crew = new PitCrew(this.world, this.track, LIVERIES.find((l) => l.id === sel.livery) || LIVERIES[0]);
+      this.crew = new PitCrew(this.world, this.track, LIVERIES.find((l) => l.id === sel.livery) || LIVERIES[0], {
+        spec: CARS[sel.car],
+        number: sel.number,
+        level: this.q.level,
+      });
     }
     if (carK !== this.carK) {
       this.carK = carK;
@@ -115,6 +119,7 @@ export class Game {
       this.model = buildCar(this.spec, { level: this.q.level, livery: sel.livery, number: sel.number });
       this.scene.add(this.model.root, this.model.blob);
       this.lights = null;
+      this.crew.dress(liveryOf(sel.livery), this.spec, sel.number);
       this.paintK = paintK;
     }
     this.model.glow?.end();
@@ -149,6 +154,7 @@ export class Game {
       this.ghostM.dispose();
       this.ghostM = null;
     }
+    this.crew.dispose();
     this.debris.dispose();
     this.dropLine();
     for (const effect of [this.rain, this.skids, this.fx]) {
@@ -779,7 +785,8 @@ export class Game {
       m = this.model,
       [a, b, d, e] = this.v,
       cfg = this.cfg;
-    this.q1.set(q[0], q[1], q[2], q[3]);
+    // Pose includes jack pitch and roll, which are absent from the simulation quaternion.
+    this.q1.copy(m.root.quaternion);
     const f = a.set(0, 0, 1).applyQuaternion(this.q1),
       up = b.set(0, 1, 0).applyQuaternion(this.q1),
       inside = name === 'cockpit';
