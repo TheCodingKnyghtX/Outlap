@@ -352,11 +352,7 @@ export class Game {
     for (let i = 0; i < 4; i++) m.showWheel(i, true);
     deformCar(this.car, m);
     this.defAt = 0;
-    m.M.band.color.set(COMPOUNDS[this.car.compound].color);
-    if (this.spec.id === 'club')
-      m.wheels.forEach((w) => {
-        w.userData.band.visible = false;
-      });
+    m.setCompound(COMPOUNDS[this.car.compound]);
   }
 
   pose(model, x, y, z, qx, qy, qz, qw, delta, wheels, spec) {
@@ -381,6 +377,7 @@ export class Game {
       const st = f ? Math.atan(t / (1 - (sg * k * t * spec.trackF) / 2 / Lw)) : 0;
       w.rotation.set(0, st + (s ? s.bend || 0 : 0), -sg * ((f ? spec.align.camF : spec.align.camR) + (s ? s.camD || 0 : 0)), 'YZX');
       if (s) w.userData.spin.rotation.x = s.ang;
+      w.userData.speed?.(s?.om ?? 0);
     }
   }
   // ---- frame --------------------------------------------------------------------
@@ -705,7 +702,7 @@ export class Game {
   refit(e) {
     const m = this.model;
     for (let i = 0; i < 4; i++) m.showWheel(i, true);
-    if (e.compound) m.M.band.color.set(COMPOUNDS[e.compound].color);
+    if (e.compound) m.setCompound(COMPOUNDS[e.compound]);
     if (e.type === 'repaired') {
       for (const k in m.parts) m.parts[k].visible = true;
       deformCar({ spec: this.spec, hull: this.car.hull.map((h) => ({ o: h.o, p: h.o, zone: h.zone })) }, m);
@@ -718,6 +715,7 @@ export class Game {
       const w = m.wheels[e.wheel],
         spin = w.userData.spin;
       if (!spin.visible) return;
+      w.userData.speed?.(0);
       w.updateMatrixWorld(true);
       const o = spin.clone();
       o.applyMatrix4(w.matrixWorld);
@@ -982,7 +980,7 @@ export class Game {
     m.parts.frontWing.visible = !c.dmg.wingF;
     m.parts.rearWing.visible = !c.dmg.wingR;
     c.wheels.forEach((w, i) => m.showWheel(i, !w.off));
-    m.M.band.color.set(COMPOUNDS[c.compound].color);
+    m.setCompound(COMPOUNDS[c.compound]);
     deformCar(c, m);
     const q = c.q;
     this.pose(m, c.pos[0], c.pos[1], c.pos[2], q[0], q[1], q[2], q[3], c.delta, c.wheels, this.spec);
