@@ -4,6 +4,7 @@ import { groundHeight, WALL, speedProfile } from '../sim/track.js';
 import { groundMaterial, buildGround } from './ground.js';
 import { buildTown } from './town.js';
 import { buildPitsAndGantry, buildStands, finishStructures } from './structures.js';
+import { shapeLand, onRidge, buildRidge, GROVES } from './town/ridge.js';
 
 const BRANDS = [
   ['Halden Oil', '#0e3b6b', '#f4f1e6'],
@@ -84,14 +85,28 @@ export function buildWorld(track, scene, q, renderer) {
     const lat = (x - t.x[i]) * t.tz[i] - (z - t.z[i]) * t.tx[i];
     return lat < 0;
   };
-  const T = (x, z) => {
+  // the land beside the bay goes down to a shore instead of ending in a cliff: metres from here to the line where
+  // the sea begins, given the nearest road samples on land (k) and by the sea (ks) with their squared distances
+  const shore = (x, z, k, m, ks, ms) => {
+    const i = ks * 18;
+    if ((x - t.x[i]) * t.tz[i] - (z - t.z[i]) * t.tx[i] > 0) return 1e3;
+    return (ms - m) / (2 * Math.hypot(cs[k][0] - cs[ks][0], cs[k][1] - cs[ks][1]) + 1);
+  };
+  const bySea = cs.map((_, k) => !!seaR && k * 18 * t.ds >= seaR[0] && k * 18 * t.ds <= seaR[1]);
+  const T0 = (x, z) => {
     let w = 0,
       y = 0,
       m = 1e18,
-      k = 0;
+      k = 0,
+      ms = 1e18,
+      ks = 0;
     for (let i = 0; i < cs.length; i++) {
       const a = cs[i],
         d = (a[0] - x) ** 2 + (a[1] - z) ** 2 + 60;
+      if (d < ms && bySea[i]) {
+        ms = d;
+        ks = i;
+      }
       if (d < m) {
         m = d;
         k = i;
@@ -103,8 +118,12 @@ export function buildWorld(track, scene, q, renderer) {
     y /= w;
     const d = Math.sqrt(m);
     if (street) {
-      if (isSea(x, z, d, k * 18)) return mix(y - 0.1, Math.min(y - 7.6, -6), smooth(24, 30, d));
-      return y - 0.15 + smooth(90, 420, d) * (fbm(x * 0.006, z * 0.006) * 46);
+      // the quay's own paving covers the step, see town/quay.js
+      const bed = Math.min(y - 7.6, -6);
+      if (isSea(x, z, d, k * 18)) return mix(y - 0.1, bed, k * 18 * t.ds < seaR[0] + 100 ? smooth(24, 30, d) : smooth(11, 16, d));
+      const land = y - 0.15 + smooth(90, 420, d) * (fbm(x * 0.006, z * 0.006) * 46),
+        e = d < 26 || bySea[k] ? 1e3 : shore(x, z, k, m, ks, ms);
+      return e > 110 ? land : mix(land, mix(bed, land, smooth(0, 110, e + 14 * (fbm(x * 0.03, z * 0.03) - 0.5))), smooth(26, 40, d));
     }
     return (
       y -
@@ -113,6 +132,7 @@ export function buildWorld(track, scene, q, renderer) {
       smooth(160, 900, d) * (fbm(x * 0.0022 + 3, z * 0.0022) * 150 - 8) * 0.9
     );
   };
+  const T = street ? T0 : shapeLand(T0); // pond, quarry and railway banks at Kestrel Ridge
   let bx0 = 1e9,
     bx1 = -1e9,
     bz0 = 1e9,
@@ -804,7 +824,7 @@ export function buildWorld(track, scene, q, renderer) {
   };
   buildPitsAndGantry(ctx);
   {
-    // braking boards and marshal posts
+    // braking boards
     const bt = {};
     for (const n of [50, 100, 150])
       bt[n] = new THREE.MeshStandardMaterial({
@@ -838,12 +858,6 @@ export function buildWorld(track, scene, q, renderer) {
           m.castShadow = true;
           root.add(m);
         }
-      if (!street) {
-        const s = c.s0 + 8,
-          i = at(s);
-        put(box(2.2, 2.2, 1.8, 0, 1.3, 0, '#d9691a'), s, sg * (W[i] + 3.4));
-        put(box(2.7, 0.14, 2.3, 0, 2.5, 0, '#eceae2'), s, sg * (W[i] + 3.4));
-      }
     }
   }
   buildStands(ctx);
@@ -951,8 +965,10 @@ export function buildWorld(track, scene, q, renderer) {
     return false;
   };
   Object.assign(ctx, { clear, keepOut, blocks });
-  if (!street) buildTrees();
-  else buildTown(ctx);
+  if (!street) {
+    buildTrees();
+    buildRidge(ctx);
+  } else buildTown(ctx);
   finishStructures(ctx);
   function buildTrees() {
     const paintTree = (kind) =>
@@ -1065,12 +1081,23 @@ export function buildWorld(track, scene, q, renderer) {
       const [d] = near(x, z);
       if (d < 19) continue;
       if (f < (d < 90 ? 0.47 : 0.43)) continue;
-      if (!clear(x, z, 9) || keepOut(x, z) || blocks(x, z)) continue;
+      if (!clear(x, z, 9) || keepOut(x, z) || blocks(x, z) || onRidge(x, z)) continue;
       const high = fbm(x * 0.004, z * 0.004 + 40),
         k = high > 0.5 ? (rnd() < 0.8 ? 0 : 1) : rnd() < 0.55 ? 1 : rnd() < 0.6 ? 2 : 0;
       kinds[k].list.push([x, T(x, z), z, 0.72 + rnd() * 0.65, rnd() * 6.28, 0.78 + rnd() * 0.32]);
       n++;
     }
+    // straight-edged plantations of fir on the slopes
+    if (q.level > 0)
+      for (const [gx, gz, a, b, yaw, m] of GROVES)
+        for (let j = 0; j < m; j++) {
+          const u = (rnd() * 2 - 1) * a,
+            v = (rnd() * 2 - 1) * b,
+            x = gx + u * Math.cos(yaw) + v * Math.sin(yaw),
+            z = gz - u * Math.sin(yaw) + v * Math.cos(yaw);
+          if (clear(x, z, 14) && !keepOut(x, z) && !blocks(x, z) && !onRidge(x, z))
+            kinds[0].list.push([x, T(x, z), z, 0.95 + rnd() * 0.5, rnd() * 6.28, 0.74 + rnd() * 0.2]);
+        }
     const c = new THREE.Color(),
       sc = new THREE.Vector3();
     for (const k of kinds)

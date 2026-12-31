@@ -12,7 +12,7 @@ const sign = (name) => SIGN[SIGNS.findIndex((s) => s[0] === name)];
 
 // ---- shared pieces ----------------------------------------------------------------------------------
 // four walls of a block with a function drawing on each; z is the wall, x runs along it
-function sides(k, w, d, fn, list = [0, 1, 2, 3]) {
+export function sides(k, w, d, fn, list = [0, 1, 2, 3]) {
   for (const i of list) {
     const yaw = (i * Math.PI) / 2,
       l = i % 2 ? d : w,
@@ -68,7 +68,7 @@ const vane = (k, y, h = 2.2) => {
   );
 };
 // a true gable roof with overhang, ridge along x (l long, d deep), walls end at y
-function gable(k, l, d, y, h, layer, col, wall, wcol, over = 0.4) {
+export function gable(k, l, d, y, h, layer, col, wall, wcol, over = 0.4) {
   const p = h / (d / 2),
     e = y - over * p,
     X = l / 2 + 0.25,
@@ -724,6 +724,9 @@ function market(k, R, o) {
         k.box(-5, 5, a0 + 0.3, a0 + 1.55, 0.1, 0.35, IRON, 'k');
         k.pic(sign('FISH MARKET'), -4.8, 4.8, a0 + 0.38, a0 + 1.5, 0.38);
         k.wash(0);
+        // Recess the lamps under the canopy so they light the stalls
+        // without bleaching the ironwork or the road ahead.
+        for (const x of [-6, 0, 6]) k.light(x, 3.6, -1.4, '#ffc37c', 8, 0.68);
         // glass gable, a fan of bars
         k.glow = 4 * 15 + 1;
         const L = EXTRA.lattice,
