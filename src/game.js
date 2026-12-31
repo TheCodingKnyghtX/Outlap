@@ -4,11 +4,12 @@ import { Sky } from './render/sky.js';
 import { Post, makeRenderer } from './render/post.js';
 import { buildWorld } from './render/world.js';
 import { buildCar, deformCar, LIVERIES } from './render/carmesh.js';
+import { buildGhost } from './render/ghost.js';
 import { Skids, Rain, Debris, LineRibbon } from './render/effects.js';
 import { Particles, emitEffects, emitSparks, emitPop } from './render/particles.js';
 import { PitCrew } from './render/crew.js';
 import { drawDash } from './render/car/cockpit.js';
-import { buildTrack, groundHeight, SURF } from './sim/track.js';
+import { circuit, groundHeight, SURF } from './sim/track.js';
 import { TRACKS } from './sim/trackdata.js';
 import { CARS, COMPOUNDS } from './sim/cars.js';
 import { Session } from './sim/session.js';
@@ -16,6 +17,7 @@ import { Weather } from './sim/weather.js';
 import { LineDriver } from './sim/driver.js';
 import { Car } from './sim/car.js';
 import { packGhost, unpackGhost, sampleGhost, ghostTrace } from './sim/timing.js';
+import { Recorder } from './replay.js';
 import { REFS } from './refs.js';
 
 export const CAMS = [
@@ -33,7 +35,6 @@ const QUAL = [
   { level: 2, shadow: 2048, step: 2, terrain: 9, trees: 2200, pr: 2, parts: 1100, rain: 6500, skids: 3000 },
   { level: 3, shadow: 4096, step: 1, terrain: 8, trees: 3200, pr: 2.5, parts: 1600, rain: 9000, skids: 4000 },
 ];
-const FR = 34; // floats per replay frame
 export class Game {
   constructor(canvas, cfg, sound, ffb) {
     this.cfg = cfg;
@@ -49,6 +50,7 @@ export class Game {
     this.cam = new THREE.PerspectiveCamera(60, 1, 0.05, 5200);
     this.state = 'menu';
     this.acc = 0;
+    this.drawPos = [0, 0, 0];
     this.scale = 1;
     this.fps = 60;
     this.camI = 0;
@@ -58,7 +60,8 @@ export class Game {
     this.menuT = 0;
     this.shake = 0;
     this.h = 0.001;
-    this.rec = { a: new Float32Array(FR * 5400), n: 0, max: 5400, t: 0, next: 0, ev: [] };
+    this.rec = new Recorder();
+    this.shown = null; // the car on screen: the live one, or the replay's stand-in with the same fields
     this.resize();
     addEventListener('resize', () => this.resize());
   }
@@ -83,8 +86,7 @@ export class Game {
       this.wk = wk;
       this.dropScene();
       const q = { ...this.q, night, msaa: true };
-      this.track = this.tk === sel.track ? this.track : buildTrack(TRACKS[sel.track]);
-      this.tk = sel.track;
+      this.track = circuit(TRACKS[sel.track]);
       const s = (this.scene = new THREE.Scene());
       this.sky = new Sky(s, this.r, q);
       this.sky.onThunder = (d) => this.sound.thunder?.(d);
@@ -101,6 +103,7 @@ export class Game {
     }
     if (carK !== this.carK) {
       this.carK = carK;
+      this.world.dress?.(LIVERIES.find((l) => l.id === sel.livery) || LIVERIES[0], sel.number); // the board over your garage
       if (this.model) {
         this.scene.remove(this.model.root, this.model.blob);
         this.model.dispose();
@@ -124,6 +127,15 @@ export class Game {
     if (this.ghostM) {
       this.ghostM.dispose();
       this.ghostM = null;
+    }
+    this.debris.dispose();
+    this.dropLine();
+    for (const effect of [this.rain, this.skids, this.fx]) {
+      if (effect.dispose) effect.dispose();
+      else {
+        effect.mesh.geometry.dispose();
+        effect.mesh.material.dispose();
+      }
     }
     this.world.dispose();
     this.sky.dispose();
@@ -202,11 +214,11 @@ export class Game {
     this.debris.clear();
     this.resetModel();
     this.camReset = true;
-    this.rec.n = 0;
-    this.rec.t = 0;
-    this.rec.next = 0;
-    this.rec.ev = [];
-    this.rec.compound = sel.compound;
+    this.rec.reset(sel.compound);
+    this.bestFrames = null;
+    this.scaleProbe = null;
+    this.scaleHold = 0;
+    this.shown = this.car;
     this.wreckT = 0;
     this.ses.pit.order = { compound: sel.compound, fuel: 0, repair: true, tyres: true };
     this.setGhost();
@@ -245,13 +257,17 @@ export class Game {
       c.requestGear(g);
     }
   }
-  setLine() {
-    const on = this.cfg.line;
+  dropLine() {
     if (this.ribbon) {
       this.scene.remove(this.ribbon.mesh);
+      this.ribbon.mesh.geometry.dispose();
+      this.ribbon.mesh.material.dispose();
       this.ribbon = null;
     }
-    if (!on) return;
+  }
+  setLine() {
+    this.dropLine();
+    if (!this.cfg.line) return;
     const c = new Car(this.spec, this.track, this.weather, { compound: this.sel.compound, setup: this.setup });
     const wet = this.weather.B > 0.05 ? 0.66 : 1;
     const d = new LineDriver(c, 0.88 * wet);
@@ -261,7 +277,7 @@ export class Game {
     return [this.sel.track, this.sel.car, wet ? 'wet' : 'dry'].join('.');
   }
   setGhost() {
-    const wet = this.weather.B > 0.05 || (this.sel.weather !== 'clear' && this.sel.weather !== 'cloudy'),
+    const wet = (this.ghostWet = this.weather.B > 0.05),
       T = this.ses.timer,
       key = this.recKey(wet),
       mine = this.cfg.store.ghost(key),
@@ -269,7 +285,7 @@ export class Game {
     const mode = this.cfg.ghost;
     let g = null,
       who = '';
-    const sessionBest = T.best && packGhost(T.best);
+    const sessionBest = T.best?.wet === wet && packGhost(T.best);
     const m = sessionBest && (!mine || sessionBest.time < mine.time) ? sessionBest : mine;
     if (mode !== 'ref' && m) {
       g = m;
@@ -282,7 +298,7 @@ export class Game {
       who = 'Your best';
     }
     this.ghost = null;
-    T.ref = null;
+    T.ref = T.refSect = T.delta = null;
     this.ghostWho = who;
     if (!g) {
       if (this.ghostM) this.ghostM.root.visible = false;
@@ -302,33 +318,16 @@ export class Game {
         this.scene.remove(this.ghostM.root);
         this.ghostM.dispose();
       }
-      const M = (this.ghostM = buildCar(this.spec, { level: 0, livery: 'chalk' }));
+      this.ghostM = buildGhost(this.spec);
       this.ghostK = this.spec.id;
-      const gm = (this.ghostMat = new THREE.MeshLambertMaterial({
-        color: '#cfe6f5',
-        emissive: '#5f87a0',
-        emissiveIntensity: 0.5,
-        transparent: true,
-        opacity: 0.32,
-        depthWrite: false,
-      }));
-      M.interior.visible = false;
-      M.root.traverse((o) => {
-        if (o.isMesh) {
-          o.material = gm;
-          o.castShadow = false;
-          o.receiveShadow = false;
-          o.renderOrder = 4;
-        }
-      });
-      this.scene.add(M.root);
+      this.scene.add(this.ghostM.root);
     }
     this.ghostM.root.visible = false;
   }
   resetModel() {
     const m = this.model;
     for (const k in m.parts) m.parts[k].visible = true;
-    for (const w of m.wheels) w.visible = true;
+    for (let i = 0; i < 4; i++) m.showWheel(i, true);
     deformCar(this.car, m);
     this.defAt = 0;
     m.M.band.color.set(COMPOUNDS[this.car.compound].color);
@@ -362,46 +361,34 @@ export class Game {
       if (s) w.userData.spin.rotation.x = s.ang;
     }
   }
-  record(c) {
-    const R = this.rec,
-      o = (R.n % R.max) * FR,
-      a = R.a;
-    a[o] = R.t;
-    a.set(c.pos, o + 1);
-    a.set(c.q, o + 4);
-    a[o + 8] = c.delta;
-    a[o + 9] = c.thrEff;
-    a[o + 10] = c.input.brake;
-    a[o + 11] = c.gear;
-    a[o + 12] = c.rpm;
-    a[o + 13] = c.fwdSpeed;
-    for (let i = 0; i < 4; i++) {
-      const w = c.wheels[i];
-      a[o + 14 + i] = w.d;
-      a[o + 18 + i] = w.om;
-      a[o + 22 + i] = w.contact ? w.rho * Math.min(1, w.slideV / 3) : 0;
-      a[o + 26 + i] = w.surf + (w.off ? 100 : 0);
-      a[o + 30 + i] = w.film;
-    }
-    R.n++;
-  }
   // ---- frame --------------------------------------------------------------------
   frame(dtR, input) {
     const dt = Math.min(dtR, 0.05);
     this.fps += (1 / Math.max(dtR, 1e-3) - this.fps) * 0.05;
-    U.uTime.value += this.state === 'paused' ? 0 : dt;
+    U.uTime.value += this.state === 'paused' ? 0 : this.state === 'replay' ? dt * this.rp.speed : dt;
     this.dt = dt;
     if (!this.scene) return;
     if (this.cfg.adapt && this.state === 'drive') {
       this.adT = (this.adT || 0) + dt;
       if (this.adT > 2.5) {
         this.adT = 0;
-        if (this.fps < 46 && this.scale > 0.55) {
+        // A capped display stays at the same frame rate however few pixels we draw.
+        const probe = this.scaleProbe;
+        this.scaleProbe = null;
+        if (probe && this.fps < probe.fps * 1.08) {
+          this.scale = probe.scale;
+          this.scaleHold = 12; // wait half a minute before testing again
+          this.resize();
+        } else if (this.fps < 46 && this.scale > 0.55 && !this.scaleHold) {
+          this.scaleProbe = { fps: this.fps, scale: this.scale };
           this.scale = Math.max(0.55, this.scale - 0.12);
           this.resize();
-        } else if (this.fps > 58 && this.scale < 1 && this.fps > 58.5) {
-          this.scale = Math.min(1, this.scale + 0.05);
-          this.resize();
+        } else {
+          if (this.scaleHold) this.scaleHold--;
+          if (this.fps > 48 && this.scale < 1) {
+            this.scale = Math.min(1, this.scale + 0.05);
+            this.resize();
+          }
         }
       }
     }
@@ -434,7 +421,7 @@ export class Game {
     m.blob.visible = true;
     if (this.ghostM) this.ghostM.root.visible = false;
     if (this.ribbon) this.ribbon.mesh.visible = false;
-    for (const w of m.wheels) w.visible = true;
+    for (let i = 0; i < 4; i++) m.showWheel(i, true);
     for (const k in m.parts) m.parts[k].visible = true;
     const a = yaw - p.side * (Math.PI * 0.5 - Math.sin(this.menuT * 0.12 + 0.6) * 0.8),
       W = innerWidth,
@@ -475,13 +462,11 @@ export class Game {
         spark = c.spark;
         c.spark = null;
       }
-      this.rec.t += this.h;
-      if (this.rec.t >= this.rec.next) {
-        this.rec.next = this.rec.t + 1 / 30;
-        this.record(c);
-      }
+      c.scr = c.wCont && c.hitPt ? c.hitPt : spark ? floorMark(spark) : null;
+      this.rec.tick(this.h, c, S, c.scr);
     }
     const el = performance.now() - t0;
+    this.shown = c;
     this.simMs = (this.simMs || 0) * 0.95 + el * 0.05;
     if (this.simMs > 7 && this.h < 0.002) this.h = 0.002;
     if (this.acc > 0.05) this.acc = 0;
@@ -508,13 +493,16 @@ export class Game {
     // draw the car
     const m = this.model,
       q = c.q;
-    this.pose(m, c.pos[0], c.pos[1], c.pos[2], q[0], q[1], q[2], q[3], c.delta, c.wheels, this.spec);
+    // Display the fractional step on high-refresh screens without moving the physics car.
+    const pos = this.drawPos;
+    for (let i = 0; i < 3; i++) pos[i] = c.pos[i] + c.vel[i] * Math.min(this.acc, this.h);
+    this.pose(m, pos[0], pos[1], pos[2], q[0], q[1], q[2], q[3], c.delta, c.wheels, this.spec);
     emitEffects(this, dt, c.wheels, c.vel, c);
     if ((c.deformed || 0) > (this.defAt || 0) + 0.006 && (this.defT = (this.defT || 0) + dt) > 0.05) {
       this.defT = 0;
       this.defAt = c.deformed;
       deformCar(c, m);
-      this.rec.ev.push({ t: this.rec.t, type: 'dent', hull: this.hullNow(c) });
+      this.rec.event({ type: 'dent', hull: c.hull.map((h) => ({ o: h.o, p: h.p.slice(), zone: h.zone })) }, c.vel);
     }
     drawDash(this, c.gear, c.fwdSpeed, c.rpm, S.timer);
     // ghost
@@ -526,8 +514,7 @@ export class Game {
         const o = sampleGhost(this.ghost, T.t, this.go || (this.go = {}));
         this.pose(G, o.x, o.y, o.z, o.qx, o.qy, o.qz, o.qw, o.steer, null, this.spec);
         const d = Math.hypot(o.x - c.pos[0], o.z - c.pos[2]);
-        this.ghostMat.opacity = 0.34 * smooth(2.5, 9, d);
-        G.root.visible = d > 2.6;
+        G.fade(0.42 * smooth(2.5, 9, d));
         this.ghostP = o;
       } else {
         G.root.visible = false;
@@ -536,9 +523,9 @@ export class Game {
     }
     if (this.ribbon) this.ribbon.mesh.visible = this.cfg.line;
     this.crew.g.visible = true;
-    this.crew.update(dt, S.pit);
+    this.crew.update(dt, S.pit, c, m);
     for (const q of this.crew.cues || []) this.sound.pit?.(q.name, q.i, q.d, q);
-    this.view(dt, input, c.pos, q, c.vel, c.loc, c);
+    this.view(dt, input, pos, q, c.vel, c.loc, c);
     this.after(dt, this.v[4].set(...c.vel), m.root.position);
     this.debris.update(dt);
     this.fx.update(dt, this.weather.windX * 0.5, this.weather.windZ * 0.5);
@@ -550,16 +537,14 @@ export class Game {
       track: this.track,
       eye: this.cam.position,
       w: this.weather,
-      gun: pt.state === 'service' && pt.t - pt.penalty < pt.times.tyres && (pt.t * 2.2) % 1 < 0.42,
+      gun: this.pitGun(pt),
+      rate: 1,
       crowd: Math.abs(c.loc.s > this.track.length / 2 ? c.loc.s - this.track.length : c.loc.s) < 260 ? 0.05 : 0,
     });
     // stuck or upside down: offer a way back
     if (c.R[4] < 0.35 || (c.wheels.filter((w) => w.off).length && c.speed < 1)) this.wreckT += dt;
     else this.wreckT = Math.max(0, this.wreckT - dt * 2);
     this.hap(input);
-  }
-  hullNow(c) {
-    return c.hull.map((h) => ({ o: h.o, p: h.p.slice(), zone: h.zone }));
   }
   gears(input) {
     const I = this.input,
@@ -598,8 +583,10 @@ export class Game {
     st += clamp(c.wallF / c.m / 9.81 / 12, 0, 1) + clamp(c.scrape / 30, 0, 0.4) + clamp(c.shiftT > 0 ? 0.25 : 0, 0, 1);
     this.input?.rumble(st, wk, lt, rt);
   }
-  onEvent(e) {
-    const c = this.car;
+  // what an event looks and sounds like, live and in replays. v is the car's velocity at that moment
+  onEvent(e, v = this.car.vel, live = true) {
+    const c = this.shown;
+    if (live) this.rec.event(e, v);
     switch (e.type) {
       case 'shift':
         this.sound.shift(e);
@@ -626,9 +613,9 @@ export class Game {
               e.x,
               e.y + 0.1,
               e.z,
-              c.vel[0] * 0.5 + e.nx * 4 * Math.random() + (Math.random() - 0.5) * 6,
+              v[0] * 0.5 + e.nx * 4 * Math.random() + (Math.random() - 0.5) * 6,
               1 + Math.random() * 5,
-              c.vel[2] * 0.5 + e.nz * 4 * Math.random() + (Math.random() - 0.5) * 6,
+              v[2] * 0.5 + e.nz * 4 * Math.random() + (Math.random() - 0.5) * 6,
               cols[k % 3],
             );
           for (let k = 0; k < 6; k++)
@@ -650,23 +637,20 @@ export class Game {
               -0.2,
             );
         }
-        this.lastImpact = { g: e.g, t: this.rec.t };
         break;
       }
       case 'detach':
-        this.detach(e, c.vel);
-        this.rec.ev.push({ ...e, t: this.rec.t, v: c.vel.slice() });
+        this.detach(e, v);
         break;
       case 'newTyres':
-        this.refit({ type: 'newTyres', compound: c.compound }, true);
+        this.refit(e);
         break;
       case 'repaired':
-        this.refit(e, true);
-        c.deformed = 0;
-        this.defAt = 0;
+        this.refit(e);
+        if (live) c.deformed = this.defAt = 0;
         break;
       case 'recover':
-        this.refit(e, true);
+        this.refit(e);
         this.camReset = true;
         this.wreckT = 0;
         this.skids.last = [null, null, null, null];
@@ -677,28 +661,31 @@ export class Game {
       case 'lap':
         e.lap.vs = this.ses.timer.ref ? this.refTime : null; // what the driver raced, before a record replaces it
         if (e.lap.valid) this.finishLap(e.lap);
+        if (this.ghostWet !== (this.weather.B > 0.05)) this.setGhost();
+        // The record is packed now. Only the best lap may be needed as a session ghost.
+        if (this.bestFrames && this.bestFrames !== this.ses.timer.best) this.bestFrames.frames = null;
+        this.bestFrames = this.ses.timer.best;
+        if (e.lap !== this.bestFrames) e.lap.frames = null;
         break;
       case 'sector':
         if (this.cfg.beeps) this.sound.tone(e.color === 'purple' ? 1320 : e.color === 'green' ? 990 : 620, 0.14, 0.07);
         break;
     }
-    this.events.push(e);
+    if (live) this.events.push(e);
   }
   finishLap(lap) {
     const key = this.recKey(lap.wet),
-      g = packGhost(lap),
       old = this.cfg.store.ghost(key);
     if (!old || lap.time < old.time) {
       lap.record = true;
-      this.cfg.store.saveGhost(key, { ...g, date: Date.now(), wet: lap.wet });
+      this.cfg.store.saveGhost(key, { ...packGhost(lap), date: Date.now(), wet: lap.wet });
       this.setGhost();
     }
   }
-  // parts that go back on, live and in replays
-  refit(e, live) {
+  // parts that go back on
+  refit(e) {
     const m = this.model;
-    if (live) this.rec.ev.push({ ...e, t: this.rec.t });
-    for (const w of m.wheels) w.visible = true;
+    for (let i = 0; i < 4; i++) m.showWheel(i, true);
     if (e.compound) m.M.band.color.set(COMPOUNDS[e.compound].color);
     if (e.type === 'repaired') {
       for (const k in m.parts) m.parts[k].visible = true;
@@ -709,15 +696,16 @@ export class Game {
     const m = this.model,
       v = [vel[0] * 0.75 + (Math.random() - 0.5) * 4, 2.5 + Math.random() * 3, vel[2] * 0.75 + (Math.random() - 0.5) * 4];
     if (e.part === 'wheel') {
-      const w = m.wheels[e.wheel];
-      if (!w.visible) return;
+      const w = m.wheels[e.wheel],
+        spin = w.userData.spin;
+      if (!spin.visible) return;
       w.updateMatrixWorld(true);
-      const o = w.userData.spin.clone();
+      const o = spin.clone();
       o.applyMatrix4(w.matrixWorld);
       this.scene.add(o);
       this.debris.add(o, v, [6 + Math.random() * 14, Math.random() * 6 - 3, Math.random() * 8 - 4], 0.32);
       this.debris.list[this.debris.list.length - 1].wheel = true;
-      w.visible = false;
+      m.showWheel(e.wheel, false); // hub, disc and caliper stay
     } else {
       const p = m.parts[e.part];
       if (!p || !p.visible) return;
@@ -735,12 +723,15 @@ export class Game {
         o.add(n);
       }
       this.scene.add(o);
-      this.debris.add(o, v, [Math.random() * 12 - 6, Math.random() * 8 - 4, Math.random() * 12 - 6], 0.08);
+      this.debris.add(o, v, [Math.random() * 12 - 6, Math.random() * 8 - 4, Math.random() * 12 - 6], 0.08, true);
       p.visible = false;
     }
   }
-  pop(strength, pipe) {
-    emitPop(this, strength, pipe);
+  // a bang from the exhaust: strength 0 to 1, pipe 0 or 1. Sound decides when it happens, the replay remembers it
+  pop(s = 1, pipe = 0) {
+    if (this.state !== 'drive') return;
+    this.rec.event({ type: 'pop', s, pipe }, this.car.vel);
+    emitPop(this, s, pipe);
   }
   after(dt, vel, focus) {
     const c = this.cam;
@@ -779,6 +770,9 @@ export class Game {
     m.ext.forEach((x) => (x.visible = !inside));
     m.interior.visible = true;
     m.steer.visible = !(inside && cfg.hideWheel);
+    this.inside = inside;
+    // a dash that can be read makes the big gear and speed panel unnecessary; the open car's sits on the wheel, which may be hidden
+    this.dashSeen = inside && (m.steer.visible || !s.dims.open || !!m.dash?.fixed);
     this.shake = Math.max(0, this.shake - dt * 2.6);
     const v = Math.hypot(vel[0], vel[1], vel[2]),
       look = input.look,
@@ -928,144 +922,121 @@ export class Game {
 
   // ---- replay ------------------------------------------------------------------------
   startReplay(sec = 45) {
-    const R = this.rec,
-      n = Math.min(R.n, R.max);
-    if (n < 30) return false;
-    const first = R.n - n,
-      t1 = R.t,
-      t0 = Math.max(R.a[(first % R.max) * FR], t1 - sec);
-    let k = first;
-    while (R.a[(k % R.max) * FR] < t0) k++;
-    this.rp = { k, k0: k, t: t0, t0, t1, ev: R.ev.filter((e) => e.t >= t0), e: 0, speed: 1, ang: [0, 0, 0, 0] };
+    const P = this.rec.play(sec, this.spec);
+    if (!P) return false;
+    this.rp = P;
     this.state = 'replay';
     this.camSave = this.camI;
     this.camI = CAMS.findIndex((c) => c[0] === 'tv');
-    this.camReset = true;
-    this.tvc = null;
+    this.shown = P.car;
     this.resetReplay();
     return true;
   }
   resetReplay() {
-    // the car as it was when the replay begins: go through everything that happened before
-    const m = this.model;
-    let dent = null;
-    this.refit({ type: 'repaired', compound: this.rec.compound });
-    for (const e of this.rec.ev) {
-      if (e.t >= this.rp.t0) break;
-      if (e.type === 'dent') dent = e;
-      else if (e.type === 'detach') {
-        const o = e.part === 'wheel' ? m.wheels[e.wheel] : m.parts[e.part];
-        if (o) o.visible = false;
-      }
-      else {
-        this.refit(e);
-        if (e.type === 'repaired') dent = null;
-      }
+    // the car as it was when the replay begins
+    const m = this.model,
+      s = this.rp.start;
+    this.refit({ type: 'repaired', compound: s.compound });
+    for (const k of s.lost) {
+      if (typeof k === 'number') m.showWheel(k, false);
+      else if (m.parts[k]) m.parts[k].visible = false; // not every car has every part
     }
-    if (dent) deformCar({ spec: this.spec, hull: dent.hull }, m);
+    if (s.hull) deformCar({ spec: this.spec, hull: s.hull }, m);
     this.debris.clear();
     this.fx.clear();
+    this.skids.last = [null, null, null, null];
+    this.crew.reset?.();
+    this.shake = 0;
+    this.camReset = true;
+    this.tvc = null;
   }
   stopReplay() {
+    const m = this.model,
+      c = (this.shown = this.car);
     this.camI = this.camSave ?? 0;
     this.camReset = true;
     this.state = 'paused';
     this.debris.clear();
-    const m = this.model,
-      c = this.car;
+    this.fx.clear();
+    this.skids.last = [null, null, null, null];
+    this.rl = c.loc; // the shadow under the car asks for the ground here again
     m.parts.frontWing.visible = !c.dmg.wingF;
     m.parts.rearWing.visible = !c.dmg.wingR;
-    m.wheels.forEach((w, i) => (w.visible = !c.wheels[i].off));
+    c.wheels.forEach((w, i) => m.showWheel(i, !w.off));
     m.M.band.color.set(COMPOUNDS[c.compound].color);
     deformCar(c, m);
     const q = c.q;
     this.pose(m, c.pos[0], c.pos[1], c.pos[2], q[0], q[1], q[2], q[3], c.delta, c.wheels, this.spec);
+    this.crew.reset?.();
+    this.crew.update(0, this.ses.pit, c, m);
     this.view(0.016, { look: 0 }, c.pos, q, c.vel, c.loc, c);
     this.after(0, this.v[4].set(0, 0, 0), m.root.position);
   }
   playReplay(dt) {
-    const R = this.rec,
-      P = this.rp,
-      a = R.a;
-    P.t += dt * P.speed;
-    if (P.t > P.t1 - 0.05) {
-      P.t = P.t0;
-      P.k = P.k0;
-      P.e = 0;
+    const P = this.rp,
+      c = P.car,
+      q = c.q,
+      m = this.model,
+      ds = dt * P.speed; // everything in the world runs at the speed of the replay, only the camera does not
+    if (!P.step(dt)) {
+      P.rewind();
       this.resetReplay();
-      this.camReset = true;
-      this.tvc = null;
     }
-    while (P.k < R.n - 2 && a[((P.k + 1) % R.max) * FR] < P.t) P.k++;
-    const o = (P.k % R.max) * FR,
-      p = ((P.k + 1) % R.max) * FR,
-      u = clamp((P.t - a[o]) / Math.max(1e-4, a[p] - a[o]), 0, 1),
-      L = (i) => a[o + i] + (a[p + i] - a[o + i]) * u;
-    const pos = (this.rpos = [L(1), L(2), L(3)]),
-      h = a[p] - a[o] || 1;
-    let q = [L(4), L(5), L(6), L(7)];
-    const n = Math.hypot(...q) || 1;
-    q = q.map((x) => x / n);
-    const vel = [(a[p + 1] - a[o + 1]) / h, (a[p + 2] - a[o + 2]) / h, (a[p + 3] - a[o + 3]) / h];
-    this.rl ||= { i: -1, d: 0, lat: 0, s: 0 };
-    this.track.locate(pos[0], pos[2], this.rl.i, this.rl);
-    const D = this.rl.d;
-    const W =
-      P.W ||
-      (P.W = [0, 1, 2, 3].map((i) => ({
-        C: [0, 0, 0],
-        lf: [1, 0, 0],
-        fw: [0, 0, 1],
-        wid: i < 2 ? this.spec.wheel.wF : this.spec.wheel.wR,
-        front: i < 2,
-      })));
-    const m = this.model;
-    for (let i = 0; i < 4; i++) {
-      const w = W[i];
-      w.d = L(14 + i);
-      w.om = L(18 + i);
-      P.ang[i] = (P.ang[i] + w.om * dt * P.speed) % 6.283;
-      w.ang = P.ang[i];
-      const sf = a[o + 26 + i];
-      w.off = sf >= 100;
-      w.surf = sf % 100;
-      w.film = L(30 + i);
-      const s0 = L(22 + i);
-      w.rho = s0 > 0.4 ? 1 + s0 : s0;
-      w.slideV = s0 * 3;
-      w.Fz = 3500;
-      w.Tb = 300;
-      w.contact = true;
-    }
-    this.pose(m, pos[0], pos[1], pos[2], q[0], q[1], q[2], q[3], L(8), W, this.spec);
+    this.track.locate(c.pos[0], c.pos[2], c.loc.i, c.loc);
+    this.rl = c.loc;
+    this.pose(m, c.pos[0], c.pos[1], c.pos[2], q[0], q[1], q[2], q[3], c.delta, c.wheels, this.spec);
     m.root.updateMatrixWorld(true);
     for (let i = 0; i < 4; i++) {
-      const w = W[i],
-        x = m.wheels[i];
-      x.getWorldPosition(this.v[0]);
-      w.C[0] = this.v[0].x;
-      w.C[1] = this.v[0].y - (i < 2 ? this.spec.wheel.rF : this.spec.wheel.rR) + 0.01;
-      w.C[2] = this.v[0].z;
-      this.v[1].set(1, 0, 0).applyQuaternion(m.root.quaternion);
-      w.lf = [this.v[1].x, 0, this.v[1].z];
-      this.v[1].set(0, 0, 1).applyQuaternion(m.root.quaternion);
-      w.fw = [this.v[1].x, 0, this.v[1].z];
+      const w = c.wheels[i],
+        v = m.wheels[i].getWorldPosition(this.v[0]);
+      w.P[0] = w.C[0] = v.x;
+      w.P[1] = v.y;
+      w.C[1] = v.y - w.r0 + 0.01;
+      w.P[2] = w.C[2] = v.z;
+      w.lf[0] = c.R[0];
+      w.lf[2] = c.R[6];
+      w.fw[0] = c.R[2];
+      w.fw[2] = c.R[8];
     }
-    const fake = { input: { brake: L(10) }, pitLimiter: false, engHealth: 1, engHeat: 90 };
-    emitEffects(this, dt, W, vel, fake);
-    while (P.e < P.ev.length && P.ev[P.e].t <= P.t) {
-      const e = P.ev[P.e++];
+    for (let e; (e = P.due());) {
       if (e.type === 'dent') deformCar({ spec: this.spec, hull: e.hull }, m);
-      else if (e.type === 'detach') this.detach(e, e.v);
-      else this.refit(e);
+      else if (e.type === 'pop') {
+        this.sound.pop?.(e.s, e.pipe);
+        emitPop(this, e.s, e.pipe, c.vel);
+      } else this.onEvent(e, e.v, false);
     }
-    const S = { replay: true, spec: this.spec, pos, vel, rpm: L(12), thrEff: L(9), limiterT: 0, engineOn: true, speed: Math.abs(L(13)), scrape: 0, wheels: W };
-    this.sound.update(S, { active: true, view: CAMS[this.camI][0], eye: this.cam.position, w: this.weather });
-    drawDash(this, a[o + 11], L(13), L(12), null);
-    this.view(dt, { look: 0, mode: 'pad' }, pos, q, vel, this.rl, null);
-    this.after(dt, this.v[4].set(...vel), m.root.position);
-    this.debris.update(dt);
-    this.fx.update(dt, this.weather.windX * 0.5, this.weather.windZ * 0.5);
+    emitEffects(this, ds, c.wheels, c.vel, c);
+    if (c.scr?.wall === 9 && c.speed > 18) emitSparks(this, c.scr.x, c.scr.y + 0.02, c.scr.z, 3, 0.35);
+    drawDash(this, c.gear, c.fwdSpeed, c.rpm, P.timer);
+    this.crew.g.visible = true;
+    this.crew.update(ds, P.pit, c, m);
+    for (const q of this.crew.cues || []) this.sound.pit?.(q.name, q.i, q.d, q);
+    this.sound.update(c, {
+      active: true,
+      replay: true,
+      rate: P.speed,
+      view: CAMS[this.camI][0],
+      track: this.track,
+      eye: this.cam.position,
+      w: this.weather,
+      gun: this.pitGun(P.pit),
+    });
+    this.view(dt, { look: 0, mode: this.input?.mode }, c.pos, q, c.vel, c.loc, c);
+    this.after(ds, this.v[4].set(...c.vel), m.root.position);
+    this.debris.update(ds);
+    this.fx.update(ds, this.weather.windX * 0.5, this.weather.windZ * 0.5);
     if (this.ghostM) this.ghostM.root.visible = false;
   }
+  pitGun(p) {
+    const t = p.t - p.penalty;
+    return p.state === 'service' && t > 0 && t < p.times.tyres && (p.t * 2.2) % 1 < 0.42;
+  }
 }
+// where the floor touches the road, in the shape of a wall contact (9 is the ground, as in sim/car.js)
+const mark = { x: 0, y: 0, z: 0, nx: 0, nz: 0, wall: 9 };
+const floorMark = (p) => {
+  mark.x = p.x;
+  mark.y = p.y;
+  mark.z = p.z;
+  return mark;
+};

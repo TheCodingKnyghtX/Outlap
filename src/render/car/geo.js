@@ -42,6 +42,24 @@ export const spline = (P, n) => {
   }
   return o;
 };
+// drop the vertices no triangle uses
+export function compact(g) {
+  const I = g.index.array,
+    n = g.attributes.position.count,
+    to = new Int32Array(n).fill(-1);
+  let k = 0;
+  for (let i = 0; i < I.length; i++) if (to[I[i]] < 0) to[I[i]] = k++;
+  if (k === n) return g;
+  for (const name in g.attributes) {
+    const a = g.attributes[name],
+      s = a.itemSize,
+      o = new Float32Array(k * s);
+    for (let i = 0; i < n; i++) if (to[i] >= 0) for (let j = 0; j < s; j++) o[to[i] * s + j] = a.array[i * s + j];
+    g.setAttribute(name, new THREE.BufferAttribute(o, s));
+  }
+  g.setIndex(Array.from(I, (i) => to[i]));
+  return g;
+}
 // build an indexed grid from rows of points; pick(row, col) chooses which bucket a quad goes to
 export function grid(rows, uv, pick, flip) {
   const nr = rows.length,
@@ -67,6 +85,15 @@ export function grid(rows, uv, pick, flip) {
   full.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   full.setIndex([].concat(...Object.values(B)));
   full.computeVertexNormals();
+  // halves meet on the centreline: level the normal there so no crease shows
+  const fn = full.attributes.normal.array;
+  for (let i = 0; i < P.length; i += 3)
+    if (Math.abs(P[i]) < 1e-6 && Math.abs(fn[i]) < 0.7) {
+      const l = Math.hypot(fn[i + 1], fn[i + 2]) || 1;
+      fn[i] = 0;
+      fn[i + 1] /= l;
+      fn[i + 2] /= l;
+    }
   const out = {};
   for (const k in B) {
     const g = new THREE.BufferGeometry();
@@ -74,7 +101,7 @@ export function grid(rows, uv, pick, flip) {
     g.setAttribute('normal', new THREE.BufferAttribute(full.attributes.normal.array.slice(), 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2));
     g.setIndex(B[k]);
-    out[k] = g;
+    out[k] = compact(g);
   }
   return out;
 }
@@ -104,10 +131,10 @@ export const tube = (a, b, r, n = 6) => {
   g.translate(...a);
   return g;
 };
-// aerofoil slab across the car
-export const foil = (span, chord, th, ang, x, y, z, curveUp = 0.12, n = 9) => {
-  const rows = [],
-    sec = [];
+// aerofoil slab across the car; side 'top' or 'back' gives just that face, with uv = [across, along the chord]
+export const foil = (span, chord, th, ang, x, y, z, curveUp = 0.12, n = 9, side) => {
+  const rows = [];
+  let sec = [];
   for (let i = 0; i <= n; i++) {
     const u = i / n;
     sec.push([(0.5 - u) * chord, th * 1.3 * Math.sqrt(u) * (1 - u) * 1.9 - curveUp * chord * 4 * u * (1 - u)]);
@@ -116,10 +143,11 @@ export const foil = (span, chord, th, ang, x, y, z, curveUp = 0.12, n = 9) => {
     const u = i / n;
     sec.push([(0.5 - u) * chord, -th * 0.35 * Math.sqrt(u) * (1 - u) - curveUp * chord * 4 * u * (1 - u) - 0.003]);
   }
+  if (side) sec = side === 'top' ? sec.slice(0, n + 1) : sec.slice(n);
   const c = Math.cos(ang),
     s = Math.sin(ang);
   for (const e of [-1, 1]) rows.push(sec.map(([a, b]) => [x + (e * span) / 2, y + b * c - a * s, z + a * c + b * s]));
-  return grid(rows, (r, k) => [r, k / sec.length], null, false).a;
+  return grid(rows, (r, k) => [r, k / (sec.length - 1)], null, false).a;
 };
 export const shape2 = (pts, depth, plane) => {
   const s = new THREE.Shape();
@@ -146,3 +174,61 @@ export const at = (g, x, y, z, rx = 0, ry = 0, rz = 0) => {
   g.translate(x, y, z);
   return g;
 };
+
+// Collects parts and gives back one geometry per material, so detail costs triangles and not draw calls.
+// Every part keeps its place in `segs`, which is what crash damage works on (see damage.js):
+//   v0, v1, i0, i1  its vertices and indices
+//   a               anchor: a small part moves rigidly with this point of the skin instead of being bent
+//   frail           it breaks off when the anchor has moved too far
+export function join(list) {
+  let nv = 0,
+    ni = 0,
+    color = false;
+  for (const { g } of list) {
+    nv += g.attributes.position.count;
+    ni += g.index ? g.index.count : g.attributes.position.count;
+    color ||= !!g.attributes.color;
+  }
+  const P = new Float32Array(nv * 3),
+    N = new Float32Array(nv * 3),
+    T = new Float32Array(nv * 2),
+    C = color ? new Float32Array(nv * 3).fill(1) : null,
+    I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni),
+    segs = [];
+  let v = 0,
+    k = 0;
+  for (const { g, anchor, frail, tag } of list) {
+    const A = g.attributes,
+      n = A.position.count;
+    if (!A.normal) g.computeVertexNormals();
+    P.set(A.position.array.subarray(0, n * 3), v * 3);
+    N.set(g.attributes.normal.array.subarray(0, n * 3), v * 3);
+    if (A.uv) T.set(A.uv.array.subarray(0, n * 2), v * 2);
+    if (C && A.color) C.set(A.color.array.subarray(0, n * 3), v * 3);
+    const i0 = k;
+    if (g.index) for (let i = 0; i < g.index.count; i++) I[k++] = g.index.array[i] + v;
+    else for (let i = 0; i < n; i++) I[k++] = i + v;
+    segs.push({ v0: v, v1: v + n, i0, i1: k, a: anchor || null, frail: !!frail, tag });
+    v += n;
+    g.dispose();
+  }
+  const o = new THREE.BufferGeometry();
+  o.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  o.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  o.setAttribute('uv', new THREE.BufferAttribute(T, 2));
+  if (C) o.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  o.setIndex(new THREE.BufferAttribute(I, 1));
+  o.userData.segs = segs;
+  return o;
+}
+// a second geometry over the same vertices with only the parts carrying one of these tags (the dark inside of a shell)
+export function sharing(g, tags) {
+  const I = [];
+  for (const s of g.userData.segs) if (tags.includes(s.tag)) for (let i = s.i0; i < s.i1; i++) I.push(g.index.array[i]);
+  const o = new THREE.BufferGeometry();
+  o.setAttribute('position', g.attributes.position);
+  o.setAttribute('normal', g.attributes.normal);
+  o.setAttribute('uv', g.attributes.uv);
+  o.setIndex(I);
+  return o;
+}

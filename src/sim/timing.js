@@ -37,6 +37,7 @@ export class LapTimer {
     this.off = false;
   }
   begin(t0) {
+    this.off = false; // check the new lap even when still outside the line
     this.running = true;
     this.t = t0;
     this.sect = 0;
@@ -259,14 +260,20 @@ export function ghostTrace(g, track) {
     o = {},
     L = { i: -1, d: 0, lat: 0, s: 0 };
   tr[0] = 0;
-  let last = 0;
+  let last = 0, prevS = 0, prevT = 0;
   for (let T = 0; T < g.time; T += 0.02) {
     sampleGhost(g, T, o);
     track.locate(o.x, o.z, L.i, L);
     if (T < 2 && L.s > track.length / 2) continue;
     if (T > g.time - 2 && L.s < track.length / 2) break;
     const a = Math.floor(L.s / STEP);
-    while (last < a && last < n - 1) tr[++last] = T;
+    // Use the crossing between samples, not the following 20 ms tick.
+    while (last < a && last < n - 1) {
+      last++;
+      tr[last] = prevT + ((T - prevT) * (last * STEP - prevS)) / (L.s - prevS);
+    }
+    prevS = L.s;
+    prevT = T;
   }
   for (let i = last + 1; i < n; i++) tr[i] = g.time;
   return tr;
