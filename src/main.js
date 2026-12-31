@@ -146,19 +146,25 @@ const app = (window.app = {
   },
   preview() {
     clearTimeout(this.pt);
-    this.pt = setTimeout(() => {
+    const ticket = (this.pt = setTimeout(() => {
       const s = this.sel(),
         heavy = game.wk !== [s.track, s.tod === 'night', game.q.level].join();
       const f = () => {
+        if (this.pt !== ticket) return;
         game.load(s);
         game.state = 'menu';
         menu.board();
       };
       heavy ? this.busy(true, f) : f();
-    }, 60);
+    }, 60));
   },
   go() {
+    clearTimeout(this.pt);
+    this.pt = null; // a queued preview may already be waiting on the loading screen
     sound.init();
+    if (cfg.ffb.reconnect && !ffb.ok && ForceFeedback.supported()) {
+      ffb.connect(false).catch(() => hud.say('Wheel feedback unavailable. Check Controls.', 'pit', 4000));
+    }
     if (mobile()) goFull();
     this.busy(true, () => {
       menu.close();
@@ -396,7 +402,7 @@ function hot() {
     return;
   }
   if (s !== 'drive') {
-    if (!$('dlg').open && s === 'paused' && input.pressed.has('Escape')) app.resume();
+    if (!$('dlg').open && s === 'paused' && input.hit('pause')) app.resume();
     else for (const k of input.navs) menu.nav(k);
     return;
   }
@@ -507,6 +513,9 @@ document.addEventListener('visibilitychange', () => {
     quiet();
     ffb.stop();
   }
+});
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && game.state === 'drive') app.pause();
 });
 addEventListener('pagehide', () => ffb.stop());
 addEventListener('blur', () => ffb.stop());
