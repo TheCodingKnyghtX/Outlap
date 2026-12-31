@@ -9,7 +9,7 @@ import { LIVERIES, paintCar } from './car/liveries.js';
 import { deformCar, remember } from './car/damage.js';
 import { wheelMesh, tyreSheet, tyreMat, discMaps, treadOf } from './car/wheels.js';
 import { formula } from './car/formula.js';
-import { trimMat } from './car/trim.js';
+import { bodyTrimMat } from './car/bodytrim.js';
 import { coupeCockpit, formulaCockpit, driverAndWheel } from './car/cockpit.js';
 export { LIVERIES, deformCar };
 
@@ -82,7 +82,7 @@ export function buildCar(spec, opt = {}) {
     acc: P({ color: L.a }),
     carbon: new THREE.MeshStandardMaterial({ map: cb, roughness: 0.34, metalness: 0.75, envMapIntensity: 0.7 }), // metal, so the weave shows in the reflections,
     mesh: new THREE.MeshStandardMaterial({ map: mt, roughness: 0.5, metalness: 0.4 }),
-    trim: trimMat(),
+    trim: bodyTrimMat(),
     black: new THREE.MeshStandardMaterial({ color: '#0c0d0e', roughness: 0.75 }),
     liner: new THREE.MeshBasicMaterial({ color: '#08090a', side: THREE.BackSide }),
     inner: new THREE.MeshStandardMaterial({ color: '#17191b', roughness: 0.9, side: THREE.DoubleSide }),
@@ -199,7 +199,7 @@ export function buildCar(spec, opt = {}) {
       const { D, Hf, rf, bf, skin, C, gt } = shape;
       coupeCockpit({ out, M, D, Hf, rf, gt, spec, interior, cab: { C, bf, rf, skin } });
     }
-    driverAndWheel({ out, M, body, interior, open });
+    driverAndWheel({ out, M, body, interior, open, level: opt.level || 0 });
   }
   // wheels
   for (let i = 0; i < 4; i++) {
@@ -234,6 +234,7 @@ export function buildCar(spec, opt = {}) {
     }
     M.solid.color.set(l.base);
     M.acc.color.set(l.a);
+    out.redress?.(l);
     M.cal.color.set(l.cal || l.a);
     M.rim.color.set(l.rim || (spec.id === 'club' ? '#c7ccd0' : '#3a3f44'));
     M.helmet.color.set(l.b);
