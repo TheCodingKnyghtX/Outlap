@@ -884,16 +884,7 @@ export class Game {
       cam.lookAt(dir.add(cam.position));
       cam.fov = inside ? cfg.fov : name === 'tcam' ? 58 : 60;
     }
-    if (inside && c) {
-      m.steer.rotation.z = -clamp(c.delta * s.steer.ratio * (input.mode === 'wheel' ? 1 : 0.62), -8, 8) * -1;
-      if (m.lever) {
-        const g = c.gearTarget;
-        const gx = g <= 0 ? 0 : (Math.floor((g - 1) / 2) - 1) * -0.1,
-          gy = g === 0 ? 0 : g % 2 ? 0.16 : -0.16;
-        m.lever.rotation.z += (-gx * 2.2 - m.lever.rotation.z) * 0.2;
-        m.lever.rotation.x += (gy * 1.6 - m.lever.rotation.x) * 0.2;
-      }
-    } else m.steer.rotation.z = 0;
+    m.cabin?.pose(this, c, inside, input);
     cam.updateProjectionMatrix();
     this.camReset = false;
   }

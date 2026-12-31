@@ -277,6 +277,16 @@ export const ring = (cx, cy, a, b, n, k = 22) => {
   }
   return p;
 };
+// The edge of the open car's cockpit at angle `a` (0 front, PI back). Bulged so it stays wide beside the wheel, and
+// laid on the tub's surface (the same 2.7 superellipse as its cross-section).
+export function formulaRim(a) {
+  const { A, B, Yc } = formulaShape(),
+    z = -0.065 + 0.405 * Math.cos(a),
+    s = Math.sin(a),
+    x = 0.226 * Math.sign(s) * Math.abs(s) ** 0.35;
+  return [x, Yc(z) + B(z) * Math.max(0, 1 - Math.abs(x / A(z)) ** 2.7) ** (1 / 2.7) + 0.006, z];
+}
+
 export function formulaShape() {
   if (memo.formula) return memo.formula;
   const A = curve([

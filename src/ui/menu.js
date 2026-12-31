@@ -848,11 +848,13 @@ export class Menu {
         'Steering wheel in the cockpit',
         [
           [false, 'Shown'],
+          ['rim', 'Wheel only'],
           [true, 'Hidden'],
         ],
-        c.hideWheel,
+        c.hideWheel ? true : c.hideHands ? 'rim' : false,
         (v) => {
-          c.hideWheel = v;
+          c.hideWheel = v === true;
+          c.hideHands = v === 'rim';
           this.save();
         },
         'Hide it if you have a real one in front of you.',

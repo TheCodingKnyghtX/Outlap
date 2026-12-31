@@ -146,10 +146,10 @@ export function buildCar(spec, opt = {}) {
     }
   }
   if (!ghost) {
-    if (open) formulaCockpit({ out, M, spec, interior });
+    if (open) formulaCockpit({ out, M, spec, interior, level: opt.level || 0 });
     else {
-      const { D, Hf, rf, bf, skin, C, gt } = shape;
-      coupeCockpit({ out, M, D, Hf, rf, gt, spec, interior, cab: { C, bf, rf, skin } });
+      const { D, Hf, rf, gt } = shape;
+      coupeCockpit({ out, M, D, Hf, rf, gt, spec, interior, cab: shape, level: opt.level || 0 });
     }
     driverAndWheel({ out, M, body, interior, open, level: opt.level || 0 });
   }

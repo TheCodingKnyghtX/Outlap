@@ -63,6 +63,7 @@ const DEF = {
   horizon: 0.35,
   lookApex: false,
   hideWheel: false,
+  hideHands: false,
   mph: us,
   tyreTemp: true,
   volume: 0.7,
